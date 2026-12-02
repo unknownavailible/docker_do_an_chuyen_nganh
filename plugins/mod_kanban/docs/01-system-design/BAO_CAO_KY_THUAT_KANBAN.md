@@ -30,7 +30,7 @@ flowchart LR
   E --> C
 ```
 
-Các yêu cầu chi tiết, luồng chính/ngoại lệ và ma trận truy vết được mô tả tại `docs/SRS.md`.
+Các yêu cầu chi tiết, luồng chính/ngoại lệ và ma trận truy vết được mô tả tại `docs/00-project-init/SRS.md`.
 
 ## 2. Thiết kế cơ sở dữ liệu
 
@@ -100,11 +100,11 @@ ButtonKB là nút nổi trên Dashboard/trang chủ. Khi mở, panel hiển th�
 
 | Tài liệu | Mục đích |
 |---|---|
-| `docs/SRS.md` | Đặc tả yêu cầu theo IEEE 830/ISO 29148. |
-| `docs/KE_HOACH_KIEM_THU_KANBAN.md` | Test case, smoke test, bug report và tự động hóa. |
+| `docs/00-project-init/SRS.md` | Đặc tả yêu cầu theo IEEE 830/ISO 29148. |
+| `docs/04-testing/KE_HOACH_KIEM_THU_KANBAN.md` | Test case, smoke test, bug report và tự động hóa. |
 | `README.md` | Hướng dẫn chức năng, cài đặt, backup/restore và phát triển Kanban. |
 | `README-Docker.md` | Khởi động Moodle bằng Docker. |
-| `docs/HUONG_DAN_KIEM_THU.md` | Hướng dẫn PHPUnit/Behat. |
+| `docs/04-testing/HUONG_DAN_KIEM_THU.md` | Hướng dẫn PHPUnit/Behat. |
 | API docs | External services Kanban được khai báo tại `db/services.php`; nên duy trì mô tả request/response khi thêm service. |
 
 ## 6. Quản lý mã nguồn

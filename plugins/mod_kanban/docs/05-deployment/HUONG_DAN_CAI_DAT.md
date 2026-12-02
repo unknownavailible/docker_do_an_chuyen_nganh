@@ -187,6 +187,6 @@ Không đưa lên GitHub: `.env`, `config.php`, `moodledata/`, database dump ch�
 ## 12. Tài liệu liên quan
 
 - `README-Docker.md`: tổng quan Docker.
-- `plugins/mod_kanban/docs/HUONG_DAN_SU_DUNG_KANBAN.md`: hướng dẫn sử dụng.
-- `plugins/mod_kanban/docs/SRS.md`: đặc tả yêu cầu.
-- `plugins/mod_kanban/docs/KE_HOACH_KIEM_THU_KANBAN.md`: kế hoạch kiểm thử.
+- `plugins/mod_kanban/docs/06-user-guide/HUONG_DAN_SU_DUNG_KANBAN.md`: hướng dẫn sử dụng.
+- `plugins/mod_kanban/docs/00-project-init/SRS.md`: đặc tả yêu cầu.
+- `plugins/mod_kanban/docs/04-testing/KE_HOACH_KIEM_THU_KANBAN.md`: kế hoạch kiểm thử.
