@@ -19,7 +19,7 @@ $PAGE->set_url('/mod/kanban/view.php', ['id' => $cm->id]);
 $PAGE->set_title(format_string($kanban->name));
 $PAGE->set_heading(format_string($course->fullname));
 $PAGE->set_context($context);
-$PAGE->requires->css(new moodle_url('/mod/kanban/styles.css', ['v' => '2026111904']));
+$PAGE->requires->css(new moodle_url('/mod/kanban/styles.css', ['v' => '2026120802']));
 
 $currentgroup = groups_get_activity_group($cm, true);
 $autopencardid = 0;
@@ -33,7 +33,8 @@ if ($requestedcardid) {
         $autopencardid = (int)$requestedcard->id;
     }
 }
-$columns = $DB->get_records('kanban_columns', ['kanbanid' => $kanban->id], 'sortorder ASC');
+kanban_ensure_default_columns($kanban->id);
+$columns = $DB->get_records('kanban_columns', ['kanbanid' => $kanban->id], 'sortorder ASC, id ASC');
 
 // Cột cuối cùng (thường là Done)
 $donecol = end($columns);
@@ -74,6 +75,9 @@ foreach ($columns as $col) {
             'group_name' => $groupname ?: '',
             'assignee_names' => $assigneenames,
             'assignee_ids' => implode(',', $assigneeids),
+            'group_leaderid' => (int)($card->group_leaderid ?? 0),
+            'group_leader_name' => !empty($card->group_leaderid) && ($leader = $DB->get_record('user', ['id' => $card->group_leaderid]))
+                ? fullname($leader) : '',
             'duedate_raw' => (int)($card->duedate ?? 0),
             'duedate_formatted' => $card->duedate ? userdate($card->duedate, '%d/%m/%Y %H:%M') : null,
             'is_overdue' => $is_overdue,
@@ -123,6 +127,8 @@ if ($linkedassignment) {
 
 $templatecontext = [
     'cmid' => $cm->id,
+    'currentuserid' => (int)$USER->id,
+    'can_manage_cards' => has_capability('mod/kanban:managecards', $context),
     'kanbanid' => $kanban->id,
     'kanbanname' => format_string($kanban->name),
     'linkedassignment' => $assignmentcontext,
@@ -151,6 +157,8 @@ $PAGE->requires->strings_for_js([
     'error_assignment_fields_required', 'submissionfile', 'taskfile', 'error_upload_empty',
     'revisioncommentrequired',
     'visiblecards',
+    'group_leader_display',
+    'group_leader_must_be_assignee',
 ], 'mod_kanban');
 $PAGE->requires->js_call_amd('mod_kanban/board', 'init', [$cm->id, $kanban->id, $autopencardid, (int)$currentgroup]);
 

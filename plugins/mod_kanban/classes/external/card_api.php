@@ -134,11 +134,12 @@ class card_api extends \core_external\external_api {
                 'Danh sách người được giao',
                 VALUE_DEFAULT,
                 []
-            )
+            ),
+            'group_leaderid' => new \core_external\external_value(PARAM_INT, 'Group representative who submits', VALUE_DEFAULT, 0)
         ]);
     }
 
-    public static function create_card($kanbanid, $columnid, $cmid, $title, $description, $duedate, $submissionurl = '', $assignees = []) {
+    public static function create_card($kanbanid, $columnid, $cmid, $title, $description, $duedate, $submissionurl = '', $assignees = [], $group_leaderid = 0) {
         global $DB, $USER;
 
         $params = self::validate_parameters(self::create_card_parameters(), [
@@ -149,7 +150,8 @@ class card_api extends \core_external\external_api {
             'description' => $description,
             'duedate' => $duedate,
             'submissionurl' => $submissionurl,
-            'assignees' => $assignees
+            'assignees' => $assignees,
+            'group_leaderid' => $group_leaderid,
         ]);
 
         $cm = get_coursemodule_from_id('kanban', $params['cmid'], 0, false, MUST_EXIST);
@@ -187,6 +189,14 @@ class card_api extends \core_external\external_api {
         }
 
         $assigneeids = kanban_validate_assignee_list($cm, $params['assignees']);
+        $group_leaderid = (int)$params['group_leaderid'];
+        if (!$group_leaderid && !empty($assigneeids)) {
+            // Older API clients do not pass this field; retain a sensible default.
+            $group_leaderid = (int)$assigneeids[0];
+        }
+        if (!empty($group_leaderid) && !in_array($group_leaderid, $assigneeids, true)) {
+            throw new \moodle_exception('group_leader_must_be_assignee', 'mod_kanban');
+        }
         if ($params['duedate'] <= 0 || empty($assigneeids)) {
             throw new \moodle_exception('error_assignment_fields_required', 'mod_kanban');
         }
@@ -203,6 +213,7 @@ class card_api extends \core_external\external_api {
         $card->submission_url = '';
         $card->workflow_state = 'notstarted';
         $card->assigned_to = !empty($assigneeids) ? (int) $assigneeids[0] : 0;
+        $card->group_leaderid = $group_leaderid;
         $maxorder = $DB->get_field_sql(
             'SELECT MAX(sortorder) FROM {kanban_cards} WHERE kanbanid = :kanbanid AND columnid = :columnid AND groupid = :groupid',
             ['kanbanid' => $kanban->id, 'columnid' => $targetcolumn->id, 'groupid' => $currentgroup ? $currentgroup : 0]
@@ -251,11 +262,12 @@ class card_api extends \core_external\external_api {
                 'Danh sách người được giao mới',
                 VALUE_DEFAULT,
                 []
-            )
+            ),
+            'group_leaderid' => new \core_external\external_value(PARAM_INT, 'Group representative who submits', VALUE_DEFAULT, 0)
         ]);
     }
 
-    public static function update_card($cardid, $cmid, $title = '', $description = '', $duedate = 0, $submissionurl = '', $assignees = []) {
+    public static function update_card($cardid, $cmid, $title = '', $description = '', $duedate = 0, $submissionurl = '', $assignees = [], $group_leaderid = 0) {
         global $DB, $USER;
 
         $params = self::validate_parameters(self::update_card_parameters(), [
@@ -266,6 +278,7 @@ class card_api extends \core_external\external_api {
             'duedate' => $duedate,
             'submissionurl' => $submissionurl,
             'assignees' => $assignees,
+            'group_leaderid' => $group_leaderid,
         ]);
 
         $cm = get_coursemodule_from_id('kanban', $params['cmid'], 0, false, MUST_EXIST);
@@ -290,12 +303,22 @@ class card_api extends \core_external\external_api {
 
         $assigneeids = kanban_validate_assignee_list($cm, $params['assignees']);
         $oldassigneeids = kanban_get_card_assignee_ids($card->id);
+        $group_leaderid = (int)$params['group_leaderid'];
+        if (!$group_leaderid && !empty($assigneeids)) {
+            $group_leaderid = in_array((int)($card->group_leaderid ?? 0), $assigneeids, true)
+                ? (int)$card->group_leaderid : (int)$assigneeids[0];
+        }
+        if ((!empty($assigneeids) && empty($group_leaderid)) ||
+                (!empty($group_leaderid) && !in_array($group_leaderid, $assigneeids, true))) {
+            throw new \moodle_exception('group_leader_must_be_assignee', 'mod_kanban');
+        }
 
         $card->title = $title;
         $card->description = $params['description'];
         $card->duedate = $params['duedate'];
         $card->task_url = $params['submissionurl'];
         $card->timemodified = time();
+        $card->group_leaderid = $group_leaderid;
         $DB->update_record('kanban_cards', $card);
 
         kanban_set_card_assignees($card->id, $assigneeids);
@@ -688,7 +711,7 @@ class card_api extends \core_external\external_api {
         require_capability('mod/kanban:updateprogress', $context);
         $kanban = $DB->get_record('kanban', ['id' => $cm->instance], '*', MUST_EXIST);
         $card = kanban_validate_and_get_card($params['cardid'], $cm, $kanban, 'mod/kanban:updateprogress');
-        if (!kanban_can_update_card_progress($card, $cm, $context)) {
+        if (!kanban_can_submit_group_work($card, $cm, $context)) {
             throw new \required_capability_exception($context, 'mod/kanban:updateprogress', 'nopermissions', '');
         }
 
@@ -699,6 +722,18 @@ class card_api extends \core_external\external_api {
         // Completion is a teacher approval. Learners submit for review instead.
         if ($params['workflowstate'] === 'completed' && !has_capability('mod/kanban:managecards', $context)) {
             throw new \required_capability_exception($context, 'mod/kanban:managecards', 'nopermissions', '');
+        }
+
+        // Keep the workflow label and the board column in sync.
+        $workflowcolumns = kanban_get_workflow_column_ids($kanban->id);
+        if ($workflowcolumns) {
+            if ($params['workflowstate'] === 'notstarted') {
+                $card->columnid = $workflowcolumns['todo'];
+            } else if ($params['workflowstate'] === 'inprogress' || $params['workflowstate'] === 'review') {
+                $card->columnid = $workflowcolumns['inprogress'];
+            } else if ($params['workflowstate'] === 'completed') {
+                $card->columnid = $workflowcolumns['done'];
+            }
         }
         $card->workflow_state = $params['workflowstate'];
         $card->submission_url = $params['submissionurl'];

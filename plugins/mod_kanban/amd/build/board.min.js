@@ -23,6 +23,49 @@ define(['core/ajax', 'core/notification'], function(ajax, notification) {
             var filterStatus = document.getElementById('kanban-filter-status');
             var activeFilter = 'all';
 
+            function syncGroupLeaderOptions(assigneeBox, leaderBox) {
+                if (!assigneeBox || !leaderBox) {
+                    return;
+                }
+                var selectedIds = Array.from(assigneeBox.querySelectorAll('input[type="checkbox"]:checked'))
+                    .map(function(box) { return box.value; });
+                Array.from(leaderBox.querySelectorAll('input[type="checkbox"]')).forEach(function(option) {
+                    option.disabled = selectedIds.indexOf(option.value) === -1;
+                    if (option.disabled) {
+                        option.checked = false;
+                    }
+                });
+            }
+
+            function getSelectedGroupLeaderId(containerId) {
+                var selected = document.querySelector('#' + containerId + ' input[type="checkbox"]:checked');
+                return selected ? parseInt(selected.value, 10) || 0 : 0;
+            }
+
+            document.addEventListener('change', function(e) {
+                if (e.target.matches('#card-group-leader input[type="checkbox"]:checked')) {
+                    e.target.closest('.kanban-assignee-list').querySelectorAll('input[type="checkbox"]')
+                        .forEach(function(box) {
+                            if (box !== e.target) {
+                                box.checked = false;
+                            }
+                        });
+                } else if (e.target.matches('#edit-card-group-leader input[type="checkbox"]:checked')) {
+                    e.target.closest('.kanban-assignee-list').querySelectorAll('input[type="checkbox"]')
+                        .forEach(function(box) {
+                            if (box !== e.target) {
+                                box.checked = false;
+                            }
+                        });
+                } else if (e.target.matches('#card-assignee-input input[type="checkbox"]')) {
+                    syncGroupLeaderOptions(document.getElementById('card-assignee-input'),
+                        document.getElementById('card-group-leader'));
+                } else if (e.target.matches('#edit-card-assignee-input input[type="checkbox"]')) {
+                    syncGroupLeaderOptions(document.getElementById('edit-card-assignee-input'),
+                        document.getElementById('edit-card-group-leader'));
+                }
+            });
+
             function applyBoardFilters() {
                 var taskQuery = searchInput ? searchInput.value.trim().toLocaleLowerCase() : '';
                 var groupQuery = groupSearchInput ? groupSearchInput.value.trim().toLocaleLowerCase() : '';
@@ -180,6 +223,12 @@ define(['core/ajax', 'core/notification'], function(ajax, notification) {
                 document.getElementById('card-desc-input').value = '';
                 document.getElementById('card-duedate-input').value = '';
                 document.getElementById('card-url-input').value = '';
+                var groupLeaderBox = document.getElementById('card-group-leader');
+                if (groupLeaderBox) {
+                    groupLeaderBox.querySelectorAll('input[type="checkbox"]').forEach(function(checkbox) {
+                        checkbox.checked = false;
+                    });
+                }
                 attachmentsInput = document.getElementById('card-attachments-input');
                 if (attachmentsInput) {
                     attachmentsInput.value = '';
@@ -190,6 +239,7 @@ define(['core/ajax', 'core/notification'], function(ajax, notification) {
                         box.checked = false;
                     });
                 }
+                syncGroupLeaderOptions(assigneeBox, groupLeaderBox);
                 if (errorAlert) {
                     errorAlert.classList.add('d-none');
                     errorAlert.innerText = '';
@@ -299,11 +349,12 @@ define(['core/ajax', 'core/notification'], function(ajax, notification) {
                             cardId + '" title="' + getString('deletefile') + '"><i class="fa fa-trash"></i></button>';
                         }
                         var fileLabel = file.filearea === 'submission_files' ? getString('submissionfile') : getString('taskfile');
-                        return '<div class="d-flex align-items-center justify-content-between border-bottom py-2">' +
+                        return '<div class="kanban-file-row border-bottom py-2">' +
                             '<a href="' + escapeHtml(file.url) + '" target="_blank" ' +
-                            'class="text-primary text-decoration-underline me-2">' +
-                            escapeHtml(file.filename) + '</a><small class="text-muted">' + escapeHtml(fileLabel) + ' (' +
-                            (file.size || 0) + ' bytes)</small>' + deleteButton + '</div>';
+                            'class="kanban-file-name text-primary text-decoration-underline">' +
+                            escapeHtml(file.filename) + '</a><small class="kanban-file-kind text-muted">' +
+                            escapeHtml(fileLabel) + ' (' + (file.size || 0) + ' bytes)</small>' +
+                            '<span class="kanban-file-actions">' + deleteButton + '</span></div>';
                     }).join('');
                 }).fail(function() {
                     if (attachmentsEl) {
@@ -338,6 +389,21 @@ define(['core/ajax', 'core/notification'], function(ajax, notification) {
                 document.getElementById('detail-card-desc').textContent = desc || getString('nodesc');
                 document.getElementById('detail-card-assignee').textContent =
                     cardElement.dataset.assignees || getString('dashboard_unassigned');
+                var leaderLabel = document.getElementById('detail-card-group-leader');
+                if (leaderLabel) {
+                    leaderLabel.textContent = cardElement.dataset.groupleadername
+                        ? getString('group_leader_display', cardElement.dataset.groupleadername) : '';
+                }
+                var boardRoot = document.querySelector('.kanban-board-container');
+                var isGroupLeader = boardRoot && boardRoot.dataset.currentuserid === cardElement.dataset.groupleaderid;
+                var canManageCards = boardRoot && boardRoot.dataset.canmanage === '1';
+                document.querySelectorAll('#modalCardDetail .group-submission-control').forEach(function(control) {
+                    control.classList.toggle('d-none', !canManageCards && !isGroupLeader);
+                });
+                var detailFileInput = document.getElementById('detail-file-input');
+                if (detailFileInput && !canManageCards && !isGroupLeader) {
+                    detailFileInput.value = '';
+                }
                 document.getElementById('detail-card-duedate').textContent = duedateText || getString('noduedate');
                 document.getElementById('detail-card-status').textContent =
                     cardElement.dataset.columntitle || getString('unknown');
@@ -485,6 +551,13 @@ define(['core/ajax', 'core/notification'], function(ajax, notification) {
                         box.checked = selectedIds.indexOf(box.value) !== -1;
                     });
                 }
+                var editLeaderBox = document.getElementById('edit-card-group-leader');
+                if (editLeaderBox) {
+                    editLeaderBox.querySelectorAll('input[type="checkbox"]').forEach(function(checkbox) {
+                        checkbox.checked = checkbox.value === (cardElement.dataset.groupleaderid || '');
+                    });
+                }
+                syncGroupLeaderOptions(editAssigneeBox, editLeaderBox);
                 if (editErrorAlert) {
                     editErrorAlert.classList.add('d-none');
                     editErrorAlert.innerText = '';
@@ -573,9 +646,15 @@ define(['core/ajax', 'core/notification'], function(ajax, notification) {
                             return !isNaN(value);
                         });
                     }
+                    var newGroupLeaderId = getSelectedGroupLeaderId('edit-card-group-leader');
                     editErrorAlert = document.getElementById('edit-card-error-alert');
                     if (!newTitle) {
                         editErrorAlert.innerText = getString('required');
+                        editErrorAlert.classList.remove('d-none');
+                        return;
+                    }
+                    if (!newGroupLeaderId || newAssigneeIds.indexOf(newGroupLeaderId) === -1) {
+                        editErrorAlert.innerText = getString('group_leader_must_be_assignee');
                         editErrorAlert.classList.remove('d-none');
                         return;
                     }
@@ -599,7 +678,8 @@ define(['core/ajax', 'core/notification'], function(ajax, notification) {
                             description: newDesc,
                             duedate: newDuedateTimestamp,
                             submissionurl: newUrl,
-                            assignees: newAssigneeIds
+                            assignees: newAssigneeIds,
+                            group_leaderid: newGroupLeaderId
                         }
                     }])[0].done(function(response) {
                         if (response.status) {
@@ -898,8 +978,14 @@ define(['core/ajax', 'core/notification'], function(ajax, notification) {
                         duedateTimestamp = Math.floor(selectedDate.getTime() / 1000);
                     }
 
+                    var groupLeaderId = getSelectedGroupLeaderId('card-group-leader');
                     if (!duedateStr || !assigneeIds.length) {
                         errorAlert.innerText = getString('error_assignment_fields_required');
+                        errorAlert.classList.remove('d-none');
+                        return;
+                    }
+                    if (!groupLeaderId || assigneeIds.indexOf(groupLeaderId) === -1) {
+                        errorAlert.innerText = getString('group_leader_must_be_assignee');
                         errorAlert.classList.remove('d-none');
                         return;
                     }
@@ -916,6 +1002,7 @@ define(['core/ajax', 'core/notification'], function(ajax, notification) {
                     assigneeIds.forEach(function(assigneeId) {
                         formData.append('assignees[]', assigneeId);
                     });
+                    formData.append('group_leaderid', groupLeaderId);
                     if (attachmentsInput && attachmentsInput.files && attachmentsInput.files.length) {
                         Array.from(attachmentsInput.files).forEach(function(file) {
                             formData.append('attachments[]', file);

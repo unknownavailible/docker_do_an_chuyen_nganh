@@ -2,6 +2,8 @@
 
 defined('MOODLE_INTERNAL') || die();
 
+require_once(__DIR__ . '/../lib.php');
+
 function xmldb_kanban_upgrade($oldversion) {
     global $DB;
     $dbman = $DB->get_manager();
@@ -167,6 +169,22 @@ function xmldb_kanban_upgrade($oldversion) {
             }
         }
         upgrade_mod_savepoint(true, 2026111601, 'kanban');
+    }
+
+    if ($oldversion < 2026120800) {
+        $table = new xmldb_table('kanban_cards');
+        $field = new xmldb_field('group_leaderid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, 0, 'assigned_to');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+        upgrade_mod_savepoint(true, 2026120800, 'kanban');
+    }
+
+    if ($oldversion < 2026120801) {
+        foreach ($DB->get_records('kanban', null, '', 'id') as $kanban) {
+            kanban_ensure_default_columns($kanban->id);
+        }
+        upgrade_mod_savepoint(true, 2026120801, 'kanban');
     }
 
     return true;

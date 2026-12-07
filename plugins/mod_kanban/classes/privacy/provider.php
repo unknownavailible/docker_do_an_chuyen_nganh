@@ -61,6 +61,7 @@ class provider implements
         ], 'privacy:metadata:kanban_members');
         $items->add_database_table('kanban_cards', [
             'assigned_to' => 'privacy:metadata:kanban_cards:assigned_to',
+            'group_leaderid' => 'privacy:metadata:kanban_cards:group_leaderid',
             'creatorid' => 'privacy:metadata:kanban_cards:creatorid',
             'submission_url' => 'privacy:metadata:kanban_cards:submission_url',
         ], 'privacy:metadata:kanban_cards');
@@ -396,6 +397,8 @@ class provider implements
         $DB->set_field('kanban', 'creatorid', 0, ['id' => $kanbanid, 'creatorid' => $userid]);
         $DB->delete_records('kanban_members', ['kanbanid' => $kanbanid, 'userid' => $userid]);
         $DB->set_field('kanban_cards', 'assigned_to', 0, ['kanbanid' => $kanbanid, 'assigned_to' => $userid]);
+        // -1 marks a removed leader; 0 remains reserved for legacy cards without this feature.
+        $DB->set_field('kanban_cards', 'group_leaderid', -1, ['kanbanid' => $kanbanid, 'group_leaderid' => $userid]);
         $DB->delete_records_select('kanban_card_assignees', 'userid = :userid AND cardid IN
             (SELECT id FROM {kanban_cards} WHERE kanbanid = :kanbanid)', [
                 'userid' => $userid,

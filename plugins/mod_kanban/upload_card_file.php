@@ -19,7 +19,7 @@ $card = kanban_validate_and_get_card($cardid, $cm, $kanban, 'mod/kanban:updatepr
 if ($kind === 'task') {
     require_capability('mod/kanban:managecards', $context);
     $filearea = 'card_attachments';
-} else if ($kind === 'submission' && kanban_can_update_card_progress($card, $cm, $context)) {
+} else if ($kind === 'submission' && kanban_can_submit_group_work($card, $cm, $context)) {
     $filearea = 'submission_files';
 } else {
     throw new required_capability_exception($context, 'mod/kanban:updateprogress', 'nopermissions', '');

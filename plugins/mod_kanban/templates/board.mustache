@@ -1,4 +1,4 @@
-<div class="kanban-board-container" data-cmid="{{cmid}}" data-kanbanid="{{kanbanid}}">
+<div class="kanban-board-container" data-cmid="{{cmid}}" data-kanbanid="{{kanbanid}}" data-currentuserid="{{currentuserid}}" data-canmanage="{{#can_manage_cards}}1{{/can_manage_cards}}{{^can_manage_cards}}0{{/can_manage_cards}}">
     {{#linkedassignment}}
         <div class="alert alert-secondary d-flex justify-content-between align-items-center mb-3">
             <div>
@@ -40,6 +40,7 @@
                         <h6 class="card-title fw-bold mb-0 text-dark">{{title}}</h6>
                         {{#description}}<small class="text-muted">{{description}}</small>{{/description}}
                     </div>
+
                     <div class="d-flex align-items-center gap-1">
                         <span class="badge bg-secondary rounded-pill px-2 py-1">{{card_count}}</span>
                         {{#can_manage_columns}}
@@ -53,7 +54,7 @@
 
                 <div class="kanban-card-list" data-columnid="{{id}}">
                     {{#cards}}
-                        <article class="kanban-card" tabindex="0" draggable="{{#can_update_progress}}true{{/can_update_progress}}{{^can_update_progress}}false{{/can_update_progress}}" data-cardid="{{id}}" data-columntitle="{{column_title}}" data-taskurl="{{taskurl}}" data-submissionurl="{{submissionurl}}" data-workflowstate="{{workflow_state}}" data-priority="{{priority}}" data-mine="{{#is_mine}}1{{/is_mine}}{{^is_mine}}0{{/is_mine}}" data-unassigned="{{#is_unassigned}}1{{/is_unassigned}}{{^is_unassigned}}0{{/is_unassigned}}" data-overdue="{{#is_overdue}}1{{/is_overdue}}{{^is_overdue}}0{{/is_overdue}}" data-creator="{{creator_name}}" data-timecreated="{{timecreated_formatted}}" data-timemodified="{{timemodified_formatted}}" data-group="{{group_name}}" data-assignees="{{assignee_names}}" data-assigneeids="{{assignee_ids}}" data-duedate="{{duedate_raw}}" data-title="{{title_raw}}" data-description="{{description_raw}}">
+                        <article class="kanban-card" tabindex="0" draggable="{{#can_update_progress}}true{{/can_update_progress}}{{^can_update_progress}}false{{/can_update_progress}}" data-cardid="{{id}}" data-columntitle="{{column_title}}" data-taskurl="{{taskurl}}" data-submissionurl="{{submissionurl}}" data-workflowstate="{{workflow_state}}" data-priority="{{priority}}" data-mine="{{#is_mine}}1{{/is_mine}}{{^is_mine}}0{{/is_mine}}" data-unassigned="{{#is_unassigned}}1{{/is_unassigned}}{{^is_unassigned}}0{{/is_unassigned}}" data-overdue="{{#is_overdue}}1{{/is_overdue}}{{^is_overdue}}0{{/is_overdue}}" data-creator="{{creator_name}}" data-timecreated="{{timecreated_formatted}}" data-timemodified="{{timemodified_formatted}}" data-group="{{group_name}}" data-assignees="{{assignee_names}}" data-assigneeids="{{assignee_ids}}" data-groupleaderid="{{group_leaderid}}" data-groupleadername="{{group_leader_name}}" data-duedate="{{duedate_raw}}" data-title="{{title_raw}}" data-description="{{description_raw}}">
                             <!-- Header thẻ và nút sửa/xóa -->
                             <div class="d-flex justify-content-between align-items-center mb-2">
                                 <div class="kanban-card-labels">
@@ -93,6 +94,9 @@
                                     {{#str}}dashboard_unassigned, mod_kanban{{/str}}
                                 {{/assignee_names}}
                             </div>
+                            {{#group_leader_name}}
+                                <div class="small text-primary mb-2"><i class="fa fa-star me-1" aria-hidden="true"></i>{{#str}}group_leader_display, mod_kanban, {{group_leader_name}}{{/str}}</div>
+                            {{/group_leader_name}}
 
                             <!-- Cảnh báo thời gian / Hạn hoàn thành -->
                             {{#duedate_formatted}}
@@ -221,6 +225,20 @@
                     </div>
 
                     <div class="mb-3">
+                        <label class="form-label fw-semibold">{{#str}}group_leader, mod_kanban{{/str}} <span class="text-danger">*</span></label>
+                        <div class="kanban-assignee-list border rounded p-2 bg-white" id="card-group-leader">
+                            {{#assignee_members}}
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="card-group-leader-choice" value="{{id}}" id="group-leader-{{id}}">
+                                    <label class="form-check-label" for="group-leader-{{id}}">{{fullname}}</label>
+                                </div>
+                            {{/assignee_members}}
+                            {{^assignee_members}}<div class="text-muted small">{{#str}}noassignee, mod_kanban{{/str}}</div>{{/assignee_members}}
+                        </div>
+                        <div class="form-text small text-muted">{{#str}}group_leader_help, mod_kanban{{/str}}</div>
+                    </div>
+
+                    <div class="mb-3">
                             <label for="card-url-input" class="form-label fw-semibold">{{#str}}taskurl, mod_kanban{{/str}}</label>
                             <input type="url" class="form-control" id="card-url-input" placeholder="https://...">
                             <div class="form-text small text-muted">{{#str}}cardurl_help, mod_kanban{{/str}}</div>
@@ -285,6 +303,18 @@
                         <div class="form-text small text-muted">{{#str}}cardassignee_help_edit, mod_kanban{{/str}}</div>
                     </div>
                     <div class="mb-3">
+                        <label class="form-label fw-semibold">{{#str}}group_leader, mod_kanban{{/str}} <span class="text-danger">*</span></label>
+                        <div class="kanban-assignee-list border rounded p-2 bg-white" id="edit-card-group-leader">
+                            {{#assignee_members}}
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="edit-card-group-leader-choice" value="{{id}}" id="edit-group-leader-{{id}}">
+                                    <label class="form-check-label" for="edit-group-leader-{{id}}">{{fullname}}</label>
+                                </div>
+                            {{/assignee_members}}
+                            {{^assignee_members}}<div class="text-muted small">{{#str}}noassignee, mod_kanban{{/str}}</div>{{/assignee_members}}
+                        </div>
+                    </div>
+                    <div class="mb-3">
                         <label for="edit-card-url-input" class="form-label fw-semibold">{{#str}}cardurl, mod_kanban{{/str}}</label>
                         <input type="url" class="form-control" id="edit-card-url-input" placeholder="https://...">
                     </div>
@@ -329,6 +359,7 @@
                     <div class="col-md-6">
                         <label class="form-label fw-semibold text-muted">{{#str}}detail_assignee, mod_kanban{{/str}}</label>
                         <div id="detail-card-assignee" class="text-dark"></div>
+                        <div class="small text-primary mt-1" id="detail-card-group-leader"></div>
                     </div>
                     <div class="col-md-6">
                         <label class="form-label fw-semibold text-muted">{{#str}}detail_status, mod_kanban{{/str}}</label>
@@ -362,23 +393,23 @@
                 {{#can_update_progress}}
                 <div class="border rounded p-3 mb-3 bg-light">
                     <label for="detail-workflow-state" class="form-label fw-semibold">{{#str}}workflowstate, mod_kanban{{/str}}</label>
-                    <select id="detail-workflow-state" class="form-select mb-2">
+                    <select id="detail-workflow-state" class="form-select mb-2 group-submission-control">
                         <option value="notstarted">{{#str}}workflow_notstarted, mod_kanban{{/str}}</option>
                         <option value="inprogress">{{#str}}workflow_inprogress, mod_kanban{{/str}}</option>
                         <option value="review">{{#str}}workflow_review, mod_kanban{{/str}}</option>
                         {{#can_manage}}<option value="completed">{{#str}}workflow_completed, mod_kanban{{/str}}</option>{{/can_manage}}
                     </select>
-                    <label for="detail-submission-url-input" class="form-label">{{#str}}submissionurl, mod_kanban{{/str}}</label>
-                    <input id="detail-submission-url-input" type="url" class="form-control mb-2" placeholder="https://...">
-                    <button type="button" id="detail-progress-submit" class="btn btn-primary btn-sm">{{#str}}saveprogress, mod_kanban{{/str}}</button>
+                    <label for="detail-submission-url-input" class="form-label group-submission-control">{{#str}}submissionurl, mod_kanban{{/str}}</label>
+                    <input id="detail-submission-url-input" type="url" class="form-control mb-2 group-submission-control" placeholder="https://...">
+                    <button type="button" id="detail-progress-submit" class="btn btn-primary btn-sm group-submission-control">{{#str}}saveprogress, mod_kanban{{/str}}</button>
                     {{#can_manage}}
                     <button type="button" id="detail-request-revision" class="btn btn-outline-warning btn-sm">{{#str}}requestrevision, mod_kanban{{/str}}</button>
                     <button type="button" id="detail-approve" class="btn btn-success btn-sm">{{#str}}approvetask, mod_kanban{{/str}}</button>
                     {{/can_manage}}
                     <hr>
-                    <label for="detail-file-input" class="form-label">{{#str}}addfile, mod_kanban{{/str}}</label>
-                    <input id="detail-file-input" type="file" class="form-control mb-2" multiple>
-                    <button type="button" id="detail-submission-file-submit" class="btn btn-outline-primary btn-sm">{{#str}}uploadsubmission, mod_kanban{{/str}}</button>
+                    <label for="detail-file-input" class="form-label group-submission-control">{{#str}}addfile, mod_kanban{{/str}}</label>
+                    <input id="detail-file-input" type="file" class="form-control mb-2 group-submission-control" multiple>
+                    <button type="button" id="detail-submission-file-submit" class="btn btn-outline-primary btn-sm group-submission-control">{{#str}}uploadsubmission, mod_kanban{{/str}}</button>
                     {{#can_manage}}<button type="button" id="detail-task-file-submit" class="btn btn-outline-secondary btn-sm">{{#str}}uploadtaskfile, mod_kanban{{/str}}</button>{{/can_manage}}
                     <div id="detail-action-message" class="small mt-2"></div>
                 </div>

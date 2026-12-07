@@ -16,7 +16,7 @@ class backup_kanban_activity_structure_step extends backup_activity_structure_st
 
         $cards = new backup_nested_element('cards');
         $card = new backup_nested_element('card', ['id'], [
-            'kanbanid', 'columnid', 'groupid', 'creatorid', 'title', 'description', 'assigned_to',
+            'kanbanid', 'columnid', 'groupid', 'creatorid', 'title', 'description', 'assigned_to', 'group_leaderid',
             'duedate', 'sortorder', 'time_allocated', 'time_spent', 'task_url',
             'submission_url', 'workflow_state', 'timecreated', 'timemodified'
         ]);

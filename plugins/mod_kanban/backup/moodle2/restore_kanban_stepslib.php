@@ -52,6 +52,7 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
         $data->columnid = $this->get_mappingid('kanban_column', $data->columnid);
         $data->groupid = $this->map_groupid($data->groupid);
         $data->assigned_to = $this->map_userid($data->assigned_to);
+        $data->group_leaderid = $this->map_userid($data->group_leaderid ?? 0);
         $data->creatorid = $this->map_userid($data->creatorid ?? 0);
         $newid = $DB->insert_record('kanban_cards', $data);
         $this->set_mapping('kanban_card', $oldid, $newid, true);

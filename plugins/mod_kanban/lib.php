@@ -1,6 +1,32 @@
 <?php
 defined('MOODLE_INTERNAL') || die();
 
+/** Create the standard workflow columns when a Kanban has none. */
+function kanban_ensure_default_columns($kanbanid) {
+    global $DB;
+
+    $kanbanid = (int)$kanbanid;
+    if ($kanbanid <= 0 || $DB->record_exists('kanban_columns', ['kanbanid' => $kanbanid])) {
+        return;
+    }
+
+    $defaultcolumns = [
+        ['title' => get_string('column_todo', 'mod_kanban'), 'color' => '#f1f2f4'],
+        ['title' => get_string('column_inprogress', 'mod_kanban'), 'color' => '#e9f2ff'],
+        ['title' => get_string('column_done', 'mod_kanban'), 'color' => '#e3fcef'],
+    ];
+    foreach ($defaultcolumns as $position => $column) {
+        $record = (object)[
+            'kanbanid' => $kanbanid,
+            'title' => $column['title'],
+            'color' => $column['color'],
+            'sortorder' => $position,
+            'wip_limit' => 0,
+        ];
+        $DB->insert_record('kanban_columns', $record);
+    }
+}
+
 /**
  * Thêm một bài tập Kanban mới vào khóa học.
  * Tự động tạo 3 cột mặc định: To Do, In Progress, Done.
@@ -23,39 +49,8 @@ function kanban_add_instance($kanban, $mform = null) {
     // 1. Lưu bản ghi chính vào bảng mdl_kanban
     $kanbanid = $DB->insert_record('kanban', $kanban);
 
-    // 2. Tự động khởi tạo 3 cột mặc định cho bảng Kanban này.
-    // Tất cả cột đều không giới hạn số lượng thẻ (WIP limit đã bị tắt).
-    $defaultcolumns = [
-        [
-            'title' => get_string('column_todo', 'mod_kanban'),
-            'color' => '#f1f2f4',
-            'sortorder' => 0,
-            'wip_limit' => 0
-        ],
-        [
-            'title' => get_string('column_inprogress', 'mod_kanban'),
-            'color' => '#e9f2ff',
-            'sortorder' => 1,
-            'wip_limit' => 0
-        ],
-        [
-            'title' => get_string('column_done', 'mod_kanban'),
-            'color' => '#e3fcef',
-            'sortorder' => 2,
-            'wip_limit' => 0
-        ]
-    ];
-
-    foreach ($defaultcolumns as $col) {
-        $columnrecord = new stdClass();
-        $columnrecord->kanbanid = $kanbanid;
-        $columnrecord->title = $col['title'];
-        $columnrecord->color = $col['color'];
-        $columnrecord->sortorder = $col['sortorder'];
-        $columnrecord->wip_limit = $col['wip_limit'];
-
-        $DB->insert_record('kanban_columns', $columnrecord);
-    }
+    // Ensure the standard workflow exists for newly created activities.
+    kanban_ensure_default_columns($kanbanid);
 
     return $kanbanid;
 }
@@ -439,6 +434,23 @@ function kanban_can_update_card_progress($card, $cm, $context = null) {
     }
     $assignees = kanban_get_card_assignee_ids($card->id);
     return empty($assignees) || in_array((int)$USER->id, $assignees, true);
+}
+
+/** Whether the current learner may submit shared group work for this card. */
+function kanban_can_submit_group_work($card, $cm, $context = null) {
+    global $USER;
+    $context = $context ?: context_module::instance($cm->id);
+    if (has_capability('mod/kanban:managecards', $context)) {
+        return true;
+    }
+    if (!kanban_can_update_card_progress($card, $cm, $context)) {
+        return false;
+    }
+    // Cards created before group leader selection keep their existing assignee permissions.
+    if (empty($card->group_leaderid)) {
+        return true;
+    }
+    return (int)$card->group_leaderid === (int)$USER->id;
 }
 
 /** Whether the current user may remove a stored card file. */
