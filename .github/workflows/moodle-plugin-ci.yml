@@ -38,6 +38,12 @@ jobs:
           extensions: mysqli, curl, gd, intl, mbstring, soap, xml, zip
           ini-values: max_input_vars=5000
 
+      - name: Install PHPUnit locale
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y locales
+          sudo locale-gen en_AU.UTF-8
+
       - name: Install Moodle Plugin CI
         run: |
           composer create-project -n --no-dev --prefer-dist moodlehq/moodle-plugin-ci ci ^4
