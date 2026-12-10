@@ -15,6 +15,9 @@
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
+namespace mod_kanban\event;
+
+defined('MOODLE_INTERNAL') || die();
 
 /**
  * Card updated event.
@@ -23,13 +26,9 @@
  * @copyright  2026 Huynh Thanh
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-namespace mod_kanban\event;
-
-defined('MOODLE_INTERNAL') || die();
- */
 class card_updated extends \core\event\base {
     /**
-     * Init.
+     * Initialize this event.
      */
     protected function init() {
         $this->data['crud'] = 'u';
@@ -38,14 +37,14 @@ class card_updated extends \core\event\base {
     }
 
     /**
-     * Get name.
+     * Return the event name.
      */
     public static function get_name() {
         return get_string('eventcardupdated', 'mod_kanban');
     }
 
     /**
-     * Get description.
+     * Return a description of this event.
      */
     public function get_description() {
         return "The user with id '{$this->userid}' updated the card with id '{$this->objectid}' " .
@@ -53,14 +52,14 @@ class card_updated extends \core\event\base {
     }
 
     /**
-     * Get url.
+     * Return the URL for this event.
      */
     public function get_url() {
         return new \moodle_url('/mod/kanban/view.php', ['id' => $this->contextinstanceid]);
     }
 
     /**
-     * Get object ID mapping.
+     * Return the object ID mapping for restore.
      */
     public static function get_objectid_mapping() {
         return ['db' => 'kanban_cards', 'restore' => 'kanban_card'];
