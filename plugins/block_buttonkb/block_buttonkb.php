@@ -81,13 +81,17 @@ class block_buttonkb extends block_base {
             'alt' => '',
             'aria-hidden' => 'true',
         ]);
-        $button = html_writer::tag('button', $calendarimage, [
+        $button = html_writer::tag(
+            'button',
+            $calendarimage,
+            [
                 'type' => 'button',
                 'class' => 'buttonkb-trigger',
                 'aria-expanded' => 'false',
                 'aria-controls' => $widgetid . '-panel',
                 'aria-label' => get_string('open_widget', 'block_buttonkb'),
-            ]);
+            ]
+        );
 
         $this->content->text = html_writer::div(
             $button . $this->render_panel($widgetid, $assignmentcount, count($courseids), $deadlines),
@@ -202,12 +206,16 @@ class block_buttonkb extends block_base {
             $courseurl = new moodle_url('/course/view.php', ['id' => $deadline['courseid']]);
             $name = html_writer::tag('span', $deadline['coursename'], ['class' => 'buttonkb-course-name']);
             $assignment = html_writer::tag('span', $deadline['assignmentname'], ['class' => 'buttonkb-assignment-name']);
-            $remaining = html_writer::tag('span',
+            $remaining = html_writer::tag(
+                'span',
                 get_string('time_remaining', 'block_buttonkb', $deadline['remaining']),
-                ['class' => 'buttonkb-time-remaining']);
-            $items .= html_writer::tag('li',
+                ['class' => 'buttonkb-time-remaining']
+            );
+            $items .= html_writer::tag(
+                'li',
                 html_writer::link($courseurl, $name . $assignment) . $remaining,
-                ['class' => 'buttonkb-deadline-item']);
+                ['class' => 'buttonkb-deadline-item']
+            );
         }
 
         if ($items === '') {
@@ -222,11 +230,16 @@ class block_buttonkb extends block_base {
             'class' => 'buttonkb-close',
             'aria-label' => get_string('close_widget', 'block_buttonkb'),
         ]);
-        $header = html_writer::tag('div',
-            html_writer::tag('h2', get_string('widget_title', 'block_buttonkb'), [
-                'id' => $widgetid . '-title',
-                'class' => 'buttonkb-title',
-            ]) . $closebutton,
+        $header = html_writer::tag(
+            'div',
+            html_writer::tag(
+                'h2',
+                get_string('widget_title', 'block_buttonkb'),
+                [
+                    'id' => $widgetid . '-title',
+                    'class' => 'buttonkb-title',
+                ]
+            ) . $closebutton,
             ['class' => 'buttonkb-panel-header']
         );
         $coursebutton = html_writer::link(
@@ -235,14 +248,19 @@ class block_buttonkb extends block_base {
             ['class' => 'buttonkb-courses-link']
         );
 
-        return html_writer::tag('section',
+        return html_writer::tag(
+            'section',
             $header .
-            html_writer::div($stats, 'buttonkb-stats') .
-            html_writer::tag('h3', get_string('nearest_deadlines', 'block_buttonkb'), [
-                'class' => 'buttonkb-section-title',
-            ]) .
-            $deadlinecontent .
-            html_writer::div($coursebutton, 'buttonkb-panel-footer'),
+                html_writer::div($stats, 'buttonkb-stats') .
+                html_writer::tag(
+                    'h3',
+                    get_string('nearest_deadlines', 'block_buttonkb'),
+                    [
+                        'class' => 'buttonkb-section-title',
+                    ]
+                ) .
+                $deadlinecontent .
+                html_writer::div($coursebutton, 'buttonkb-panel-footer'),
             [
                 'id' => $widgetid . '-panel',
                 'class' => 'buttonkb-panel',
