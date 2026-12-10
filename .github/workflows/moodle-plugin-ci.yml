@@ -74,6 +74,24 @@ jobs:
           moodle-plugin-ci phpcs "$GITHUB_WORKSPACE/plugins/mod_kanban"
           moodle-plugin-ci phpcs "$GITHUB_WORKSPACE/plugins/block_buttonkb"
 
+      - name: Moodle code checks autofix preview
+        if: failure()
+        run: |
+          moodle-plugin-ci phpcbf "$GITHUB_WORKSPACE/plugins/mod_kanban" || true
+          moodle-plugin-ci phpcbf "$GITHUB_WORKSPACE/plugins/block_buttonkb" || true
+          git diff --check
+          git diff --stat
+          git diff > "$RUNNER_TEMP/phpcbf-fixes.patch"
+
+      - name: Upload PHPCBF fix preview
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phpcbf-fix-preview
+          path: ${{ runner.temp }}/phpcbf-fixes.patch
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Kanban PHPUnit tests
         run: moodle-plugin-ci phpunit --fail-on-warning "$GITHUB_WORKSPACE/plugins/mod_kanban"
 
