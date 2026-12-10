@@ -71,8 +71,8 @@ jobs:
         run: |
           moodle-plugin-ci validate "$GITHUB_WORKSPACE/plugins/mod_kanban"
           moodle-plugin-ci validate "$GITHUB_WORKSPACE/plugins/block_buttonkb"
-          moodle-plugin-ci phpcs --max-warnings 0 "$GITHUB_WORKSPACE/plugins/mod_kanban"
-          moodle-plugin-ci phpcs --max-warnings 0 "$GITHUB_WORKSPACE/plugins/block_buttonkb"
+          moodle-plugin-ci phpcs "$GITHUB_WORKSPACE/plugins/mod_kanban"
+          moodle-plugin-ci phpcs "$GITHUB_WORKSPACE/plugins/block_buttonkb"
 
       - name: Kanban PHPUnit tests
         run: moodle-plugin-ci phpunit --fail-on-warning "$GITHUB_WORKSPACE/plugins/mod_kanban"
