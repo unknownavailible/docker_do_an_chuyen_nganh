@@ -465,9 +465,7 @@ groups_print_activity_menu($cm, $CFG->wwwroot . '/mod/kanban/dashboard.php?id=' 
                                 <?php endif; ?>
                             </td>
                             <td>
-                                <?php if (empty($submissionfiles)) :
-?>—<?php
-                                else : ?>
+                                <?php if (empty($submissionfiles)) : ?> —<?php else : ?>
                                     <?php foreach ($submissionfiles as $submissionfile) : ?>
                                         <?php
                                         $fileurl = moodle_url::make_pluginfile_url(
