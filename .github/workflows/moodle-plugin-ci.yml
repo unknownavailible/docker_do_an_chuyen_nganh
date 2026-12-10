@@ -46,8 +46,8 @@ jobs:
 
       - name: Prepare ButtonKB dependency
         run: |
-          mkdir -p "$RUNNER_TEMP/extra-plugins/blocks"
-          cp -a "$GITHUB_WORKSPACE/plugins/block_buttonkb" "$RUNNER_TEMP/extra-plugins/blocks/buttonkb"
+          mkdir -p "$RUNNER_TEMP/extra-plugins"
+          cp -a "$GITHUB_WORKSPACE/plugins/block_buttonkb" "$RUNNER_TEMP/extra-plugins/buttonkb"
 
       - name: Install Moodle test site and both local plugins
         env:
