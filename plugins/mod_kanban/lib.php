@@ -1,7 +1,33 @@
 <?php
+
+// This file is part of Moodle - https://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+
+/**
+ * Lib implementation for the mod_kanban plugin.
+ *
+ * @package    mod_kanban
+ * @copyright  2026 Huynh Thanh
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
 defined('MOODLE_INTERNAL') || die();
 
-/** Create the standard workflow columns when a Kanban has none. */
+/**
+ * Create the standard workflow columns when a Kanban has none.
+ */
 function kanban_ensure_default_columns($kanbanid) {
     global $DB;
 
@@ -210,8 +236,10 @@ function kanban_get_linked_assignment_progress($kanban, $cm, $groupid = 0) {
         ];
     }
 
-    if (!empty($assignmentrecord->blindmarking) &&
-            !has_capability('mod/assign:viewblinddetails', $assignmentcontext)) {
+    if (
+        !empty($assignmentrecord->blindmarking) &&
+            !has_capability('mod/assign:viewblinddetails', $assignmentcontext)
+    ) {
         return [
             'name' => $info['name'],
             'url' => $info['url'],
@@ -325,15 +353,24 @@ function kanban_delete_instance($id) {
  */
 function kanban_supports($feature) {
     switch ($feature) {
-        case FEATURE_GROUPS:                return true; // Hỗ trợ chia nhóm học tập
-        case FEATURE_GROUPINGS:             return true;
-        case FEATURE_MOD_INTRO:             return true; // Hỗ trợ hiển thị mô tả đề bài
-        case FEATURE_SHOW_DESCRIPTION:      return true;
-        case FEATURE_BACKUP_MOODLE2:        return true;
-        default:                            return null;
+        case FEATURE_GROUPS:
+            return true; // Hỗ trợ chia nhóm học tập
+        case FEATURE_GROUPINGS:
+            return true;
+        case FEATURE_MOD_INTRO:
+            return true; // Hỗ trợ hiển thị mô tả đề bài
+        case FEATURE_SHOW_DESCRIPTION:
+            return true;
+        case FEATURE_BACKUP_MOODLE2:
+            return true;
+        default:
+            return null;
     }
 }
 
+/**
+ * Check whether the current user can access a Kanban card's group.
+ */
 function kanban_user_has_group_access($cm, $groupid, $context = null) {
     global $USER;
 
@@ -370,8 +407,10 @@ function kanban_require_single_group_membership($cm) {
 
     $context = context_module::instance($cm->id);
     $coursecontext = context_course::instance($cm->course);
-    if (has_capability('moodle/site:accessallgroups', $context) ||
-            has_capability('moodle/course:managegroups', $coursecontext)) {
+    if (
+        has_capability('moodle/site:accessallgroups', $context) ||
+            has_capability('moodle/course:managegroups', $coursecontext)
+    ) {
         return;
     }
 
@@ -387,11 +426,14 @@ function kanban_require_single_group_membership($cm) {
     }
 }
 
+/**
+ * Validate access to a Kanban card and return its record.
+ */
 function kanban_validate_and_get_card($cardid, $cm, $kanban, $requiredcapability = 'mod/kanban:managecards') {
     global $DB, $USER;
 
     if (!$cardid || !$cm || !$kanban) {
-        throw new 
+        throw new
             moodle_exception('invalidrecord');
     }
 
@@ -403,40 +445,46 @@ function kanban_validate_and_get_card($cardid, $cm, $kanban, $requiredcapability
     kanban_require_single_group_membership($cm);
 
     if ((int)$cm->instance !== (int)$kanban->id) {
-        throw new 
+        throw new
             moodle_exception('invalidrecord');
     }
 
     $card = $DB->get_record('kanban_cards', ['id' => (int)$cardid], '*', MUST_EXIST);
     if ((int)$card->kanbanid !== (int)$kanban->id) {
-        throw new 
+        throw new
             moodle_exception('invalidrecord');
     }
 
     if (!kanban_user_has_group_access($cm, $card->groupid, $context)) {
-        throw new 
+        throw new
             moodle_exception('nopermissions', 'error');
     }
 
     return $card;
 }
 
-/** Whether the current user may update progress/submission data for a card. */
+/**
+ * Check whether the current user may update a card's progress or submission.
+ */
 function kanban_can_update_card_progress($card, $cm, $context = null) {
     global $USER;
     $context = $context ?: context_module::instance($cm->id);
     if (has_capability('mod/kanban:managecards', $context)) {
         return true;
     }
-    if (!has_capability('mod/kanban:updateprogress', $context) ||
-            !kanban_user_has_group_access($cm, $card->groupid, $context)) {
+    if (
+        !has_capability('mod/kanban:updateprogress', $context) ||
+            !kanban_user_has_group_access($cm, $card->groupid, $context)
+    ) {
         return false;
     }
     $assignees = kanban_get_card_assignee_ids($card->id);
     return empty($assignees) || in_array((int)$USER->id, $assignees, true);
 }
 
-/** Whether the current learner may submit shared group work for this card. */
+/**
+ * Check whether the current learner may submit shared group work for a card.
+ */
 function kanban_can_submit_group_work($card, $cm, $context = null) {
     global $USER;
     $context = $context ?: context_module::instance($cm->id);
@@ -453,7 +501,9 @@ function kanban_can_submit_group_work($card, $cm, $context = null) {
     return (int)$card->group_leaderid === (int)$USER->id;
 }
 
-/** Whether the current user may remove a stored card file. */
+/**
+ * Check whether the current user may remove a stored card file.
+ */
 function kanban_can_delete_card_file($card, $file, $cm, $context = null) {
     global $USER;
     $context = $context ?: context_module::instance($cm->id);
@@ -465,6 +515,9 @@ function kanban_can_delete_card_file($card, $file, $cm, $context = null) {
         (int)$file->get_userid() === (int)$USER->id;
 }
 
+/**
+ * Validate access to a Kanban column and return its record.
+ */
 function kanban_validate_and_get_column($columnid, $kanbanid, $cm, $requiredcapability = 'mod/kanban:managecards') {
     global $DB;
 
@@ -479,6 +532,9 @@ function kanban_validate_and_get_column($columnid, $kanbanid, $cm, $requiredcapa
     return $column;
 }
 
+/**
+ * Check whether a Kanban column can accept another card.
+ */
 function kanban_check_wip_limit($column, $kanbanid, $groupid = 0) {
     global $DB;
 
@@ -524,8 +580,10 @@ function kanban_save_card_attachments($cardid, $cm, array $uploadedfiles, $filea
         $errors = is_array($attachments['error'] ?? null) ? $attachments['error'] : [$attachments['error'] ?? UPLOAD_ERR_NO_FILE];
 
         foreach ($names as $index => $filename) {
-            if (empty($tmpnames[$index]) || !isset($errors[$index]) ||
-                    (int)$errors[$index] !== UPLOAD_ERR_OK) {
+            if (
+                empty($tmpnames[$index]) || !isset($errors[$index]) ||
+                    (int)$errors[$index] !== UPLOAD_ERR_OK
+            ) {
                 continue;
             }
 
@@ -550,6 +608,9 @@ function kanban_save_card_attachments($cardid, $cm, array $uploadedfiles, $filea
     return $filesaved;
 }
 
+/**
+ * Find a card attachment after checking the current user's access.
+ */
 function kanban_get_accessible_card_attachment($course, $cm, $context, $filearea, $args) {
     global $DB, $USER;
 
@@ -586,6 +647,9 @@ function kanban_get_accessible_card_attachment($course, $cm, $context, $filearea
     );
 }
 
+/**
+ * Serve a Kanban activity file after checking access.
+ */
 function kanban_pluginfile($course, $cm, $context, $filearea, $args, $forcedownload, array $options = []) {
     $file = kanban_get_accessible_card_attachment($course, $cm, $context, $filearea, $args);
     if (!$file) {
@@ -595,6 +659,9 @@ function kanban_pluginfile($course, $cm, $context, $filearea, $args, $forcedownl
     send_stored_file($file, 0, 0, $forcedownload, $options);
 }
 
+/**
+ * Return the user IDs assigned to a Kanban card.
+ */
 function kanban_get_card_assignee_ids($cardid) {
     global $DB;
 
@@ -606,6 +673,9 @@ function kanban_get_card_assignee_ids($cardid) {
     return array_values(array_unique($assigneeids));
 }
 
+/**
+ * Return the display names of a card's assignees.
+ */
 function kanban_get_card_assignee_names($cardid) {
     global $DB;
 
@@ -629,11 +699,14 @@ function kanban_get_card_assignee_names($cardid) {
     return implode(', ', $names);
 }
 
+/**
+ * Validate that selected card assignees are allowed in this activity.
+ */
 function kanban_validate_assignee_list($cm, $assigneeids = []) {
     global $DB, $USER;
 
     $context = context_module::instance($cm->id);
-    $assigneeids = array_map('intval', array_filter((array) $assigneeids, function($assigneeid) {
+    $assigneeids = array_map('intval', array_filter((array) $assigneeids, function ($assigneeid) {
         return (int) $assigneeid > 0;
     }));
 
@@ -659,7 +732,7 @@ function kanban_validate_assignee_list($cm, $assigneeids = []) {
         }
     }
 
-    $allowed = array_unique(array_filter($allowed, function($userid) {
+    $allowed = array_unique(array_filter($allowed, function ($userid) {
         return $userid > 0;
     }));
 
@@ -681,7 +754,7 @@ function kanban_set_card_assignees($cardid, $assigneeids) {
     global $DB;
 
     $cardid = (int) $cardid;
-    $assigneeids = array_values(array_unique(array_map('intval', array_filter((array) $assigneeids, function($assigneeid) {
+    $assigneeids = array_values(array_unique(array_map('intval', array_filter((array) $assigneeids, function ($assigneeid) {
         return (int) $assigneeid > 0;
     }))));
 
@@ -700,6 +773,9 @@ function kanban_set_card_assignees($cardid, $assigneeids) {
     return $assigneeids;
 }
 
+/**
+ * Return the group members available for card assignment.
+ */
 function kanban_get_group_members_for_assignee_selection($cm) {
     $context = context_module::instance($cm->id);
     $currentgroup = groups_get_activity_group($cm, true);
@@ -740,6 +816,9 @@ function kanban_get_group_members_for_assignee_selection($cm) {
     return $result;
 }
 
+/**
+ * Check whether a column is the final workflow column.
+ */
 function kanban_is_done_column($column, $kanbanid) {
     global $DB;
 
@@ -844,6 +923,9 @@ function kanban_notify_group_new_todo_card($card, $cm) {
     );
 }
 
+/**
+ * Notify assigned users about a card event.
+ */
 function kanban_notify_card_assignees($card, $cm, $event) {
     global $DB, $USER;
 
@@ -902,6 +984,9 @@ function kanban_notify_card_assignees($card, $cm, $event) {
     return $sent;
 }
 
+/**
+ * Record a change to a Kanban card in its history table.
+ */
 function kanban_log_card_change($cardid, $action, $details = '') {
     global $DB, $USER;
     $record = new stdClass();

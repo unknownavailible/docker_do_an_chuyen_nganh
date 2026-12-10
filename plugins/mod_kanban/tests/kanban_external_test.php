@@ -1,13 +1,49 @@
 <?php
 
+// This file is part of Moodle - https://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+
+/**
+ * Kanban external test implementation for the mod_kanban plugin.
+ *
+ * @package    mod_kanban
+ * @copyright  2026 Huynh Thanh
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
 defined('MOODLE_INTERNAL') || die();
 
-class mod_kanban_external_testcase extends advanced_testcase {
+/**
+ * External test.
+ *
+ * @package    mod_kanban
+ * @copyright  2026 Huynh Thanh
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+class kanban_external_test extends advanced_testcase {
+    /**
+     * SetUp.
+     */
     protected function setUp(): void {
         parent::setUp();
         $this->resetAfterTest();
     }
 
+    /**
+     * Create kanban data.
+     */
     protected function create_kanban_data(): array {
         global $DB, $CFG;
         require_once($CFG->dirroot . '/lib/enrollib.php');
@@ -62,6 +98,9 @@ class mod_kanban_external_testcase extends advanced_testcase {
         return [$course, $teacher, $studenta, $studentb, $groupa, $groupb, $cm, $column1, $column2];
     }
 
+    /**
+     * Test user outside group cannot move card.
+     */
     public function test_user_outside_group_cannot_move_card(): void {
         [$course, $teacher, $studenta, $studentb, $groupa, $groupb, $cm, $column1, $column2] = $this->create_kanban_data();
         global $DB, $SESSION;
@@ -89,6 +128,9 @@ class mod_kanban_external_testcase extends advanced_testcase {
         \mod_kanban\external\card_api::move_card($cardid, $column2->id, $cm->id);
     }
 
+    /**
+     * Test valid group member can move card successfully.
+     */
     public function test_valid_group_member_can_move_card_successfully(): void {
         [$course, $teacher, $studenta, $studentb, $groupa, $groupb, $cm, $column1, $column2] = $this->create_kanban_data();
         global $DB, $SESSION;
@@ -116,6 +158,9 @@ class mod_kanban_external_testcase extends advanced_testcase {
         $this->assertSame((int) $column2->id, (int) $updated->columnid);
     }
 
+    /**
+     * Test student cannot create teacher assignment card.
+     */
     public function test_student_cannot_create_teacher_assignment_card(): void {
         [$course, $teacher, $studenta, $studentb, $groupa, $groupb, $cm, $column1, $column2] = $this->create_kanban_data();
         global $SESSION;
@@ -136,6 +181,9 @@ class mod_kanban_external_testcase extends advanced_testcase {
         );
     }
 
+    /**
+     * Test wip limit is enforced on create card.
+     */
     public function test_wip_limit_is_enforced_on_create_card(): void {
         [$course, $teacher, $studenta, $studentb, $groupa, $groupb, $cm, $column1, $column2] = $this->create_kanban_data();
         global $DB, $SESSION;
@@ -167,6 +215,9 @@ class mod_kanban_external_testcase extends advanced_testcase {
         \mod_kanban\external\card_api::create_card($cm->instance, $column1->id, $cm->id, 'Second card', 'Should fail', 0, '');
     }
 
+    /**
+     * Test wip limit is enforced when moving card.
+     */
     public function test_wip_limit_is_enforced_when_moving_card(): void {
         [$course, $teacher, $studenta, $studentb, $groupa, $groupb, $cm, $column1, $column2] = $this->create_kanban_data();
         global $DB, $SESSION;
@@ -207,6 +258,9 @@ class mod_kanban_external_testcase extends advanced_testcase {
         \mod_kanban\external\card_api::move_card($cardid, $column2->id, $cm->id);
     }
 
+    /**
+     * Test moving card within column updates contiguous order.
+     */
     public function test_moving_card_within_column_updates_contiguous_order(): void {
         [$course, $teacher, $studenta, $studentb, $groupa, $groupb, $cm, $column1, $column2] = $this->create_kanban_data();
         global $DB, $SESSION;
@@ -239,13 +293,16 @@ class mod_kanban_external_testcase extends advanced_testcase {
         ], 'sortorder ASC');
         $this->assertSame([$cardids[2], $cardids[0], $cardids[1]], array_keys($cards));
         $this->assertSame([0, 1, 2], array_map(
-            static function($card) {
+            static function ($card) {
                 return (int)$card->sortorder;
             },
             array_values($cards)
         ));
     }
 
+    /**
+     * Test moving card between columns inserts at position and compacts source.
+     */
     public function test_moving_card_between_columns_inserts_at_position_and_compacts_source(): void {
         [$course, $teacher, $studenta, $studentb, $groupa, $groupb, $cm, $column1, $column2] = $this->create_kanban_data();
         global $DB, $SESSION;
@@ -299,19 +356,22 @@ class mod_kanban_external_testcase extends advanced_testcase {
         $this->assertSame([$sourceids[0], $sourceids[2]], array_keys($sourcecards));
         $this->assertSame([$destinationids[0], $sourceids[1], $destinationids[1]], array_keys($destinationcards));
         $this->assertSame([0, 1], array_map(
-            static function($card) {
+            static function ($card) {
                 return (int)$card->sortorder;
             },
             array_values($sourcecards)
         ));
         $this->assertSame([0, 1, 2], array_map(
-            static function($card) {
+            static function ($card) {
                 return (int)$card->sortorder;
             },
             array_values($destinationcards)
         ));
     }
 
+    /**
+     * Test card files are listed and deleted for authorized group member.
+     */
     public function test_card_files_are_listed_and_deleted_for_authorized_group_member(): void {
         [$course, $teacher, $studenta, $studentb, $groupa, $groupb, $cm, $column1, $column2] = $this->create_kanban_data();
         global $DB, $SESSION;
@@ -363,6 +423,9 @@ class mod_kanban_external_testcase extends advanced_testcase {
         ));
     }
 
+    /**
+     * Test uploaded attachments are saved and resolved for download.
+     */
     public function test_uploaded_attachments_are_saved_and_resolved_for_download(): void {
         [$course, $teacher, $studenta, $studentb, $groupa, $groupb, $cm, $column1, $column2] = $this->create_kanban_data();
         global $DB, $SESSION, $COURSE, $CFG;
@@ -436,6 +499,9 @@ class mod_kanban_external_testcase extends advanced_testcase {
         }
     }
 
+    /**
+     * Test pluginfile denies attachment download to another group.
+     */
     public function test_pluginfile_denies_attachment_download_to_another_group(): void {
         [$course, $teacher, $studenta, $studentb, $groupa, $groupb, $cm, $column1, $column2] = $this->create_kanban_data();
         global $DB, $SESSION;
@@ -477,6 +543,9 @@ class mod_kanban_external_testcase extends advanced_testcase {
         $this->assertFalse($downloadfile);
     }
 
+    /**
+     * Test card files are not listed to a different group.
+     */
     public function test_card_files_are_not_listed_to_a_different_group(): void {
         [$course, $teacher, $studenta, $studentb, $groupa, $groupb, $cm, $column1, $column2] = $this->create_kanban_data();
         global $DB, $SESSION;
@@ -512,6 +581,9 @@ class mod_kanban_external_testcase extends advanced_testcase {
         \mod_kanban\external\card_api::get_card_files($cardid, $cm->id);
     }
 
+    /**
+     * Test column can be created updated reordered and deleted.
+     */
     public function test_column_can_be_created_updated_reordered_and_deleted(): void {
         [$course, $teacher, $studenta, $studentb, $groupa, $groupb, $cm, $column1, $column2] = $this->create_kanban_data();
         global $DB;
@@ -551,7 +623,7 @@ class mod_kanban_external_testcase extends advanced_testcase {
             ['kanbanid' => $cm->instance],
             'sortorder ASC'
         )));
-        $initialcolumnids = array_values(array_filter($initialcolumnids, static function($columnid) use ($newcolumnid) {
+        $initialcolumnids = array_values(array_filter($initialcolumnids, static function ($columnid) use ($newcolumnid) {
             return $columnid !== (int)$newcolumnid;
         }));
         $orderedids = array_merge([$newcolumnid], array_reverse($initialcolumnids));
@@ -567,13 +639,16 @@ class mod_kanban_external_testcase extends advanced_testcase {
         $remaining = $DB->get_records('kanban_columns', ['kanbanid' => $cm->instance], 'sortorder ASC');
         $this->assertSame(array_reverse($initialcolumnids), array_map('intval', array_keys($remaining)));
         $this->assertSame(range(0, count($initialcolumnids) - 1), array_map(
-            static function($column) {
+            static function ($column) {
                 return (int)$column->sortorder;
             },
             array_values($remaining)
         ));
     }
 
+    /**
+     * Test nonempty column cannot be deleted.
+     */
     public function test_nonempty_column_cannot_be_deleted(): void {
         [$course, $teacher, $studenta, $studentb, $groupa, $groupb, $cm, $column1, $column2] = $this->create_kanban_data();
         global $DB;
@@ -597,6 +672,9 @@ class mod_kanban_external_testcase extends advanced_testcase {
         \mod_kanban\external\column_api::delete_column($column1->id, $cm->id);
     }
 
+    /**
+     * Test deadline is saved and overdue detected.
+     */
     public function test_deadline_is_saved_and_overdue_detected(): void {
         [$course, $teacher, $studenta, $studentb, $groupa, $groupb, $cm, $column1, $column2] = $this->create_kanban_data();
         global $DB, $SESSION;
@@ -607,7 +685,14 @@ class mod_kanban_external_testcase extends advanced_testcase {
 
         $future = time() + 86400;
         $result = \mod_kanban\external\card_api::create_card(
-            $cm->instance, $column1->id, $cm->id, 'Deadline card', 'Future due date', $future, '', [$studenta->id]
+            $cm->instance,
+            $column1->id,
+            $cm->id,
+            'Deadline card',
+            'Future due date',
+            $future,
+            '',
+            [$studenta->id]
         );
         $this->assertTrue($result['status']);
 
@@ -631,6 +716,9 @@ class mod_kanban_external_testcase extends advanced_testcase {
         $this->assertTrue((int) $pastcard->duedate < time());
     }
 
+    /**
+     * Test assignee can submit for review but cannot teacher approve.
+     */
     public function test_assignee_can_submit_for_review_but_cannot_teacher_approve(): void {
         [$course, $teacher, $studenta, $studentb, $groupa, $groupb, $cm, $column1] = $this->create_kanban_data();
         global $DB, $SESSION;
@@ -655,7 +743,10 @@ class mod_kanban_external_testcase extends advanced_testcase {
         $SESSION->activegroup[$course->id][SEPARATEGROUPS][0] = $groupa->id;
 
         $result = \mod_kanban\external\card_api::update_progress(
-            $cardid, $cm->id, 'review', 'https://example.test/submission'
+            $cardid,
+            $cm->id,
+            'review',
+            'https://example.test/submission'
         );
         $this->assertTrue($result['status']);
         $card = $DB->get_record('kanban_cards', ['id' => $cardid], '*', MUST_EXIST);

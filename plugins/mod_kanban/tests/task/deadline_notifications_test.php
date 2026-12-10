@@ -24,9 +24,9 @@ defined('MOODLE_INTERNAL') || die();
  * @package    mod_kanban
  * @category   test
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @copyright 2026 Huynh Thanh
  */
 final class deadline_notifications_test extends \advanced_testcase {
-
     /**
      * Create a board and a card due within 48 hours.
      *

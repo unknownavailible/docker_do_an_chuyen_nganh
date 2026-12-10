@@ -1,5 +1,28 @@
 <?php
 
+// This file is part of Moodle - https://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+
+/**
+ * Column api implementation for the mod_kanban plugin.
+ *
+ * @package    mod_kanban
+ * @copyright  2026 Huynh Thanh
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
 namespace mod_kanban\external;
 
 defined('MOODLE_INTERNAL') || die();
@@ -15,8 +38,17 @@ use context_module;
 use moodle_exception;
 use stdClass;
 
+/**
+ * Column api.
+ *
+ * @package    mod_kanban
+ * @copyright  2026 Huynh Thanh
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
 class column_api extends external_api {
-
+    /**
+     * Define parameters for creating a column.
+     */
     public static function create_column_parameters() {
         return new external_function_parameters([
             'kanbanid' => new external_value(PARAM_INT, 'Kanban ID'),
@@ -28,10 +60,18 @@ class column_api extends external_api {
         ]);
     }
 
+    /**
+     * Create a Kanban column.
+     */
     public static function create_column($kanbanid, $cmid, $title, $description = '', $color = '#f4f5f7', $wip_limit = 0) {
         global $DB;
         $params = self::validate_parameters(self::create_column_parameters(), compact(
-            'kanbanid', 'cmid', 'title', 'description', 'color', 'wip_limit'
+            'kanbanid',
+            'cmid',
+            'title',
+            'description',
+            'color',
+            'wip_limit'
         ));
         [$cm, $kanban] = self::validate_context_and_kanban($params['cmid'], $params['kanbanid']);
         self::validate_column_values($params['title'], $params['color'], $params['wip_limit']);
@@ -48,6 +88,9 @@ class column_api extends external_api {
         return ['status' => true, 'columnid' => $DB->insert_record('kanban_columns', $column)];
     }
 
+    /**
+     * Define the response returned after creating a column.
+     */
     public static function create_column_returns() {
         return new external_single_structure([
             'status' => new external_value(PARAM_BOOL, 'Result'),
@@ -55,6 +98,9 @@ class column_api extends external_api {
         ]);
     }
 
+    /**
+     * Define parameters for updating a column.
+     */
     public static function update_column_parameters() {
         return new external_function_parameters([
             'columnid' => new external_value(PARAM_INT, 'Column ID'),
@@ -66,15 +112,23 @@ class column_api extends external_api {
         ]);
     }
 
+    /**
+     * Update a Kanban column.
+     */
     public static function update_column($columnid, $cmid, $title, $description = '', $color = '#f4f5f7', $wip_limit = 0) {
         global $DB;
         $params = self::validate_parameters(self::update_column_parameters(), compact(
-            'columnid', 'cmid', 'title', 'description', 'color', 'wip_limit'
+            'columnid',
+            'cmid',
+            'title',
+            'description',
+            'color',
+            'wip_limit'
         ));
         [$cm, $kanban] = self::validate_context_and_kanban($params['cmid']);
         self::validate_column_values($params['title'], $params['color'], $params['wip_limit']);
         $column = $DB->get_record('kanban_columns', [
-            'id' => $params['columnid'], 'kanbanid' => $kanban->id
+            'id' => $params['columnid'], 'kanbanid' => $kanban->id,
         ], '*', MUST_EXIST);
         $column->title = $params['title'];
         $column->description = $params['description'];
@@ -84,10 +138,16 @@ class column_api extends external_api {
         return ['status' => true];
     }
 
+    /**
+     * Define the response returned after updating a column.
+     */
     public static function update_column_returns() {
         return new external_single_structure(['status' => new external_value(PARAM_BOOL, 'Result')]);
     }
 
+    /**
+     * Define parameters for deleting a column.
+     */
     public static function delete_column_parameters() {
         return new external_function_parameters([
             'columnid' => new external_value(PARAM_INT, 'Column ID'),
@@ -95,12 +155,15 @@ class column_api extends external_api {
         ]);
     }
 
+    /**
+     * Delete a Kanban column.
+     */
     public static function delete_column($columnid, $cmid) {
         global $DB;
         $params = self::validate_parameters(self::delete_column_parameters(), compact('columnid', 'cmid'));
         [$cm, $kanban] = self::validate_context_and_kanban($params['cmid']);
         $column = $DB->get_record('kanban_columns', [
-            'id' => $params['columnid'], 'kanbanid' => $kanban->id
+            'id' => $params['columnid'], 'kanbanid' => $kanban->id,
         ], '*', MUST_EXIST);
         if ($DB->record_exists('kanban_cards', ['columnid' => $column->id])) {
             throw new moodle_exception('errorcolumnnotempty', 'mod_kanban', '', $column->title);
@@ -113,10 +176,16 @@ class column_api extends external_api {
         return ['status' => true];
     }
 
+    /**
+     * Define the response returned after deleting a column.
+     */
     public static function delete_column_returns() {
         return new external_single_structure(['status' => new external_value(PARAM_BOOL, 'Result')]);
     }
 
+    /**
+     * Define parameters for reordering columns.
+     */
     public static function reorder_columns_parameters() {
         return new external_function_parameters([
             'kanbanid' => new external_value(PARAM_INT, 'Kanban ID'),
@@ -125,6 +194,9 @@ class column_api extends external_api {
         ]);
     }
 
+    /**
+     * Reorder the columns in a Kanban activity.
+     */
     public static function reorder_columns($kanbanid, $cmid, $columnids) {
         global $DB;
         $params = self::validate_parameters(self::reorder_columns_parameters(), compact('kanbanid', 'cmid', 'columnids'));
@@ -143,18 +215,26 @@ class column_api extends external_api {
         return ['status' => true];
     }
 
+    /**
+     * Define the response returned after reordering columns.
+     */
     public static function reorder_columns_returns() {
         return new external_single_structure(['status' => new external_value(PARAM_BOOL, 'Result')]);
     }
 
+    /**
+     * Validate the context and return the Kanban instance.
+     */
     private static function validate_context_and_kanban($cmid, $kanbanid = 0) {
         global $DB;
         $cm = get_coursemodule_from_id('kanban', $cmid, 0, false, MUST_EXIST);
         require_login(get_course($cm->course), false, $cm);
         $context = context_module::instance($cm->id);
         self::validate_context($context);
-        if (!has_capability('mod/kanban:managecolumns', $context) &&
-                !has_capability('mod/kanban:viewdashboard', $context)) {
+        if (
+            !has_capability('mod/kanban:managecolumns', $context) &&
+                !has_capability('mod/kanban:viewdashboard', $context)
+        ) {
             throw new moodle_exception('nopermissions', 'error');
         }
         \kanban_require_single_group_membership($cm);
@@ -166,6 +246,9 @@ class column_api extends external_api {
         return [$cm, $kanban];
     }
 
+    /**
+     * Validate the values submitted for a Kanban column.
+     */
     private static function validate_column_values($title, $color, $wiplimit) {
         if (trim($title) === '' || strlen($title) > 100) {
             throw new moodle_exception('invalidrecord');
@@ -178,6 +261,9 @@ class column_api extends external_api {
         }
     }
 
+    /**
+     * Normalize column sort orders after a change.
+     */
     private static function normalize_sortorder($kanbanid) {
         global $DB;
         $columns = $DB->get_records('kanban_columns', ['kanbanid' => $kanbanid], 'sortorder ASC, id ASC');

@@ -1,4 +1,28 @@
 <?php
+
+// This file is part of Moodle - https://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+
+/**
+ * Card api implementation for the mod_kanban plugin.
+ *
+ * @package    mod_kanban
+ * @copyright  2026 Huynh Thanh
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
 namespace mod_kanban\external;
 
 defined('MOODLE_INTERNAL') || die();
@@ -16,25 +40,37 @@ use core_external\external_multiple_structure;
 use context_module;
 use stdClass;
 
+/**
+ * Card api.
+ *
+ * @package    mod_kanban
+ * @copyright  2026 Huynh Thanh
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
 class card_api extends \core_external\external_api {
-
     // 1. Di chuyển thẻ (kèm vị trí newposition trong cột đích)
+    /**
+     * Define parameters for moving a card.
+     */
     public static function move_card_parameters() {
         return new \core_external\external_function_parameters([
             'cardid' => new \core_external\external_value(PARAM_INT, 'ID của thẻ'),
             'targetcolumnid' => new \core_external\external_value(PARAM_INT, 'ID của cột đích'),
             'cmid' => new \core_external\external_value(PARAM_INT, 'Course module ID'),
-            'newposition' => new \core_external\external_value(PARAM_INT, 'Vị trí mới trong cột đích (0-based)', VALUE_DEFAULT, -1)
+            'newposition' => new \core_external\external_value(PARAM_INT, 'Vị trí mới trong cột đích (0-based)', VALUE_DEFAULT, -1),
         ]);
     }
 
+    /**
+     * Move a card to another column and position.
+     */
     public static function move_card($cardid, $targetcolumnid, $cmid, $newposition = -1) {
         global $DB;
         $params = self::validate_parameters(self::move_card_parameters(), [
             'cardid' => $cardid,
             'targetcolumnid' => $targetcolumnid,
             'cmid' => $cmid,
-            'newposition' => $newposition
+            'newposition' => $newposition,
         ]);
 
         $cm = get_coursemodule_from_id('kanban', $params['cmid'], 0, false, MUST_EXIST);
@@ -53,8 +89,10 @@ class card_api extends \core_external\external_api {
         $targetcolumn = kanban_validate_and_get_column($params['targetcolumnid'], $kanban->id, $cm, 'mod/kanban:updateprogress');
 
         $oldcolumnid = (int)$card->columnid;
-        if ($oldcolumnid !== (int)$targetcolumn->id &&
-                !kanban_check_wip_limit($targetcolumn, $kanban->id, $card->groupid)) {
+        if (
+            $oldcolumnid !== (int)$targetcolumn->id &&
+                !kanban_check_wip_limit($targetcolumn, $kanban->id, $card->groupid)
+        ) {
             throw new \moodle_exception('errorwiplimit', 'mod_kanban', '', (object)[
                 'column' => format_string($targetcolumn->title),
                 'limit' => (int)$targetcolumn->wip_limit,
@@ -112,14 +150,20 @@ class card_api extends \core_external\external_api {
         return ['status' => true, 'message' => get_string('msg_card_moved', 'mod_kanban')];
     }
 
+    /**
+     * Define the response returned after moving a card.
+     */
     public static function move_card_returns() {
         return new \core_external\external_single_structure([
             'status' => new \core_external\external_value(PARAM_BOOL, 'Kết quả'),
-            'message' => new \core_external\external_value(PARAM_TEXT, 'Thông báo')
+            'message' => new \core_external\external_value(PARAM_TEXT, 'Thông báo'),
         ]);
     }
 
     // 2. Tạo thẻ mới kèm Hạn chót (duedate)
+    /**
+     * Define parameters for creating a card.
+     */
     public static function create_card_parameters() {
         return new \core_external\external_function_parameters([
             'kanbanid' => new \core_external\external_value(PARAM_INT, 'Kanban ID'),
@@ -135,10 +179,13 @@ class card_api extends \core_external\external_api {
                 VALUE_DEFAULT,
                 []
             ),
-            'group_leaderid' => new \core_external\external_value(PARAM_INT, 'Group representative who submits', VALUE_DEFAULT, 0)
+            'group_leaderid' => new \core_external\external_value(PARAM_INT, 'Group representative who submits', VALUE_DEFAULT, 0),
         ]);
     }
 
+    /**
+     * Create a card and assign its users and attachments.
+     */
     public static function create_card(
         $kanbanid,
         $columnid,
@@ -179,8 +226,10 @@ class card_api extends \core_external\external_api {
 
         $targetcolumn = kanban_validate_and_get_column($params['columnid'], $kanban->id, $cm, 'mod/kanban:managecards');
         $currentgroup = groups_get_activity_group($cm, true);
-        if (!has_capability('moodle/site:accessallgroups', $context) && $currentgroup &&
-                !groups_is_member($currentgroup, $USER->id)) {
+        if (
+            !has_capability('moodle/site:accessallgroups', $context) && $currentgroup &&
+                !groups_is_member($currentgroup, $USER->id)
+        ) {
             throw new \moodle_exception('nopermissions', 'error');
         }
         if (!kanban_check_wip_limit($targetcolumn, $kanban->id, $currentgroup ?: 0)) {
@@ -248,18 +297,24 @@ class card_api extends \core_external\external_api {
         return [
             'status' => true,
             'cardid' => $cardid,
-            'message' => get_string('msg_card_created', 'mod_kanban')
+            'message' => get_string('msg_card_created', 'mod_kanban'),
         ];
     }
 
+    /**
+     * Define the response returned after creating a card.
+     */
     public static function create_card_returns() {
         return new \core_external\external_single_structure([
             'status' => new \core_external\external_value(PARAM_BOOL, 'Kết quả'),
             'cardid' => new \core_external\external_value(PARAM_INT, 'ID thẻ vừa tạo'),
-            'message' => new \core_external\external_value(PARAM_TEXT, 'Thông báo')
+            'message' => new \core_external\external_value(PARAM_TEXT, 'Thông báo'),
         ]);
     }
 
+    /**
+     * Define parameters for updating a card.
+     */
     public static function update_card_parameters() {
         return new \core_external\external_function_parameters([
             'cardid' => new \core_external\external_value(PARAM_INT, 'ID thẻ cần cập nhật'),
@@ -274,10 +329,13 @@ class card_api extends \core_external\external_api {
                 VALUE_DEFAULT,
                 []
             ),
-            'group_leaderid' => new \core_external\external_value(PARAM_INT, 'Group representative who submits', VALUE_DEFAULT, 0)
+            'group_leaderid' => new \core_external\external_value(PARAM_INT, 'Group representative who submits', VALUE_DEFAULT, 0),
         ]);
     }
 
+    /**
+     * Update a card and its assignees or attachments.
+     */
     public static function update_card(
         $cardid,
         $cmid,
@@ -328,8 +386,10 @@ class card_api extends \core_external\external_api {
             $group_leaderid = in_array((int)($card->group_leaderid ?? 0), $assigneeids, true)
                 ? (int)$card->group_leaderid : (int)$assigneeids[0];
         }
-        if ((!empty($assigneeids) && empty($group_leaderid)) ||
-                (!empty($group_leaderid) && !in_array($group_leaderid, $assigneeids, true))) {
+        if (
+            (!empty($assigneeids) && empty($group_leaderid)) ||
+                (!empty($group_leaderid) && !in_array($group_leaderid, $assigneeids, true))
+        ) {
             throw new \moodle_exception('group_leader_must_be_assignee', 'mod_kanban');
         }
 
@@ -357,26 +417,35 @@ class card_api extends \core_external\external_api {
         return ['status' => true, 'message' => get_string('msg_card_updated', 'mod_kanban')];
     }
 
+    /**
+     * Define the response returned after updating a card.
+     */
     public static function update_card_returns() {
         return new \core_external\external_single_structure([
             'status' => new \core_external\external_value(PARAM_BOOL, 'Kết quả'),
-            'message' => new \core_external\external_value(PARAM_TEXT, 'Thông báo')
+            'message' => new \core_external\external_value(PARAM_TEXT, 'Thông báo'),
         ]);
     }
 
     // 3. Xóa thẻ
+    /**
+     * Define parameters for deleting a card.
+     */
     public static function delete_card_parameters() {
         return new \core_external\external_function_parameters([
             'cardid' => new \core_external\external_value(PARAM_INT, 'ID thẻ cần xóa'),
-            'cmid' => new \core_external\external_value(PARAM_INT, 'Course module ID')
+            'cmid' => new \core_external\external_value(PARAM_INT, 'Course module ID'),
         ]);
     }
 
+    /**
+     * Delete a card and its associated data.
+     */
     public static function delete_card($cardid, $cmid) {
         global $DB;
         $params = self::validate_parameters(self::delete_card_parameters(), [
             'cardid' => $cardid,
-            'cmid' => $cmid
+            'cmid' => $cmid,
         ]);
 
         $cm = get_coursemodule_from_id('kanban', $params['cmid'], 0, false, MUST_EXIST);
@@ -409,20 +478,29 @@ class card_api extends \core_external\external_api {
         return ['status' => true, 'message' => get_string('msg_card_deleted', 'mod_kanban')];
     }
 
+    /**
+     * Define the response returned after deleting a card.
+     */
     public static function delete_card_returns() {
         return new \core_external\external_single_structure([
             'status' => new \core_external\external_value(PARAM_BOOL, 'Kết quả'),
-            'message' => new \core_external\external_value(PARAM_TEXT, 'Thông báo')
+            'message' => new \core_external\external_value(PARAM_TEXT, 'Thông báo'),
         ]);
     }
 
+    /**
+     * Define parameters for retrieving a card's files.
+     */
     public static function get_card_files_parameters() {
         return new \core_external\external_function_parameters([
             'cardid' => new \core_external\external_value(PARAM_INT, 'ID của thẻ'),
-            'cmid' => new \core_external\external_value(PARAM_INT, 'Course module ID')
+            'cmid' => new \core_external\external_value(PARAM_INT, 'Course module ID'),
         ]);
     }
 
+    /**
+     * Return files attached to a card.
+     */
     public static function get_card_files($cardid, $cmid) {
         global $DB;
         $params = self::validate_parameters(self::get_card_files_parameters(), compact('cardid', 'cmid'));
@@ -469,6 +547,9 @@ class card_api extends \core_external\external_api {
         return ['files' => $result];
     }
 
+    /**
+     * Define the response returned with a card's files.
+     */
     public static function get_card_files_returns() {
         return new \core_external\external_single_structure([
             'files' => new \core_external\external_multiple_structure(
@@ -481,18 +562,24 @@ class card_api extends \core_external\external_api {
                     'candelete' => new \core_external\external_value(PARAM_BOOL, 'May current user delete'),
                     'url' => new \core_external\external_value(PARAM_URL, 'URL file'),
                 ])
-            )
+            ),
         ]);
     }
 
+    /**
+     * Define parameters for deleting a card file.
+     */
     public static function delete_card_file_parameters() {
         return new \core_external\external_function_parameters([
             'cardid' => new \core_external\external_value(PARAM_INT, 'ID của thẻ'),
             'cmid' => new \core_external\external_value(PARAM_INT, 'Course module ID'),
-            'filehash' => new \core_external\external_value(PARAM_TEXT, 'Hash file cần xóa')
+            'filehash' => new \core_external\external_value(PARAM_TEXT, 'Hash file cần xóa'),
         ]);
     }
 
+    /**
+     * Delete a file attached to a card.
+     */
     public static function delete_card_file($cardid, $cmid, $filehash) {
         global $DB;
         $params = self::validate_parameters(self::delete_card_file_parameters(), compact('cardid', 'cmid', 'filehash'));
@@ -509,9 +596,11 @@ class card_api extends \core_external\external_api {
 
         $fs = get_file_storage();
         $file = $fs->get_file_by_hash($params['filehash']);
-        if (!$file || (int)$file->get_itemid() !== (int)$card->id ||
+        if (
+            !$file || (int)$file->get_itemid() !== (int)$card->id ||
                 (int)$file->get_contextid() !== (int)$context->id ||
-                !in_array($file->get_filearea(), ['card_attachments', 'submission_files'], true)) {
+                !in_array($file->get_filearea(), ['card_attachments', 'submission_files'], true)
+        ) {
             throw new \moodle_exception('filenotfound', 'error');
         }
         if (!kanban_can_delete_card_file($card, $file, $cm, $context)) {
@@ -522,20 +611,29 @@ class card_api extends \core_external\external_api {
         return ['status' => true, 'message' => get_string('msg_file_deleted', 'mod_kanban')];
     }
 
+    /**
+     * Define the response returned after deleting a card file.
+     */
     public static function delete_card_file_returns() {
         return new \core_external\external_single_structure([
             'status' => new \core_external\external_value(PARAM_BOOL, 'Kết quả'),
-            'message' => new \core_external\external_value(PARAM_TEXT, 'Thông báo')
+            'message' => new \core_external\external_value(PARAM_TEXT, 'Thông báo'),
         ]);
     }
 
+    /**
+     * Define parameters for retrieving card activity.
+     */
     public static function get_card_activity_parameters() {
         return new \core_external\external_function_parameters([
             'cardid' => new \core_external\external_value(PARAM_INT, 'ID cua the'),
-            'cmid' => new \core_external\external_value(PARAM_INT, 'Course module ID')
+            'cmid' => new \core_external\external_value(PARAM_INT, 'Course module ID'),
         ]);
     }
 
+    /**
+     * Return the activity history for a card.
+     */
     public static function get_card_activity($cardid, $cmid) {
         global $DB;
         $params = self::validate_parameters(self::get_card_activity_parameters(), compact('cardid', 'cmid'));
@@ -580,7 +678,7 @@ class card_api extends \core_external\external_api {
                 if ($entry->action === 'moved' && preg_match('/cot\s+(\d+)/i', (string)$details, $matches)) {
                     $column = $DB->get_record('kanban_columns', [
                         'id' => (int)$matches[1],
-                        'kanbanid' => $card->kanbanid
+                        'kanbanid' => $card->kanbanid,
                     ]);
                     if ($column) {
                         $details = 'Chuyen sang cot ' . $column->title;
@@ -594,10 +692,13 @@ class card_api extends \core_external\external_api {
         return ['comments' => $comments, 'history' => $history];
     }
 
+    /**
+     * Define the response returned with card activity.
+     */
     public static function get_card_activity_returns() {
         $comment = new \core_external\external_single_structure([
             'author' => new \core_external\external_value(PARAM_TEXT), 'comment' => new \core_external\external_value(PARAM_TEXT),
-            'timecreated' => new \core_external\external_value(PARAM_TEXT)
+            'timecreated' => new \core_external\external_value(PARAM_TEXT),
         ]);
         $history = new \core_external\external_single_structure([
             'author' => new \core_external\external_value(PARAM_TEXT), 'action' => new \core_external\external_value(PARAM_TEXT),
@@ -606,18 +707,24 @@ class card_api extends \core_external\external_api {
         ]);
         return new \core_external\external_single_structure([
             'comments' => new \core_external\external_multiple_structure($comment),
-            'history' => new \core_external\external_multiple_structure($history)
+            'history' => new \core_external\external_multiple_structure($history),
         ]);
     }
 
+    /**
+     * Define parameters for adding a teacher comment.
+     */
     public static function add_teacher_comment_parameters() {
         return new \core_external\external_function_parameters([
             'cardid' => new \core_external\external_value(PARAM_INT, 'ID cua the'),
             'cmid' => new \core_external\external_value(PARAM_INT, 'Course module ID'),
-            'comment' => new \core_external\external_value(PARAM_TEXT, 'Noi dung binh luan')
+            'comment' => new \core_external\external_value(PARAM_TEXT, 'Noi dung binh luan'),
         ]);
     }
 
+    /**
+     * Add a teacher comment to a card.
+     */
     public static function add_teacher_comment($cardid, $cmid, $comment) {
         global $DB, $USER;
         $params = self::validate_parameters(self::add_teacher_comment_parameters(), compact('cardid', 'cmid', 'comment'));
@@ -655,23 +762,32 @@ class card_api extends \core_external\external_api {
         return ['status' => true, 'message' => get_string('msg_comment_saved', 'mod_kanban')];
     }
 
+    /**
+     * Define the response returned after adding a teacher comment.
+     */
     public static function add_teacher_comment_returns() {
         return new \core_external\external_single_structure([
             'status' => new \core_external\external_value(PARAM_BOOL),
-            'message' => new \core_external\external_value(PARAM_TEXT, 'Thông báo', VALUE_DEFAULT, '')
+            'message' => new \core_external\external_value(PARAM_TEXT, 'Thông báo', VALUE_DEFAULT, ''),
         ]);
     }
 
+    /**
+     * Define parameters for adding a comment.
+     */
     public static function add_comment_parameters() {
         return new \core_external\external_function_parameters([
             'cardid' => new \core_external\external_value(PARAM_INT, 'ID cua the'),
             'cmid' => new \core_external\external_value(PARAM_INT, 'Course module ID'),
-            'comment' => new \core_external\external_value(PARAM_TEXT, 'Noi dung binh luan')
+            'comment' => new \core_external\external_value(PARAM_TEXT, 'Noi dung binh luan'),
         ]);
     }
 
     /**
      * Bình luận chung cho mọi thành viên có quyền quản lý card (kể cả sinh viên).
+     */
+    /**
+     * Add a comment to a card.
      */
     public static function add_comment($cardid, $cmid, $comment) {
         global $DB, $USER;
@@ -713,13 +829,19 @@ class card_api extends \core_external\external_api {
         return ['status' => true, 'message' => get_string('msg_comment_saved', 'mod_kanban')];
     }
 
+    /**
+     * Define the response returned after adding a comment.
+     */
     public static function add_comment_returns() {
         return new \core_external\external_single_structure([
             'status' => new \core_external\external_value(PARAM_BOOL),
-            'message' => new \core_external\external_value(PARAM_TEXT, 'Thông báo', VALUE_DEFAULT, '')
+            'message' => new \core_external\external_value(PARAM_TEXT, 'Thông báo', VALUE_DEFAULT, ''),
         ]);
     }
 
+    /**
+     * Define parameters for updating card progress.
+     */
     public static function update_progress_parameters() {
         return new external_function_parameters([
             'cardid' => new external_value(PARAM_INT, 'Card ID'),
@@ -729,10 +851,16 @@ class card_api extends \core_external\external_api {
         ]);
     }
 
+    /**
+     * Update the workflow state and submission URL of a card.
+     */
     public static function update_progress($cardid, $cmid, $workflowstate, $submissionurl = '') {
         global $DB;
         $params = self::validate_parameters(self::update_progress_parameters(), compact(
-            'cardid', 'cmid', 'workflowstate', 'submissionurl'
+            'cardid',
+            'cmid',
+            'workflowstate',
+            'submissionurl'
         ));
         $cm = get_coursemodule_from_id('kanban', $params['cmid'], 0, false, MUST_EXIST);
         $course = get_course($cm->course);
@@ -775,11 +903,13 @@ class card_api extends \core_external\external_api {
         return ['status' => true, 'message' => get_string('msg_progress_updated', 'mod_kanban')];
     }
 
+    /**
+     * Define the response returned after updating card progress.
+     */
     public static function update_progress_returns() {
         return new external_single_structure([
             'status' => new external_value(PARAM_BOOL),
             'message' => new external_value(PARAM_TEXT),
         ]);
     }
-
 }

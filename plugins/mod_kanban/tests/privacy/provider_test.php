@@ -32,9 +32,11 @@ defined('MOODLE_INTERNAL') || die();
 
 /**
  * Tests for the Kanban privacy provider.
+ * @package mod_kanban
+ * @copyright 2026 Huynh Thanh
+ * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 final class provider_test extends \core_privacy\tests\provider_testcase {
-
     /**
      * Create a board and its module context.
      *

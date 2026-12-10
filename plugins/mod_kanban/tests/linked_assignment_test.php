@@ -1,11 +1,37 @@
 <?php
+
+// This file is part of Moodle - https://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+
+/**
+ * Linked assignment test implementation for the mod_kanban plugin.
+ *
+ * @package    mod_kanban
+ * @copyright  2026 Huynh Thanh
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
 defined('MOODLE_INTERNAL') || die();
 
 /**
  * Tests for the read-only Assignment integration.
+ * @package mod_kanban
+ * @copyright 2026 Huynh Thanh
+ * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-final class mod_kanban_linked_assignment_testcase extends advanced_testcase {
-
+final class linked_assignment_test extends advanced_testcase {
     /**
      * Verify the dashboard reads current submission and grade data without creating records.
      */
@@ -72,8 +98,10 @@ final class mod_kanban_linked_assignment_testcase extends advanced_testcase {
         $this->assertSame(get_string('submissionstatus_submitted', 'assign'), $rowsbyname[fullname($student)]['status']);
         $this->assertTrue($rowsbyname[fullname($student)]['hasgrade']);
         $this->assertNotEmpty($rowsbyname[fullname($student)]['grade']);
-        $this->assertSame(get_string('submissionstatus_', 'assign'),
-            $rowsbyname[fullname($studentwithoutsubmission)]['status']);
+        $this->assertSame(
+            get_string('submissionstatus_', 'assign'),
+            $rowsbyname[fullname($studentwithoutsubmission)]['status']
+        );
         $this->assertFalse($rowsbyname[fullname($studentwithoutsubmission)]['hasgrade']);
 
         $this->assertSame($beforecount, $DB->count_records('assign_submission', ['assignment' => $assign->id]));

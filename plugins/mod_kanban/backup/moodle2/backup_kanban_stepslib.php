@@ -1,24 +1,56 @@
 <?php
 
+// This file is part of Moodle - https://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+
+/**
+ * Backup kanban stepslib implementation for the mod_kanban plugin.
+ *
+ * @package    mod_kanban
+ * @copyright  2026 Huynh Thanh
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
 defined('MOODLE_INTERNAL') || die();
 
+/**
+ * Backup structure definition for the Kanban activity.
+ *
+ * @package mod_kanban
+ * @copyright 2026 Huynh Thanh
+ * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
 class backup_kanban_activity_structure_step extends backup_activity_structure_step {
-
+    /**
+     * Define the structure and data sources for the activity backup.
+     */
     protected function define_structure() {
         $kanban = new backup_nested_element('kanban', ['id'], [
-            'course', 'assignmentid', 'creatorid', 'name', 'intro', 'introformat', 'timecreated', 'timemodified'
+            'course', 'assignmentid', 'creatorid', 'name', 'intro', 'introformat', 'timecreated', 'timemodified',
         ]);
 
         $columns = new backup_nested_element('columns');
         $column = new backup_nested_element('column', ['id'], [
-            'kanbanid', 'title', 'description', 'color', 'sortorder', 'wip_limit'
+            'kanbanid', 'title', 'description', 'color', 'sortorder', 'wip_limit',
         ]);
 
         $cards = new backup_nested_element('cards');
         $card = new backup_nested_element('card', ['id'], [
             'kanbanid', 'columnid', 'groupid', 'creatorid', 'title', 'description', 'assigned_to', 'group_leaderid',
             'duedate', 'sortorder', 'time_allocated', 'time_spent', 'task_url',
-            'submission_url', 'workflow_state', 'timecreated', 'timemodified'
+            'submission_url', 'workflow_state', 'timecreated', 'timemodified',
         ]);
 
         $assignees = new backup_nested_element('assignees');
@@ -26,17 +58,17 @@ class backup_kanban_activity_structure_step extends backup_activity_structure_st
 
         $members = new backup_nested_element('members');
         $member = new backup_nested_element('member', ['id'], [
-            'kanbanid', 'userid', 'groupid', 'student_role', 'self_evaluation', 'is_evaluated'
+            'kanbanid', 'userid', 'groupid', 'student_role', 'self_evaluation', 'is_evaluated',
         ]);
 
         $comments = new backup_nested_element('comments');
         $comment = new backup_nested_element('comment', ['id'], [
-            'cardid', 'userid', 'comment', 'timecreated'
+            'cardid', 'userid', 'comment', 'timecreated',
         ]);
 
         $history = new backup_nested_element('history');
         $historyentry = new backup_nested_element('entry', ['id'], [
-            'cardid', 'userid', 'action', 'details', 'timecreated'
+            'cardid', 'userid', 'action', 'details', 'timecreated',
         ]);
 
         $kanban->add_child($columns);

@@ -36,19 +36,22 @@ defined('MOODLE_INTERNAL') || die();
 
 /**
  * Privacy provider for Kanban activity data.
+ *
+ * @package    mod_kanban
+ * @copyright  2026 Huynh Thanh
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class provider implements
-        \core_privacy\local\metadata\provider,
-        \core_privacy\local\request\plugin\provider,
-        \core_privacy\local\request\core_userlist_provider {
-
+    \core_privacy\local\metadata\provider,
+    \core_privacy\local\request\core_userlist_provider,
+    \core_privacy\local\request\plugin\provider {
     /**
      * Describe the personal data stored by this plugin.
      *
      * @param collection $items Metadata collection.
      * @return collection
      */
-    public static function get_metadata(collection $items) : collection {
+    public static function get_metadata(collection $items): collection {
         $items->add_database_table('kanban', [
             'creatorid' => 'privacy:metadata:kanban:creatorid',
         ], 'privacy:metadata:kanban');
@@ -90,7 +93,7 @@ class provider implements
      * @param int $userid User ID.
      * @return contextlist
      */
-    public static function get_contexts_for_userid(int $userid) : contextlist {
+    public static function get_contexts_for_userid(int $userid): contextlist {
         $contextlist = new contextlist();
         $sql = "SELECT c.id
                   FROM {context} c
@@ -281,8 +284,16 @@ class provider implements
 
             $fs = get_file_storage();
             foreach (['card_attachments', 'submission_files'] as $filearea) {
-                foreach ($fs->get_area_files($context->id, 'mod_kanban', $filearea, false,
-                        'itemid, filepath, filename', false) as $file) {
+                foreach (
+                    $fs->get_area_files(
+                        $context->id,
+                        'mod_kanban',
+                        $filearea,
+                        false,
+                        'itemid, filepath, filename',
+                        false
+                    ) as $file
+                ) {
                     if (!$file->is_directory() && (int)$file->get_userid() === (int)$user->id) {
                         writer::with_context($context)->export_file(
                             [$filearea, (string)$file->get_itemid()],
@@ -415,7 +426,8 @@ class provider implements
                 'kanbanid' => $kanbanid,
             ]);
 
-        $files = $DB->get_records_select('files',
+        $files = $DB->get_records_select(
+            'files',
             'contextid = :contextid AND component = :component
                 AND (filearea = :filearea OR filearea = :submissionfilearea)
                 AND userid = :userid AND filename <> :directoryfilename',

@@ -1,4 +1,18 @@
 <?php
+// This file is part of Moodle - https://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 require_once(__DIR__ . '/../../../../lib/behat/behat_base.php');
 
@@ -9,6 +23,7 @@ use Behat\Mink\Exception\ExpectationException;
  *
  * @package mod_kanban
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @copyright 2026 Huynh Thanh
  */
 class behat_mod_kanban extends behat_base {
     /** @var stdClass */
@@ -330,8 +345,10 @@ class behat_mod_kanban extends behat_base {
             $cardid
         ));
         if (!$opened) {
-            throw new ExpectationException("Task Detail did not open automatically for card {$cardid}.",
-                $this->getSession());
+            throw new ExpectationException(
+                "Task Detail did not open automatically for card {$cardid}.",
+                $this->getSession()
+            );
         }
         $currenturl = $this->getSession()->getCurrentUrl();
         if (strpos($currenturl, 'cardid=' . $cardid) === false) {
@@ -484,8 +501,10 @@ class behat_mod_kanban extends behat_base {
             (int)$this->cardid
         );
         if ((bool)$this->getSession()->evaluateScript($script) !== $visible) {
-            throw new ExpectationException('Kanban card visibility did not match the group access expectation.',
-                $this->getSession());
+            throw new ExpectationException(
+                'Kanban card visibility did not match the group access expectation.',
+                $this->getSession()
+            );
         }
     }
 
@@ -497,13 +516,19 @@ class behat_mod_kanban extends behat_base {
 
         $card = $DB->get_record('kanban_cards', ['id' => $this->cardid]);
         if (!$card || (int)$card->columnid !== $this->cardcolumnbefore) {
-            throw new ExpectationException('The denied request unexpectedly removed the Kanban card.',
-                $this->getSession());
+            throw new ExpectationException(
+                'The denied request unexpectedly removed the Kanban card.',
+                $this->getSession()
+            );
         }
-        if ($this->cardcountbefore !== null &&
-                $DB->count_records('kanban_cards', ['kanbanid' => $this->module->id]) !== $this->cardcountbefore) {
-            throw new ExpectationException('The rejected request changed the number of Kanban cards.',
-                $this->getSession());
+        if (
+            $this->cardcountbefore !== null &&
+                $DB->count_records('kanban_cards', ['kanbanid' => $this->module->id]) !== $this->cardcountbefore
+        ) {
+            throw new ExpectationException(
+                'The rejected request changed the number of Kanban cards.',
+                $this->getSession()
+            );
         }
     }
 
@@ -514,8 +539,10 @@ class behat_mod_kanban extends behat_base {
      */
     private function assert_column_title(string $title): void {
         if (!isset($this->columns[$title])) {
-            throw new ExpectationException("Kanban column {$title} does not exist in this fixture.",
-                $this->getSession());
+            throw new ExpectationException(
+                "Kanban column {$title} does not exist in this fixture.",
+                $this->getSession()
+            );
         }
         $columnid = $this->columns[$title];
         $actualtitle = $this->getSession()->evaluateScript(sprintf(
@@ -525,8 +552,10 @@ class behat_mod_kanban extends behat_base {
             $columnid
         ));
         if ($actualtitle !== $title) {
-            throw new ExpectationException("Kanban column {$title} is not visible on the board.",
-                $this->getSession());
+            throw new ExpectationException(
+                "Kanban column {$title} is not visible on the board.",
+                $this->getSession()
+            );
         }
     }
 
@@ -549,8 +578,10 @@ class behat_mod_kanban extends behat_base {
      */
     private function get_group_id(string $name): int {
         if (!isset($this->groups[$name])) {
-            throw new ExpectationException("Kanban test group {$name} does not exist.",
-                $this->getSession());
+            throw new ExpectationException(
+                "Kanban test group {$name} does not exist.",
+                $this->getSession()
+            );
         }
         return $this->groups[$name];
     }

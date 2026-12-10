@@ -1,9 +1,41 @@
 <?php
 
+// This file is part of Moodle - https://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+
+/**
+ * Restore kanban stepslib implementation for the mod_kanban plugin.
+ *
+ * @package    mod_kanban
+ * @copyright  2026 Huynh Thanh
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
 defined('MOODLE_INTERNAL') || die();
 
+/**
+ * Restore structure handler for the Kanban activity.
+ *
+ * @package mod_kanban
+ * @copyright 2026 Huynh Thanh
+ * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
 class restore_kanban_activity_structure_step extends restore_activity_structure_step {
-
+    /**
+     * Define the XML structure and restore paths.
+     */
     protected function define_structure() {
         $paths = [];
         $paths[] = new restore_path_element('kanban', '/activity/kanban');
@@ -16,6 +48,9 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
         return $this->prepare_activity_structure($paths);
     }
 
+    /**
+     * Restore the Kanban activity record.
+     */
     protected function process_kanban($data) {
         global $DB;
 
@@ -33,6 +68,9 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
         $this->apply_activity_instance($newid);
     }
 
+    /**
+     * Restore a workflow column.
+     */
     protected function process_column($data) {
         global $DB;
 
@@ -43,6 +81,9 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
         $this->set_mapping('kanban_column', $oldid, $newid);
     }
 
+    /**
+     * Restore a Kanban card.
+     */
     protected function process_card($data) {
         global $DB;
 
@@ -58,6 +99,9 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
         $this->set_mapping('kanban_card', $oldid, $newid, true);
     }
 
+    /**
+     * Restore a card assignee.
+     */
     protected function process_assignee($data) {
         global $DB;
 
@@ -69,6 +113,9 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
         }
     }
 
+    /**
+     * Restore an activity member.
+     */
     protected function process_member($data) {
         global $DB;
 
@@ -81,6 +128,9 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
         }
     }
 
+    /**
+     * Restore a card comment.
+     */
     protected function process_comment($data) {
         global $DB;
 
@@ -92,6 +142,9 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
         }
     }
 
+    /**
+     * Restore a card history entry.
+     */
     protected function process_history($data) {
         global $DB;
 
@@ -103,6 +156,9 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
         }
     }
 
+    /**
+     * Map a backed-up user ID to its restored ID.
+     */
     protected function map_userid($oldid) {
         if (empty($oldid)) {
             return 0;
@@ -111,6 +167,9 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
         return $newid ? $newid : 0;
     }
 
+    /**
+     * Map a backed-up group ID to its restored ID.
+     */
     protected function map_groupid($oldid) {
         if (empty($oldid)) {
             return 0;
@@ -119,6 +178,9 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
         return $newid ? $newid : 0;
     }
 
+    /**
+     * Restore files related to the Kanban activity.
+     */
     protected function after_execute() {
         $this->add_related_files('mod_kanban', 'intro', null);
         $this->add_related_files('mod_kanban', 'card_attachments', 'kanban_card');

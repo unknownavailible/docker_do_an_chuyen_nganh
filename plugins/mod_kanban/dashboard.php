@@ -1,4 +1,28 @@
 <?php
+
+// This file is part of Moodle - https://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+
+/**
+ * Dashboard implementation for the mod_kanban plugin.
+ *
+ * @package    mod_kanban
+ * @copyright  2026 Huynh Thanh
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
 require_once(__DIR__ . '/../../config.php');
 require_once(__DIR__ . '/lib.php');
 
@@ -113,10 +137,10 @@ foreach ($allcards as $card) {
         $overduelist[] = $card;
     }
 }
-usort($overduelist, function($a, $b) {
+usort($overduelist, function ($a, $b) {
     return ((int)$a->duedate - (int)$b->duedate);
 });
-usort($reviewlist, function($a, $b) {
+usort($reviewlist, function ($a, $b) {
     return ((int)$a->timemodified - (int)$b->timemodified) * -1;
 });
 
@@ -124,7 +148,7 @@ usort($reviewlist, function($a, $b) {
 $progresspercent = ($totalcards > 0) ? round(($donecount / $totalcards) * 100) : 0;
 
 // Sắp xếp bảng thành viên theo tổng số việc giảm dần.
-uasort($userstats, function($a, $b) {
+uasort($userstats, function ($a, $b) {
     return ($b['total'] - $a['total']);
 });
 $totalassignments = 0;
@@ -138,11 +162,15 @@ $progresschart = null;
 if (class_exists('\core\chart_bar') && class_exists('\core\chart_pie')) {
     $barseries = new \core\chart_series(
         get_string('dashboard_kpi_total', 'mod_kanban'),
-        array_values(array_map(function($c) { return $c['count']; }, $columncounts))
+        array_values(array_map(function ($c) {
+            return $c['count'];
+        }, $columncounts))
     );
     $columnchart = new \core\chart_bar();
     $columnchart->set_title(get_string('dashboard_column_dist', 'mod_kanban'));
-    $columnchart->set_labels(array_values(array_map(function($c) { return $c['title']; }, $columncounts)));
+    $columnchart->set_labels(array_values(array_map(function ($c) {
+        return $c['title'];
+    }, $columncounts)));
     $columnchart->add_series($barseries);
 
     $progresschart = new \core\chart_pie();
@@ -174,8 +202,11 @@ echo html_writer::div(
 
 // Nút quay lại bảng Kanban
 echo html_writer::div(
-    html_writer::link(new moodle_url('/mod/kanban/view.php', ['id' => $cm->id]),
-        get_string('dashboard_back', 'mod_kanban'), ['class' => 'btn btn-outline-secondary mb-3']),
+    html_writer::link(
+        new moodle_url('/mod/kanban/view.php', ['id' => $cm->id]),
+        get_string('dashboard_back', 'mod_kanban'),
+        ['class' => 'btn btn-outline-secondary mb-3']
+    ),
     'mb-2'
 );
 
@@ -184,7 +215,7 @@ groups_print_activity_menu($cm, $CFG->wwwroot . '/mod/kanban/dashboard.php?id=' 
 ?>
 
 <div class="container-fluid px-0 mt-3">
-    <?php if ($assignmentprogress): ?>
+    <?php if ($assignmentprogress) : ?>
     <div class="card shadow-sm border-0 mb-4">
         <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
             <h5 class="card-title mb-0 fw-bold text-dark">
@@ -209,7 +240,7 @@ groups_print_activity_menu($cm, $CFG->wwwroot . '/mod/kanban/dashboard.php?id=' 
                 );
                 ?>
             </p>
-            <?php if ($assignmentprogress['state'] !== 'ready'): ?>
+            <?php if ($assignmentprogress['state'] !== 'ready') : ?>
                 <?php
                 $assignmentmessage = [
                     'selectgroup' => 'assignment_select_group',
@@ -229,7 +260,7 @@ groups_print_activity_menu($cm, $CFG->wwwroot . '/mod/kanban/dashboard.php?id=' 
                     groups_print_activity_menu($assignmentcm, $PAGE->url->out(false));
                 }
                 ?>
-            <?php else: ?>
+            <?php else : ?>
                 <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0">
                         <thead class="table-light">
@@ -241,14 +272,14 @@ groups_print_activity_menu($cm, $CFG->wwwroot . '/mod/kanban/dashboard.php?id=' 
                             </tr>
                         </thead>
                         <tbody>
-                            <?php if (empty($assignmentprogress['rows'])): ?>
+                            <?php if (empty($assignmentprogress['rows'])) : ?>
                                 <tr>
                                     <td colspan="4" class="text-center py-4 text-muted">
                                         <?php echo get_string('assignment_no_participants', 'mod_kanban'); ?>
                                     </td>
                                 </tr>
-                            <?php else: ?>
-                                <?php foreach ($assignmentprogress['rows'] as $assignmentrow): ?>
+                            <?php else : ?>
+                                <?php foreach ($assignmentprogress['rows'] as $assignmentrow) : ?>
                                     <tr>
                                         <td class="fw-semibold"><?php echo s($assignmentrow['name']); ?></td>
                                         <td><?php echo s($assignmentrow['status']); ?></td>
@@ -354,7 +385,7 @@ groups_print_activity_menu($cm, $CFG->wwwroot . '/mod/kanban/dashboard.php?id=' 
         </div>
     </div>
 
-    <?php if ($columnchart && $progresschart && $totalcards > 0): ?>
+    <?php if ($columnchart && $progresschart && $totalcards > 0) : ?>
     <!-- Biểu đồ -->
     <div class="row g-3 mb-4">
         <div class="col-12">
@@ -394,14 +425,14 @@ groups_print_activity_menu($cm, $CFG->wwwroot . '/mod/kanban/dashboard.php?id=' 
                     <th><?php echo get_string('dashboard_action', 'mod_kanban'); ?></th>
                 </tr></thead>
                 <tbody>
-                <?php if (empty($reviewlist)): ?>
+                <?php if (empty($reviewlist)) : ?>
                     <tr>
                         <td colspan="6" class="text-center py-4 text-muted">
                             <?php echo get_string('dashboard_no_review', 'mod_kanban'); ?>
                         </td>
                     </tr>
-                <?php else: ?>
-                    <?php foreach ($reviewlist as $card): ?>
+                <?php else : ?>
+                    <?php foreach ($reviewlist as $card) : ?>
                         <?php
                         $filestorage = get_file_storage();
                         $submissionfiles = $filestorage->get_area_files(
@@ -425,17 +456,19 @@ groups_print_activity_menu($cm, $CFG->wwwroot . '/mod/kanban/dashboard.php?id=' 
                             <td class="fw-semibold"><?php echo format_string($card->title); ?></td>
                             <td><?php echo s(kanban_get_card_assignee_names($card->id)); ?></td>
                             <td>
-                                <?php if (!empty($card->submission_url)): ?>
+                                <?php if (!empty($card->submission_url)) : ?>
                                     <a href="<?php echo s($card->submission_url); ?>" target="_blank" rel="noopener noreferrer">
                                         <?php echo get_string('dashboard_open_submission', 'mod_kanban'); ?>
                                     </a>
-                                <?php else: ?>
+                                <?php else : ?>
                                     —
                                 <?php endif; ?>
                             </td>
                             <td>
-                                <?php if (empty($submissionfiles)): ?>—<?php else: ?>
-                                    <?php foreach ($submissionfiles as $submissionfile): ?>
+                                <?php if (empty($submissionfiles)) :
+?>—<?php
+                                else : ?>
+                                    <?php foreach ($submissionfiles as $submissionfile) : ?>
                                         <?php
                                         $fileurl = moodle_url::make_pluginfile_url(
                                             $context->id,
@@ -491,14 +524,14 @@ groups_print_activity_menu($cm, $CFG->wwwroot . '/mod/kanban/dashboard.php?id=' 
                         </tr>
                     </thead>
                     <tbody>
-                        <?php if (empty($userstats)): ?>
+                        <?php if (empty($userstats)) : ?>
                             <tr>
                                 <td colspan="7" class="text-center py-4 text-muted">
                                     <?php echo get_string('dashboard_nodata', 'mod_kanban'); ?>
                                 </td>
                             </tr>
-                        <?php else: ?>
-                            <?php foreach ($userstats as $stat): ?>
+                        <?php else : ?>
+                            <?php foreach ($userstats as $stat) : ?>
                                 <?php
                                 $percent = ($totalassignments > 0) ? round(($stat['total'] / $totalassignments) * 100) : 0;
                                 $overdueclass = $stat['overdue'] > 0 ? 'bg-danger' : 'bg-light text-dark';
@@ -548,14 +581,14 @@ groups_print_activity_menu($cm, $CFG->wwwroot . '/mod/kanban/dashboard.php?id=' 
                         </tr>
                     </thead>
                     <tbody>
-                        <?php if (empty($overduelist)): ?>
+                        <?php if (empty($overduelist)) : ?>
                             <tr>
                                 <td colspan="4" class="text-center py-4 text-muted">
                                     <?php echo get_string('dashboard_no_warning', 'mod_kanban'); ?>
                                 </td>
                             </tr>
-                        <?php else: ?>
-                            <?php foreach ($overduelist as $card): ?>
+                        <?php else : ?>
+                            <?php foreach ($overduelist as $card) : ?>
                                 <?php
                                 $isover = ((int)$card->duedate < $now);
                                 $column = $columns[$card->columnid] ?? null;

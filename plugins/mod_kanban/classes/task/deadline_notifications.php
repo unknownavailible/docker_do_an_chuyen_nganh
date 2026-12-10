@@ -1,17 +1,52 @@
 <?php
 
+// This file is part of Moodle - https://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+
+/**
+ * Deadline notifications implementation for the mod_kanban plugin.
+ *
+ * @package    mod_kanban
+ * @copyright  2026 Huynh Thanh
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
 namespace mod_kanban\task;
 
 defined('MOODLE_INTERNAL') || die();
 
 require_once(__DIR__ . '/../../lib.php');
 
+/**
+ * Deadline notifications.
+ *
+ * @package    mod_kanban
+ * @copyright  2026 Huynh Thanh
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
 class deadline_notifications extends \core\task\scheduled_task {
-
+    /**
+     * Get name.
+     */
     public function get_name() {
         return get_string('task_deadline_notifications', 'mod_kanban');
     }
 
+    /**
+     * Execute.
+     */
     public function execute() {
         global $DB;
 
@@ -51,10 +86,12 @@ class deadline_notifications extends \core\task\scheduled_task {
 
             $overdue = $card->duedate < $now;
             $action = $overdue ? 'deadline_overdue' : 'deadline_warning';
-            if ($DB->record_exists('kanban_card_history', [
+            if (
+                $DB->record_exists('kanban_card_history', [
                 'cardid' => $card->id,
                 'action' => $action,
-            ])) {
+                ])
+            ) {
                 continue;
             }
 
@@ -112,12 +149,14 @@ class deadline_notifications extends \core\task\scheduled_task {
 
             $groupid = (int)$card->groupid;
             $groupkey = $kanbanid . ':' . $groupid;
-            if ((int)$card->columnid === $columnids['inprogress'] &&
+            if (
+                (int)$card->columnid === $columnids['inprogress'] &&
                     $now >= $created + (int)ceil($duration / 2) &&
                     !$DB->record_exists('kanban_card_history', [
                         'cardid' => $card->id,
                         'action' => 'progress_midpoint_group',
-                    ])) {
+                    ])
+            ) {
                 if (!isset($midpointgroups[$groupkey])) {
                     $midpointgroups[$groupkey] = [
                         'kanbanid' => $kanbanid,
@@ -129,11 +168,13 @@ class deadline_notifications extends \core\task\scheduled_task {
             }
 
             $remaining = $duedate - $now;
-            if ($remaining > 0 && $remaining <= $duration * 0.1 &&
+            if (
+                $remaining > 0 && $remaining <= $duration * 0.1 &&
                     !$DB->record_exists('kanban_card_history', [
                         'cardid' => $card->id,
                         'action' => 'deadline_urgent_group',
-                    ])) {
+                    ])
+            ) {
                 if (!isset($urgentgroups[$groupkey])) {
                     $urgentgroups[$groupkey] = [
                         'kanbanid' => $kanbanid,
@@ -158,7 +199,7 @@ class deadline_notifications extends \core\task\scheduled_task {
                 continue;
             }
 
-            $names = array_map(function($card) {
+            $names = array_map(function ($card) {
                 return format_string($card->title);
             }, $progresscards);
             $this->notify_group_and_log(
@@ -187,7 +228,7 @@ class deadline_notifications extends \core\task\scheduled_task {
                 continue;
             }
 
-            $names = array_map(function($card) {
+            $names = array_map(function ($card) {
                 return format_string($card->title);
             }, $pendingcards);
             $messageargs = (object)[

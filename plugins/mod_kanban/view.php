@@ -1,4 +1,28 @@
 <?php
+
+// This file is part of Moodle - https://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+
+/**
+ * View implementation for the mod_kanban plugin.
+ *
+ * @package    mod_kanban
+ * @copyright  2026 Huynh Thanh
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
 require_once(__DIR__ . '/../../config.php');
 require_once(__DIR__ . '/lib.php');
 
@@ -28,8 +52,10 @@ if ($requestedcardid) {
         'id' => $requestedcardid,
         'kanbanid' => $kanban->id,
     ]);
-    if ($requestedcard && kanban_user_has_group_access($cm, $requestedcard->groupid, $context) &&
-            (!$currentgroup || (int)$requestedcard->groupid === (int)$currentgroup)) {
+    if (
+        $requestedcard && kanban_user_has_group_access($cm, $requestedcard->groupid, $context) &&
+            (!$currentgroup || (int)$requestedcard->groupid === (int)$currentgroup)
+    ) {
         $autopencardid = (int)$requestedcard->id;
     }
 }
@@ -40,23 +66,23 @@ $columns = $DB->get_records('kanban_columns', ['kanbanid' => $kanban->id], 'sort
 $donecol = end($columns);
 $donecolid = $donecol ? $donecol->id : 0;
 
-$column_data = [];
+$columndata = [];
 foreach ($columns as $col) {
     $params = ['kanbanid' => $kanban->id, 'columnid' => $col->id];
     if ($currentgroup) {
         $params['groupid'] = $currentgroup;
     }
-    
+
     $cards = $DB->get_records('kanban_cards', $params, 'sortorder ASC');
-    $comments_table_exists = $DB->get_manager()->table_exists('kanban_card_comments');
-    $card_list = [];
+    $commenttableexists = $DB->get_manager()->table_exists('kanban_card_comments');
+    $cardlist = [];
     foreach ($cards as $card) {
         // Kiểm tra trễ hạn và sắp đến hạn
-        $is_done = ($card->columnid == $donecolid);
-        $is_overdue = (!$is_done && $card->duedate > 0 && $card->duedate < time());
-        $is_due_soon = (!$is_done && !$is_overdue && $card->duedate > 0 && $card->duedate <= (time() + 86400 * 2)); // trong 48h
-        $has_feedback = $comments_table_exists && $DB->count_records('kanban_card_comments', ['cardid' => $card->id]) > 0;
-        $commentcount = $comments_table_exists ? $DB->count_records('kanban_card_comments', ['cardid' => $card->id]) : 0;
+        $isdone = ($card->columnid == $donecolid);
+        $isoverdue = (!$isdone && $card->duedate > 0 && $card->duedate < time());
+        $isduesoon = (!$isdone && !$isoverdue && $card->duedate > 0 && $card->duedate <= (time() + 86400 * 2)); // trong 48h
+        $hasfeedback = $commenttableexists && $DB->count_records('kanban_card_comments', ['cardid' => $card->id]) > 0;
+        $commentcount = $commenttableexists ? $DB->count_records('kanban_card_comments', ['cardid' => $card->id]) : 0;
         $fs = get_file_storage();
         $attachmentcount = count($fs->get_area_files($context->id, 'mod_kanban', 'card_attachments', $card->id, 'id', false)) +
             count($fs->get_area_files($context->id, 'mod_kanban', 'submission_files', $card->id, 'id', false));
@@ -65,7 +91,7 @@ foreach ($columns as $col) {
         $groupname = $card->groupid ? groups_get_group_name($card->groupid) : '';
         $cardcreator = !empty($card->creatorid) ? $DB->get_record('user', ['id' => $card->creatorid]) : false;
 
-        $card_list[] = [
+        $cardlist[] = [
             'id' => $card->id,
             'column_title' => format_string($col->title),
             'title' => format_string($card->title),
@@ -80,9 +106,9 @@ foreach ($columns as $col) {
                 ($leader = $DB->get_record('user', ['id' => $card->group_leaderid])) ? fullname($leader) : '',
             'duedate_raw' => (int)($card->duedate ?? 0),
             'duedate_formatted' => $card->duedate ? userdate($card->duedate, '%d/%m/%Y %H:%M') : null,
-            'is_overdue' => $is_overdue,
-            'is_due_soon' => $is_due_soon,
-            'has_feedback' => $has_feedback,
+            'is_overdue' => $isoverdue,
+            'is_due_soon' => $isduesoon,
+            'has_feedback' => $hasfeedback,
             'comment_count' => $commentcount,
             'attachment_count' => $attachmentcount,
             'has_comments' => $commentcount > 0,
@@ -102,15 +128,15 @@ foreach ($columns as $col) {
         ];
     }
 
-    $column_data[] = [
+    $columndata[] = [
         'id' => $col->id,
         'title' => format_string($col->title),
         'color' => $col->color,
         'description' => format_text($col->description ?? '', FORMAT_PLAIN),
-        'card_count' => count($card_list),
+        'card_count' => count($cardlist),
         'wip_limit' => $col->wip_limit,
-        'has_cards' => !empty($card_list),
-        'cards' => $card_list
+        'has_cards' => !empty($cardlist),
+        'cards' => $cardlist,
     ];
 }
 
@@ -142,8 +168,8 @@ $templatecontext = [
     'is_teacher_view' => has_capability('mod/kanban:managecards', $context),
     'dashboard_url' => (new moodle_url('/mod/kanban/dashboard.php', ['id' => $cm->id]))->out(),
     'assignee_members' => kanban_get_group_members_for_assignee_selection($cm),
-    'first_column_id' => $column_data ? $column_data[0]['id'] : 0,
-    'columns' => $column_data
+    'first_column_id' => $columndata ? $columndata[0]['id'] : 0,
+    'columns' => $columndata,
 ];
 
 // Preload every string used by amd/src/board.js so M.util.get_string() stays synchronous.
