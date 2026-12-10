@@ -84,11 +84,15 @@ foreach ($allcards as $card) {
     foreach ($assigneeids as $uid) {
         $uid = (int)$uid;
         if (!isset($userstats[$uid])) {
-            if ($uid > 0 && $user = $DB->get_record(
-                'user',
-                ['id' => $uid],
-                'id, firstname, lastname, firstnamephonetic, lastnamephonetic, middlename, alternatename'
-            )) {
+            $user = false;
+            if ($uid > 0) {
+                $user = $DB->get_record(
+                    'user',
+                    ['id' => $uid],
+                    'id, firstname, lastname, firstnamephonetic, lastnamephonetic, middlename, alternatename'
+                );
+            }
+            if ($user) {
                 $name = fullname($user);
             } else {
                 $name = get_string('dashboard_unassigned', 'mod_kanban');
@@ -399,13 +403,22 @@ groups_print_activity_menu($cm, $CFG->wwwroot . '/mod/kanban/dashboard.php?id=' 
                 <?php else: ?>
                     <?php foreach ($reviewlist as $card): ?>
                         <?php
-                        $submissionfiles = get_file_storage()->get_area_files(
+                        $filestorage = get_file_storage();
+                        $submissionfiles = $filestorage->get_area_files(
                             $context->id,
                             'mod_kanban',
                             'submission_files',
                             $card->id,
                             'filename',
                             false
+                        );
+                        $reviewurl = new moodle_url(
+                            '/mod/kanban/view.php',
+                            [
+                                'id' => $cm->id,
+                                'group' => $card->groupid,
+                                'cardid' => $card->id,
+                            ]
                         );
                         ?>
                         <tr>
@@ -443,11 +456,7 @@ groups_print_activity_menu($cm, $CFG->wwwroot . '/mod/kanban/dashboard.php?id=' 
                             <td><?php echo userdate($card->timemodified); ?></td>
                             <td>
                                 <a class="btn btn-sm btn-primary"
-                                    href="<?php echo (new moodle_url('/mod/kanban/view.php', [
-                                        'id' => $cm->id,
-                                        'group' => $card->groupid,
-                                        'cardid' => $card->id,
-                                    ]))->out(false); ?>">
+                                    href="<?php echo $reviewurl->out(false); ?>">
                                     <?php echo get_string('dashboard_review_action', 'mod_kanban'); ?>
                                 </a>
                             </td>
@@ -549,7 +558,8 @@ groups_print_activity_menu($cm, $CFG->wwwroot . '/mod/kanban/dashboard.php?id=' 
                             <?php foreach ($overduelist as $card): ?>
                                 <?php
                                 $isover = ((int)$card->duedate < $now);
-                                $colname = isset($columns[$card->columnid]) ? format_string($columns[$card->columnid]->title) : '-';
+                                $column = $columns[$card->columnid] ?? null;
+                                $colname = isset($columns[$card->columnid]) ? format_string($column->title) : '-';
                                 ?>
                                 <tr>
                                     <td class="fw-semibold"><?php echo format_string($card->title); ?></td>

@@ -11,7 +11,6 @@ use Behat\Mink\Exception\ExpectationException;
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class behat_mod_kanban extends behat_base {
-
     /** @var stdClass */
     private $course;
 
