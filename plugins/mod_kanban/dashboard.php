@@ -1,7 +1,5 @@
 <?php
 // This file is part of Moodle - https://moodle.org/
-// phpcs:disable moodle.Commenting.MissingDocblock.File -- The dashboard uses Moodle's inline PHP/HTML template format.
-//
 // Moodle is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
@@ -212,406 +210,165 @@ echo html_writer::div(
 
 // Bộ chọn nhóm.
 groups_print_activity_menu($cm, $CFG->wwwroot . '/mod/kanban/dashboard.php?id=' . $cm->id);
-?>
 
-<div class="container-fluid px-0 mt-3">
-    <?php if ($assignmentprogress) : ?>
-    <div class="card shadow-sm border-0 mb-4">
-        <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <h5 class="card-title mb-0 fw-bold text-dark">
-                <i class="fa fa-book text-primary me-2"></i>
-                <?php echo get_string('assignment_progress_title', 'mod_kanban'); ?>
-            </h5>
-            <?php
-            echo html_writer::link(
-                new moodle_url($assignmentprogress['url']),
-                get_string('assignment_view_feedback', 'mod_kanban'),
-                ['class' => 'btn btn-sm btn-outline-primary']
-            );
-            ?>
-        </div>
-        <div class="card-body">
-            <p class="mb-3">
-                <strong><?php echo get_string('linkedassignment', 'mod_kanban'); ?>:</strong>
-                <?php
-                echo html_writer::link(
-                    new moodle_url($assignmentprogress['url']),
-                    $assignmentprogress['name']
-                );
-                ?>
-            </p>
-            <?php if ($assignmentprogress['state'] !== 'ready') : ?>
-                <?php
-                $assignmentmessage = [
-                    'selectgroup' => 'assignment_select_group',
-                    'nopermission' => 'assignment_no_permission',
-                    'blindmarking' => 'assignment_blind_marking',
-                ];
-                $messagekey = $assignmentmessage[$assignmentprogress['state']] ?? 'assignment_unavailable';
-                echo $OUTPUT->notification(get_string($messagekey, 'mod_kanban'), \core\output\notification::NOTIFY_INFO);
-                if ($assignmentprogress['state'] === 'selectgroup') {
-                    $assignmentcm = get_coursemodule_from_id(
-                        'assign',
-                        $assignmentprogress['groupselectorcmid'],
-                        0,
-                        false,
-                        MUST_EXIST
-                    );
-                    groups_print_activity_menu($assignmentcm, $PAGE->url->out(false));
-                }
-                ?>
-            <?php else : ?>
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0">
-                        <thead class="table-light">
-                            <tr>
-                                <th><?php echo get_string('dashboard_th_member', 'mod_kanban'); ?></th>
-                                <th><?php echo get_string('assignment_submission_status', 'mod_kanban'); ?></th>
-                                <th><?php echo get_string('assignment_grade', 'mod_kanban'); ?></th>
-                                <th><?php echo get_string('assignment_feedback', 'mod_kanban'); ?></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php if (empty($assignmentprogress['rows'])) : ?>
-                                <tr>
-                                    <td colspan="4" class="text-center py-4 text-muted">
-                                        <?php echo get_string('assignment_no_participants', 'mod_kanban'); ?>
-                                    </td>
-                                </tr>
-                            <?php else : ?>
-                                <?php foreach ($assignmentprogress['rows'] as $assignmentrow) : ?>
-                                    <tr>
-                                        <td class="fw-semibold"><?php echo s($assignmentrow['name']); ?></td>
-                                        <td><?php echo s($assignmentrow['status']); ?></td>
-                                        <td>
-                                            <?php
-                                            echo $assignmentrow['hasgrade']
-                                                ? s($assignmentrow['grade'])
-                                                : get_string('assignment_not_graded', 'mod_kanban');
-                                            ?>
-                                        </td>
-                                        <td>
-                                            <?php
-                                            echo html_writer::link(
-                                                new moodle_url($assignmentrow['url']),
-                                                get_string('assignment_view_feedback', 'mod_kanban')
-                                            );
-                                            ?>
-                                        </td>
-                                    </tr>
-                                <?php endforeach; ?>
-                            <?php endif; ?>
-                        </tbody>
-                    </table>
-                </div>
-            <?php endif; ?>
-        </div>
-    </div>
-    <?php endif; ?>
+$assignmentcontext = [];
+if ($assignmentprogress) {
+    $assignmentcontext = [
+        'title' => get_string('assignment_progress_title', 'mod_kanban'),
+        'name' => $assignmentprogress['name'],
+        'url' => $assignmentprogress['url'],
+        'state' => $assignmentprogress['state'],
+        'message' => get_string([
+            'selectgroup' => 'assignment_select_group',
+            'nopermission' => 'assignment_no_permission',
+            'blindmarking' => 'assignment_blind_marking',
+        ][$assignmentprogress['state']] ?? 'assignment_unavailable', 'mod_kanban'),
+        'selectgroup' => $assignmentprogress['state'] === 'selectgroup',
+        'groupselector' => '',
+        'rows' => [],
+    ];
+    if ($assignmentprogress['state'] === 'selectgroup') {
+        $assignmentcm = get_coursemodule_from_id(
+            'assign',
+            $assignmentprogress['groupselectorcmid'],
+            0,
+            false,
+            MUST_EXIST
+        );
+        ob_start();
+        groups_print_activity_menu($assignmentcm, $PAGE->url->out(false));
+        $assignmentcontext['groupselector'] = ob_get_clean();
+    }
+    foreach ($assignmentprogress['rows'] ?? [] as $row) {
+        $assignmentcontext['rows'][] = [
+            'name' => $row['name'],
+            'status' => $row['status'],
+            'grade' => $row['hasgrade'] ? $row['grade'] : get_string('assignment_not_graded', 'mod_kanban'),
+            'url' => $row['url'],
+        ];
+    }
+}
 
-    <!-- Các thẻ thống kê KPI theo workflow -->
-    <div class="row g-3 mb-4 kanban-kpi-grid">
-        <div class="col-md-6 col-xl">
-            <div class="card kanban-kpi-card kanban-kpi-total p-3">
-                <div class="d-flex justify-content-between align-items-center">
-                    <div>
-                        <div class="text-white-50 small text-uppercase fw-bold">
-                            <?php echo get_string('dashboard_kpi_total', 'mod_kanban'); ?>
-                        </div>
-                        <h2 class="mb-0 fw-bold"><?php echo $totalcards; ?></h2>
-                    </div>
-                    <i class="fa fa-tasks fa-3x opacity-50"></i>
-                </div>
-            </div>
-        </div>
+$reviewrows = [];
+foreach ($reviewlist as $card) {
+    $files = get_file_storage()->get_area_files(
+        $context->id,
+        'mod_kanban',
+        'submission_files',
+        $card->id,
+        'filename',
+        false
+    );
+    $filecontexts = [];
+    foreach ($files as $file) {
+        $filecontexts[] = [
+            'url' => moodle_url::make_pluginfile_url(
+                $context->id,
+                'mod_kanban',
+                'submission_files',
+                $card->id,
+                $file->get_filepath(),
+                $file->get_filename(),
+                false
+            )->out(false),
+            'name' => $file->get_filename(),
+        ];
+    }
+    $reviewrows[] = [
+        'title' => format_string($card->title),
+        'assignees' => kanban_get_card_assignee_names($card->id),
+        'submissionurl' => $card->submission_url ?? '',
+        'hasurl' => !empty($card->submission_url),
+        'hasfiles' => !empty($filecontexts),
+        'files' => $filecontexts,
+        'updated' => userdate($card->timemodified),
+        'reviewurl' => (new moodle_url('/mod/kanban/view.php', [
+            'id' => $cm->id,
+            'group' => $card->groupid,
+            'cardid' => $card->id,
+        ]))->out(false),
+    ];
+}
 
-        <div class="col-md-6 col-xl">
-            <div class="card kanban-kpi-card kanban-kpi-progress p-3">
-                <div class="d-flex justify-content-between align-items-center">
-                    <div>
-                        <div class="text-white-50 small text-uppercase fw-bold">
-                            <?php echo get_string('dashboard_kpi_progress', 'mod_kanban'); ?>
-                        </div>
-                        <h2 class="mb-0 fw-bold"><?php echo $progresspercent; ?>%</h2>
-                    </div>
-                    <i class="fa fa-check-circle fa-3x opacity-50"></i>
-                </div>
-                <div class="progress mt-2" style="height: 6px; background-color: rgba(255,255,255,0.3);">
-                    <div class="progress-bar bg-white" style="width: <?php echo $progresspercent; ?>%"></div>
-                </div>
-            </div>
-        </div>
+$memberrows = [];
+foreach ($userstats as $stat) {
+    $stat['percent'] = $totalassignments > 0 ? round(($stat['total'] / $totalassignments) * 100) : 0;
+    $stat['overdueclass'] = $stat['overdue'] > 0 ? 'bg-danger' : 'bg-light text-dark';
+    $memberrows[] = $stat;
+}
 
-        <div class="col-md-6 col-xl">
-            <div class="card kanban-kpi-card kanban-kpi-overdue p-3">
-                <div class="d-flex justify-content-between align-items-center">
-                    <div>
-                        <div class="text-white-50 small text-uppercase fw-bold">
-                            <?php echo get_string('dashboard_kpi_overdue', 'mod_kanban'); ?>
-                        </div>
-                        <h2 class="mb-0 fw-bold"><?php echo $overduecount; ?></h2>
-                    </div>
-                    <i class="fa fa-exclamation-triangle fa-3x opacity-50"></i>
-                </div>
-            </div>
-        </div>
+$warningrows = [];
+foreach ($overduelist as $card) {
+    $column = $columns[$card->columnid] ?? null;
+    $warningrows[] = [
+        'title' => format_string($card->title),
+        'status' => $column ? format_string($column->title) : '-',
+        'assignees' => kanban_get_card_assignee_names($card->id),
+        'date' => userdate($card->duedate, '%d/%m/%Y %H:%M'),
+        'overdue' => (int)$card->duedate < $now,
+    ];
+}
 
-        <div class="col-md-6 col-xl">
-            <div class="card kanban-kpi-card kanban-kpi-due p-3">
-                <div class="d-flex justify-content-between align-items-center">
-                    <div>
-                        <div class="small text-uppercase fw-bold opacity-75">
-                            <?php echo get_string('dashboard_kpi_duesoon', 'mod_kanban'); ?>
-                        </div>
-                        <h2 class="mb-0 fw-bold"><?php echo $duesooncount; ?></h2>
-                    </div>
-                    <i class="fa fa-clock-o fa-3x opacity-50"></i>
-                </div>
-            </div>
-        </div>
+$templatecontext = [
+    'assignmentprogress' => !empty($assignmentprogress),
+    'assignment' => $assignmentcontext,
+    'assignmentready' => !empty($assignmentprogress) && $assignmentprogress['state'] === 'ready',
+    'assignmentselectgroup' => !empty($assignmentcontext['selectgroup']),
+    'assignmentgroupselector' => $assignmentcontext['groupselector'],
+    'hasassignmentrows' => !empty($assignmentcontext['rows']),
+    'assignmentrows' => $assignmentcontext['rows'],
+    'showcharts' => $columnchart && $progresschart && $totalcards > 0,
+    'columnchart' => $columnchart ? $OUTPUT->render($columnchart) : '',
+    'progresschart' => $progresschart ? $OUTPUT->render($progresschart) : '',
+    'totalcards' => $totalcards,
+    'progresspercent' => $progresspercent,
+    'overduecount' => $overduecount,
+    'duesooncount' => $duesooncount,
+    'reviewcount' => $reviewcount,
+    'hasreviewrows' => !empty($reviewrows),
+    'reviewrows' => $reviewrows,
+    'hasmemberrows' => !empty($memberrows),
+    'memberrows' => $memberrows,
+    'haswarningrows' => !empty($warningrows),
+    'warningrows' => $warningrows,
+    'strings' => [
+        'assignmenttitle' => get_string('assignment_progress_title', 'mod_kanban'),
+        'assignmentview' => get_string('assignment_view_feedback', 'mod_kanban'),
+        'linkedassignment' => get_string('linkedassignment', 'mod_kanban'),
+        'thmember' => get_string('dashboard_th_member', 'mod_kanban'),
+        'submissionstatus' => get_string('assignment_submission_status', 'mod_kanban'),
+        'grade' => get_string('assignment_grade', 'mod_kanban'),
+        'feedback' => get_string('assignment_feedback', 'mod_kanban'),
+        'noparticipants' => get_string('assignment_no_participants', 'mod_kanban'),
+        'kpitotal' => get_string('dashboard_kpi_total', 'mod_kanban'),
+        'kpiprogress' => get_string('dashboard_kpi_progress', 'mod_kanban'),
+        'kpioverdue' => get_string('dashboard_kpi_overdue', 'mod_kanban'),
+        'kpiduesoon' => get_string('dashboard_kpi_duesoon', 'mod_kanban'),
+        'kpireview' => get_string('dashboard_kpi_review', 'mod_kanban'),
+        'reviewtitle' => get_string('dashboard_review_title', 'mod_kanban'),
+        'card' => get_string('dashboard_th_card', 'mod_kanban'),
+        'assignees' => get_string('dashboard_th_assignees', 'mod_kanban'),
+        'submissionurl' => get_string('submissionurl', 'mod_kanban'),
+        'submissionfile' => get_string('submissionfile', 'mod_kanban'),
+        'updated' => get_string('updatedat', 'mod_kanban'),
+        'action' => get_string('dashboard_action', 'mod_kanban'),
+        'noreview' => get_string('dashboard_no_review', 'mod_kanban'),
+        'opensubmission' => get_string('dashboard_open_submission', 'mod_kanban'),
+        'reviewaction' => get_string('dashboard_review_action', 'mod_kanban'),
+        'membertitle' => get_string('dashboard_member_title', 'mod_kanban'),
+        'thtasks' => get_string('dashboard_th_tasks', 'mod_kanban'),
+        'thdone' => get_string('dashboard_th_done', 'mod_kanban'),
+        'threview' => get_string('dashboard_th_review', 'mod_kanban'),
+        'thoverdue' => get_string('dashboard_th_overdue', 'mod_kanban'),
+        'thpercent' => get_string('dashboard_th_percent', 'mod_kanban'),
+        'thprogress' => get_string('dashboard_th_progress', 'mod_kanban'),
+        'nodata' => get_string('dashboard_nodata', 'mod_kanban'),
+        'overduetitle' => get_string('dashboard_overdue_title', 'mod_kanban'),
+        'thstatus' => get_string('dashboard_th_status', 'mod_kanban'),
+        'thduedate' => get_string('dashboard_th_duedate', 'mod_kanban'),
+        'nowarning' => get_string('dashboard_no_warning', 'mod_kanban'),
+    ],
+];
 
-        <div class="col-md-6 col-xl">
-            <div class="card kanban-kpi-card kanban-kpi-review p-3">
-                <div class="d-flex justify-content-between align-items-center">
-                    <div>
-                        <div class="text-white-50 small text-uppercase fw-bold">
-                            <?php echo get_string('dashboard_kpi_review', 'mod_kanban'); ?>
-                        </div>
-                        <h2 class="mb-0 fw-bold"><?php echo $reviewcount; ?></h2>
-                    </div>
-                    <i class="fa fa-inbox fa-3x opacity-50"></i>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <?php if ($columnchart && $progresschart && $totalcards > 0) : ?>
-    <!-- Biểu đồ -->
-    <div class="row g-3 mb-4">
-        <div class="col-12">
-            <div class="card shadow-sm border-0">
-                <div class="card-body">
-                    <?php echo $OUTPUT->render($columnchart); ?>
-                </div>
-            </div>
-        </div>
-        <div class="col-12">
-            <div class="card shadow-sm border-0">
-                <div class="card-body">
-                    <?php echo $OUTPUT->render($progresschart); ?>
-                </div>
-            </div>
-        </div>
-    </div>
-    <?php endif; ?>
-
-    <!-- Danh sách bài học viên đã gửi để giáo viên duyệt -->
-    <div class="card shadow-sm border-0 mb-4">
-        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-            <h5 class="card-title mb-0 fw-bold text-dark">
-                <i class="fa fa-check-square-o text-info me-2"></i>
-                <?php echo get_string('dashboard_review_title', 'mod_kanban'); ?>
-            </h5>
-            <span class="badge bg-info"><?php echo $reviewcount; ?></span>
-        </div>
-        <div class="card-body p-0"><div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light"><tr>
-                    <th><?php echo get_string('dashboard_th_card', 'mod_kanban'); ?></th>
-                    <th><?php echo get_string('dashboard_th_assignees', 'mod_kanban'); ?></th>
-                    <th><?php echo get_string('submissionurl', 'mod_kanban'); ?></th>
-                    <th><?php echo get_string('submissionfile', 'mod_kanban'); ?></th>
-                    <th><?php echo get_string('updatedat', 'mod_kanban'); ?></th>
-                    <th><?php echo get_string('dashboard_action', 'mod_kanban'); ?></th>
-                </tr></thead>
-                <tbody>
-                <?php if (empty($reviewlist)) : ?>
-                    <tr>
-                        <td colspan="6" class="text-center py-4 text-muted">
-                            <?php echo get_string('dashboard_no_review', 'mod_kanban'); ?>
-                        </td>
-                    </tr>
-                <?php else : ?>
-                    <?php foreach ($reviewlist as $card) : ?>
-                        <?php
-                        $filestorage = get_file_storage();
-                        $submissionfiles = $filestorage->get_area_files(
-                            $context->id,
-                            'mod_kanban',
-                            'submission_files',
-                            $card->id,
-                            'filename',
-                            false
-                        );
-                        $reviewurl = new moodle_url(
-                            '/mod/kanban/view.php',
-                            [
-                                'id' => $cm->id,
-                                'group' => $card->groupid,
-                                'cardid' => $card->id,
-                            ]
-                        );
-                        ?>
-                        <tr>
-                            <td class="fw-semibold"><?php echo format_string($card->title); ?></td>
-                            <td><?php echo s(kanban_get_card_assignee_names($card->id)); ?></td>
-                            <td>
-                                <?php if (!empty($card->submission_url)) : ?>
-                                    <a href="<?php echo s($card->submission_url); ?>" target="_blank" rel="noopener noreferrer">
-                                        <?php echo get_string('dashboard_open_submission', 'mod_kanban'); ?>
-                                    </a>
-                                <?php else : ?>
-                                    —
-                                <?php endif; ?>
-                            </td>
-                            <td>
-                                <?php if (empty($submissionfiles)) : ?>
-                                    —
-                                <?php else : ?>
-                                    <?php foreach ($submissionfiles as $submissionfile) : ?>
-                                        <?php
-                                        $fileurl = moodle_url::make_pluginfile_url(
-                                            $context->id,
-                                            'mod_kanban',
-                                            'submission_files',
-                                            $card->id,
-                                            $submissionfile->get_filepath(),
-                                            $submissionfile->get_filename(),
-                                            false
-                                        );
-                                        ?>
-                                        <a class="d-block" href="<?php echo $fileurl->out(false); ?>" target="_blank">
-                                            <?php echo s($submissionfile->get_filename()); ?>
-                                        </a>
-                                    <?php endforeach; ?>
-                                <?php endif; ?>
-                            </td>
-                            <td><?php echo userdate($card->timemodified); ?></td>
-                            <td>
-                                <a class="btn btn-sm btn-primary"
-                                    href="<?php echo $reviewurl->out(false); ?>">
-                                    <?php echo get_string('dashboard_review_action', 'mod_kanban'); ?>
-                                </a>
-                            </td>
-                        </tr>
-                    <?php endforeach; ?>
-                <?php endif; ?>
-                </tbody>
-            </table>
-        </div></div>
-    </div>
-
-    <!-- Bảng mức độ đóng góp cá nhân -->
-    <div class="card shadow-sm border-0 mb-4">
-        <div class="card-header bg-white py-3">
-            <h5 class="card-title mb-0 fw-bold text-dark">
-                <i class="fa fa-users text-primary me-2"></i>
-                <?php echo get_string('dashboard_member_title', 'mod_kanban'); ?>
-            </h5>
-        </div>
-        <div class="card-body p-0">
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light">
-                        <tr>
-                            <th><?php echo get_string('dashboard_th_member', 'mod_kanban'); ?></th>
-                            <th><?php echo get_string('dashboard_th_tasks', 'mod_kanban'); ?></th>
-                            <th><?php echo get_string('dashboard_th_done', 'mod_kanban'); ?></th>
-                            <th><?php echo get_string('dashboard_th_review', 'mod_kanban'); ?></th>
-                            <th><?php echo get_string('dashboard_th_overdue', 'mod_kanban'); ?></th>
-                            <th><?php echo get_string('dashboard_th_percent', 'mod_kanban'); ?></th>
-                            <th><?php echo get_string('dashboard_th_progress', 'mod_kanban'); ?></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <?php if (empty($userstats)) : ?>
-                            <tr>
-                                <td colspan="7" class="text-center py-4 text-muted">
-                                    <?php echo get_string('dashboard_nodata', 'mod_kanban'); ?>
-                                </td>
-                            </tr>
-                        <?php else : ?>
-                            <?php foreach ($userstats as $stat) : ?>
-                                <?php
-                                $percent = ($totalassignments > 0) ? round(($stat['total'] / $totalassignments) * 100) : 0;
-                                $overdueclass = $stat['overdue'] > 0 ? 'bg-danger' : 'bg-light text-dark';
-                                ?>
-                                <tr>
-                                    <td class="fw-semibold"><?php echo s($stat['name']); ?></td>
-                                    <td><span class="badge bg-secondary"><?php echo $stat['total']; ?></span></td>
-                                    <td><span class="badge bg-success"><?php echo $stat['done']; ?></span></td>
-                                    <td><span class="badge bg-info"><?php echo $stat['review']; ?></span></td>
-                                    <td>
-                                        <span class="badge <?php echo $overdueclass; ?>">
-                                            <?php echo $stat['overdue']; ?>
-                                        </span>
-                                    </td>
-                                    <td><?php echo $percent; ?>%</td>
-                                    <td style="width: 25%;">
-                                        <div class="progress" style="height: 10px; border-radius: 5px;">
-                                            <div class="progress-bar bg-info" style="width: <?php echo $percent; ?>%"></div>
-                                        </div>
-                                    </td>
-                                </tr>
-                            <?php endforeach; ?>
-                        <?php endif; ?>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-
-    <!-- Danh sách cảnh báo trễ hạn / sắp đến hạn -->
-    <div class="card shadow-sm border-0 mb-4">
-        <div class="card-header bg-white py-3">
-            <h5 class="card-title mb-0 fw-bold text-dark">
-                <i class="fa fa-bell text-warning me-2"></i>
-                <?php echo get_string('dashboard_overdue_title', 'mod_kanban'); ?>
-            </h5>
-        </div>
-        <div class="card-body p-0">
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light">
-                        <tr>
-                            <th><?php echo get_string('dashboard_th_card', 'mod_kanban'); ?></th>
-                            <th><?php echo get_string('dashboard_th_status', 'mod_kanban'); ?></th>
-                            <th><?php echo get_string('dashboard_th_assignees', 'mod_kanban'); ?></th>
-                            <th><?php echo get_string('dashboard_th_duedate', 'mod_kanban'); ?></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <?php if (empty($overduelist)) : ?>
-                            <tr>
-                                <td colspan="4" class="text-center py-4 text-muted">
-                                    <?php echo get_string('dashboard_no_warning', 'mod_kanban'); ?>
-                                </td>
-                            </tr>
-                        <?php else : ?>
-                            <?php foreach ($overduelist as $card) : ?>
-                                <?php
-                                $isover = ((int)$card->duedate < $now);
-                                $column = $columns[$card->columnid] ?? null;
-                                $colname = isset($columns[$card->columnid]) ? format_string($column->title) : '-';
-                                ?>
-                                <tr>
-                                    <td class="fw-semibold"><?php echo format_string($card->title); ?></td>
-                                    <td><?php echo s($colname); ?></td>
-                                    <td><?php echo s(kanban_get_card_assignee_names($card->id)); ?></td>
-                                    <td>
-                                        <span class="badge <?php echo $isover ? 'bg-danger' : 'bg-warning text-dark'; ?>">
-                                            <?php echo userdate($card->duedate, '%d/%m/%Y %H:%M'); ?>
-                                        </span>
-                                    </td>
-                                </tr>
-                            <?php endforeach; ?>
-                        <?php endif; ?>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-</div>
-
-<?php
+echo $OUTPUT->render_from_template('mod_kanban/dashboard', $templatecontext);
 echo $OUTPUT->footer();

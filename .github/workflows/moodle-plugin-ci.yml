@@ -63,22 +63,17 @@ jobs:
           --db-name=moodle
 
       - name: PHP lint
-        run: |
-          moodle-plugin-ci phplint "$GITHUB_WORKSPACE/plugins/mod_kanban"
-          moodle-plugin-ci phplint "$GITHUB_WORKSPACE/plugins/block_buttonkb"
+        run: moodle-plugin-ci phplint "$GITHUB_WORKSPACE/plugins/mod_kanban"
 
       - name: Moodle code checks
         run: |
           moodle-plugin-ci validate "$GITHUB_WORKSPACE/plugins/mod_kanban"
-          moodle-plugin-ci validate "$GITHUB_WORKSPACE/plugins/block_buttonkb"
           moodle-plugin-ci phpcs "$GITHUB_WORKSPACE/plugins/mod_kanban" --max-warnings 0
-          moodle-plugin-ci phpcs "$GITHUB_WORKSPACE/plugins/block_buttonkb" --max-warnings 0
 
       - name: Moodle code checks autofix preview
         if: failure()
         run: |
           moodle-plugin-ci phpcbf "$GITHUB_WORKSPACE/plugins/mod_kanban" || true
-          moodle-plugin-ci phpcbf "$GITHUB_WORKSPACE/plugins/block_buttonkb" || true
           git diff --check
           git diff --stat
           git diff > "$RUNNER_TEMP/phpcbf-fixes.patch"

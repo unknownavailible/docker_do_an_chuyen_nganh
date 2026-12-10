@@ -1,0 +1,315 @@
+<div class="container-fluid px-0 mt-3">
+    {{#assignmentprogress}}
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <h5 class="card-title mb-0 fw-bold text-dark">
+                <i class="fa fa-book text-primary me-2"></i>
+                {{assignment.title}}
+            </h5>
+            <a class="btn btn-sm btn-outline-primary" href="{{assignment.url}}">{{strings.assignmentview}}</a>
+        </div>
+        <div class="card-body">
+            <p class="mb-3">
+                <strong>{{strings.linkedassignment}}:</strong>
+                <a href="{{assignment.url}}">{{assignment.name}}</a>
+            </p>
+            {{^assignmentready}}
+                <div class="alert alert-info">{{assignment.message}}</div>
+                {{#assignmentselectgroup}}{{{assignmentgroupselector}}}{{/assignmentselectgroup}}
+            {{/assignmentready}}
+            {{#assignmentready}}
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>{{strings.thmember}}</th>
+                                <th>{{strings.submissionstatus}}</th>
+                                <th>{{strings.grade}}</th>
+                                <th>{{strings.feedback}}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {{^hasassignmentrows}}
+                                <tr>
+                                    <td colspan="4" class="text-center py-4 text-muted">
+                                        {{strings.noparticipants}}
+                                    </td>
+                                </tr>
+                            {{/hasassignmentrows}}
+                            {{#assignmentrows}}
+                                    <tr>
+                                        <td class="fw-semibold">{{name}}</td>
+                                        <td>{{status}}</td>
+                                        <td>{{grade}}</td>
+                                        <td><a href="{{url}}">{{strings.assignmentview}}</a></td>
+                                    </tr>
+                            {{/assignmentrows}}
+                        </tbody>
+                    </table>
+                </div>
+            {{/assignmentready}}
+        </div>
+    </div>
+    {{/assignmentprogress}}
+
+    <!-- Các thẻ thống kê KPI theo workflow -->
+    <div class="row g-3 mb-4 kanban-kpi-grid">
+        <div class="col-md-6 col-xl">
+            <div class="card kanban-kpi-card kanban-kpi-total p-3">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="text-white-50 small text-uppercase fw-bold">
+                            {{strings.kpitotal}}
+                        </div>
+                        <h2 class="mb-0 fw-bold">{{totalcards}}</h2>
+                    </div>
+                    <i class="fa fa-tasks fa-3x opacity-50"></i>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6 col-xl">
+            <div class="card kanban-kpi-card kanban-kpi-progress p-3">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="text-white-50 small text-uppercase fw-bold">
+                            {{strings.kpiprogress}}
+                        </div>
+                        <h2 class="mb-0 fw-bold">{{progresspercent}}%</h2>
+                    </div>
+                    <i class="fa fa-check-circle fa-3x opacity-50"></i>
+                </div>
+                <div class="progress mt-2" style="height: 6px; background-color: rgba(255,255,255,0.3);">
+                    <div class="progress-bar bg-white" style="width: {{progresspercent}}%"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6 col-xl">
+            <div class="card kanban-kpi-card kanban-kpi-overdue p-3">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="text-white-50 small text-uppercase fw-bold">
+                            {{strings.kpioverdue}}
+                        </div>
+                        <h2 class="mb-0 fw-bold">{{overduecount}}</h2>
+                    </div>
+                    <i class="fa fa-exclamation-triangle fa-3x opacity-50"></i>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6 col-xl">
+            <div class="card kanban-kpi-card kanban-kpi-due p-3">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="small text-uppercase fw-bold opacity-75">
+                            {{strings.kpiduesoon}}
+                        </div>
+                        <h2 class="mb-0 fw-bold">{{duesooncount}}</h2>
+                    </div>
+                    <i class="fa fa-clock-o fa-3x opacity-50"></i>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6 col-xl">
+            <div class="card kanban-kpi-card kanban-kpi-review p-3">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="text-white-50 small text-uppercase fw-bold">
+                            {{strings.kpireview}}
+                        </div>
+                        <h2 class="mb-0 fw-bold">{{reviewcount}}</h2>
+                    </div>
+                    <i class="fa fa-inbox fa-3x opacity-50"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{#showcharts}}
+    <!-- Biểu đồ -->
+    <div class="row g-3 mb-4">
+        <div class="col-12">
+            <div class="card shadow-sm border-0">
+                <div class="card-body">
+                    {{{columnchart}}}
+                </div>
+            </div>
+        </div>
+        <div class="col-12">
+            <div class="card shadow-sm border-0">
+                <div class="card-body">
+                    {{{progresschart}}}
+                </div>
+            </div>
+        </div>
+    </div>
+    {{/showcharts}}
+
+    <!-- Danh sách bài học viên đã gửi để giáo viên duyệt -->
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+            <h5 class="card-title mb-0 fw-bold text-dark">
+                <i class="fa fa-check-square-o text-info me-2"></i>
+                {{strings.reviewtitle}}
+            </h5>
+            <span class="badge bg-info">{{reviewcount}}</span>
+        </div>
+        <div class="card-body p-0"><div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light"><tr>
+                    <th>{{strings.card}}</th>
+                    <th>{{strings.assignees}}</th>
+                    <th>{{strings.submissionurl}}</th>
+                    <th>{{strings.submissionfile}}</th>
+                    <th>{{strings.updated}}</th>
+                    <th>{{strings.action}}</th>
+                </tr></thead>
+                <tbody>
+                {{^hasreviewrows}}
+                    <tr>
+                        <td colspan="6" class="text-center py-4 text-muted">
+                            {{strings.noreview}}
+                        </td>
+                    </tr>
+                {{/hasreviewrows}}
+                {{#reviewrows}}
+                        <tr>
+                            <td class="fw-semibold">{{title}}</td>
+                            <td>{{assignees}}</td>
+                            <td>
+                                {{#hasurl}}
+                                    <a href="{{submissionurl}}" target="_blank" rel="noopener noreferrer">
+                                        {{strings.opensubmission}}
+                                    </a>
+                                {{/hasurl}}
+                                {{^hasurl}}
+                                    —
+                                {{/hasurl}}
+                            </td>
+                            <td>
+                                {{^hasfiles}}
+                                    —
+                                {{/hasfiles}}
+                                {{#files}}
+                                        <a class="d-block" href="{{url}}" target="_blank">
+                                            {{name}}
+                                        </a>
+                                {{/files}}
+                            </td>
+                            <td>{{updated}}</td>
+                            <td>
+                                <a class="btn btn-sm btn-primary"
+                                    href="{{reviewurl}}">
+                                    {{strings.reviewaction}}
+                                </a>
+                            </td>
+                        </tr>
+                {{/reviewrows}}
+                </tbody>
+            </table>
+        </div></div>
+    </div>
+
+    <!-- Bảng mức độ đóng góp cá nhân -->
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-header bg-white py-3">
+            <h5 class="card-title mb-0 fw-bold text-dark">
+                <i class="fa fa-users text-primary me-2"></i>
+                {{strings.membertitle}}
+            </h5>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>{{strings.thmember}}</th>
+                            <th>{{strings.thtasks}}</th>
+                            <th>{{strings.thdone}}</th>
+                            <th>{{strings.threview}}</th>
+                            <th>{{strings.thoverdue}}</th>
+                            <th>{{strings.thpercent}}</th>
+                            <th>{{strings.thprogress}}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {{^hasmemberrows}}
+                            <tr>
+                                <td colspan="7" class="text-center py-4 text-muted">
+                                    {{strings.nodata}}
+                                </td>
+                            </tr>
+                        {{/hasmemberrows}}
+                        {{#memberrows}}
+                                <tr>
+                                    <td class="fw-semibold">{{name}}</td>
+                                    <td><span class="badge bg-secondary">{{total}}</span></td>
+                                    <td><span class="badge bg-success">{{done}}</span></td>
+                                    <td><span class="badge bg-info">{{review}}</span></td>
+                                    <td>
+                                        <span class="badge {{overdueclass}}">
+                                            {{overdue}}
+                                        </span>
+                                    </td>
+                                    <td>{{percent}}%</td>
+                                    <td style="width: 25%;">
+                                        <div class="progress" style="height: 10px; border-radius: 5px;">
+                                            <div class="progress-bar bg-info" style="width: {{percent}}%"></div>
+                                        </div>
+                                    </td>
+                                </tr>
+                        {{/memberrows}}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Danh sách cảnh báo trễ hạn / sắp đến hạn -->
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-header bg-white py-3">
+            <h5 class="card-title mb-0 fw-bold text-dark">
+                <i class="fa fa-bell text-warning me-2"></i>
+                {{strings.overduetitle}}
+            </h5>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>{{strings.card}}</th>
+                            <th>{{strings.thstatus}}</th>
+                            <th>{{strings.assignees}}</th>
+                            <th>{{strings.thduedate}}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {{^haswarningrows}}
+                            <tr>
+                                <td colspan="4" class="text-center py-4 text-muted">
+                                    {{strings.nowarning}}
+                                </td>
+                            </tr>
+                        {{/haswarningrows}}
+                        {{#warningrows}}
+                                <tr>
+                                    <td class="fw-semibold">{{title}}</td>
+                                    <td>{{status}}</td>
+                                    <td>{{assignees}}</td>
+                                    <td>
+                                        <span class="badge {{#overdue}}bg-danger{{/overdue}}{{^overdue}}bg-warning text-dark{{/overdue}}">
+                                            {{date}}
+                                        </span>
+                                    </td>
+                                </tr>
+                        {{/warningrows}}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
