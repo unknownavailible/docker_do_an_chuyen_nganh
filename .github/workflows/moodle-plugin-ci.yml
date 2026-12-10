@@ -16,7 +16,7 @@ jobs:
         image: mariadb:10.11
         env:
           MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: "1"
-          MARIADB_DATABASE: moodle
+          MARIADB_DATABASE: ci_bootstrap
           MARIADB_USER: moodle
           MARIADB_PASSWORD: moodle
         ports:
