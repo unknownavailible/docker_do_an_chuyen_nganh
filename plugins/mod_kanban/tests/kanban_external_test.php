@@ -87,7 +87,7 @@ class kanban_external_test extends advanced_testcase {
             'name' => 'Kanban test',
             'groupmode' => SEPARATEGROUPS,
         ]);
-        // create_module() trả về bản ghi activity (có ->cmid), không phải course module.
+        // Create_module() trả về bản ghi activity (có ->cmid), không phải course module.
         // Lấy course module thật để có ->id (cmid) và ->instance (kanbanid).
         $cm = get_coursemodule_from_instance('kanban', $cmrecord->id, $course->id, false, MUST_EXIST);
 
