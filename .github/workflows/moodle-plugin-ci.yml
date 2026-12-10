@@ -1,0 +1,88 @@
+name: Moodle plugin CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  plugin-tests:
+    runs-on: ubuntu-24.04
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: "1"
+          MARIADB_DATABASE: moodle
+          MARIADB_USER: moodle
+          MARIADB_PASSWORD: moodle
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          coverage: none
+          extensions: mysqli, curl, gd, intl, mbstring, soap, xml, zip
+          ini-values: max_input_vars=5000
+
+      - name: Install Moodle Plugin CI
+        run: |
+          composer create-project -n --no-dev --prefer-dist moodlehq/moodle-plugin-ci ci ^4
+          echo "$GITHUB_WORKSPACE/ci/bin" >> "$GITHUB_PATH"
+          echo "$GITHUB_WORKSPACE/ci/vendor/bin" >> "$GITHUB_PATH"
+
+      - name: Install Moodle test site and both local plugins
+        env:
+          DB: mariadb
+          MOODLE_BRANCH: MOODLE_403_STABLE
+        run: >-
+          moodle-plugin-ci install
+          --plugin "$GITHUB_WORKSPACE/plugins/mod_kanban"
+          --extra-plugins "$GITHUB_WORKSPACE/plugins"
+          --db-host=127.0.0.1
+          --db-user=moodle
+          --db-pass=moodle
+          --db-name=moodle
+
+      - name: PHP lint
+        run: |
+          moodle-plugin-ci phplint "$GITHUB_WORKSPACE/plugins/mod_kanban"
+          moodle-plugin-ci phplint "$GITHUB_WORKSPACE/plugins/block_buttonkb"
+
+      - name: Moodle code checks
+        run: |
+          moodle-plugin-ci validate "$GITHUB_WORKSPACE/plugins/mod_kanban"
+          moodle-plugin-ci validate "$GITHUB_WORKSPACE/plugins/block_buttonkb"
+          moodle-plugin-ci phpcs --max-warnings 0 "$GITHUB_WORKSPACE/plugins/mod_kanban"
+          moodle-plugin-ci phpcs --max-warnings 0 "$GITHUB_WORKSPACE/plugins/block_buttonkb"
+
+      - name: Kanban PHPUnit tests
+        run: moodle-plugin-ci phpunit --fail-on-warning "$GITHUB_WORKSPACE/plugins/mod_kanban"
+
+      - name: Kanban Behat tests
+        run: moodle-plugin-ci behat --profile chrome "$GITHUB_WORKSPACE/plugins/mod_kanban"
+
+      - name: Upload Behat failure details
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: behat-failure-details
+          path: moodledata/behat_dump
+          if-no-files-found: ignore
+          retention-days: 7
