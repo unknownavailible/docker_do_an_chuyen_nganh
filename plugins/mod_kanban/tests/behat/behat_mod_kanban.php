@@ -306,7 +306,9 @@ class behat_mod_kanban extends behat_base {
             'group' => $this->groups['Group A'],
         ]);
         $this->getSession()->visit($url->out(false));
-        if (!$this->getSession()->wait(10000, 'document.querySelector("a[href*=\\"cardid%3D' . $this->cardid . '\\"], a[href*=\\"cardid=' . $this->cardid . '\\"]") !== null')) {
+        $selector = 'document.querySelector("a[href*=\\"cardid%3D' . $this->cardid .
+            '\\"], a[href*=\\"cardid=' . $this->cardid . '\\"]") !== null';
+        if (!$this->getSession()->wait(10000, $selector)) {
             throw new ExpectationException('The card was not present in the dashboard review queue.', $this->getSession());
         }
         $link = $this->getSession()->getPage()->find('css', 'a[href*="cardid=' . $this->cardid . '"]');

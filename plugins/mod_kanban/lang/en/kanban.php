@@ -21,7 +21,8 @@ $string['kanban:managecards'] = 'Manage cards on Kanban board';
 $string['kanban:updateprogress'] = 'Update assigned task progress and submissions';
 $string['kanban:viewdashboard'] = 'View Kanban dashboard';
 $string['commentrequired'] = 'Please enter a comment.';
-$string['error_multiple_groups'] = 'You belong to more than one group in this course. To use Kanban, you must belong to only one group. Please contact your teacher to update your group membership.';
+$string['error_multiple_groups'] = 'You belong to more than one group in this course. To use Kanban, ' .
+    'you must belong to only one group. Please contact your teacher to update your group membership.';
 $string['unknowncreator'] = 'Unknown';
 $string['kanban:managecolumns'] = 'Manage Kanban columns';
 $string['errorcolumnnotempty'] = 'The column "{$a}" cannot be deleted while it contains cards.';
@@ -31,7 +32,8 @@ $string['errorwiplimit'] = 'The "{$a->column}" column has reached its limit of {
 $string['cannotdeleteallcolumns'] = 'A Kanban board must have at least one column.';
 $string['task_deadline_notifications'] = 'Send Kanban deadline notifications';
 $string['enablenotifications'] = 'Enable Kanban notifications';
-$string['enablenotifications_desc'] = 'Allow notifications for new tasks, assignments, card updates, comments, progress reminders and deadline warnings.';
+$string['enablenotifications_desc'] = 'Allow notifications for new tasks, assignments, card updates, comments, ' .
+    'progress reminders and deadline warnings.';
 $string['message_cardassigned_subject'] = 'You have been assigned a Kanban task';
 $string['message_cardupdated_subject'] = 'A Kanban task was updated';
 $string['message_deadline_subject'] = 'Kanban deadline warning';
@@ -40,12 +42,16 @@ $string['message_todo_new'] = 'There is a new task. Start working on: {$a}';
 $string['message_progress_midpoint_subject'] = 'Kanban task progress reminder';
 $string['message_progress_midpoint'] = 'Please finish these In Progress tasks soon: {$a}';
 $string['message_remaining_deadline_subject'] = 'Kanban deadline is approaching';
-$string['message_remaining_deadline'] = 'Only {$a->time} remains. Please complete the assignment tasks as soon as possible: {$a->cards}';
+$string['message_remaining_deadline'] = 'Only {$a->time} remains. Please complete the assignment tasks as soon as ' .
+    'possible: {$a->cards}';
 $string['deadline_warning_message'] = 'The card is due at {$a}.';
 $string['deadline_overdue_message'] = 'The card was overdue at {$a}.';
 $string['card_updated_message'] = 'The card was assigned, moved, commented on or updated.';
 $string['linkedassignment'] = 'Linked assignment';
-$string['linkedassignment_help'] = 'Select an assignment (mod_assign) in the same course to link with this Kanban board. Its name, link and due date will be shown on the board. The dashboard can show submission status and grades when you have permission; submissions, grades and feedback are not changed by Kanban. Select "No link" for internal task management.';
+$string['linkedassignment_help'] = 'Select an assignment (mod_assign) in the same course to link with this Kanban ' .
+    'board. Its name, link and due date will be shown on the board. The dashboard can show submission status and ' .
+    'grades when you have permission; submissions, grades and feedback are not changed by Kanban. Select "No link" ' .
+    'for internal task management.';
 $string['nolinkedassignment'] = 'No link';
 $string['linkedassignmentduedate'] = 'Assignment due date: {$a}';
 $string['assignment_progress_title'] = 'Linked Assignment progress';

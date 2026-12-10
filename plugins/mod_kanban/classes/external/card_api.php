@@ -139,7 +139,17 @@ class card_api extends \core_external\external_api {
         ]);
     }
 
-    public static function create_card($kanbanid, $columnid, $cmid, $title, $description, $duedate, $submissionurl = '', $assignees = [], $group_leaderid = 0) {
+    public static function create_card(
+        $kanbanid,
+        $columnid,
+        $cmid,
+        $title,
+        $description,
+        $duedate,
+        $submissionurl = '',
+        $assignees = [],
+        $group_leaderid = 0
+    ) {
         global $DB, $USER;
 
         $params = self::validate_parameters(self::create_card_parameters(), [
@@ -169,7 +179,8 @@ class card_api extends \core_external\external_api {
 
         $targetcolumn = kanban_validate_and_get_column($params['columnid'], $kanban->id, $cm, 'mod/kanban:managecards');
         $currentgroup = groups_get_activity_group($cm, true);
-        if (!has_capability('moodle/site:accessallgroups', $context) && $currentgroup && !groups_is_member($currentgroup, $USER->id)) {
+        if (!has_capability('moodle/site:accessallgroups', $context) && $currentgroup &&
+                !groups_is_member($currentgroup, $USER->id)) {
             throw new \moodle_exception('nopermissions', 'error');
         }
         if (!kanban_check_wip_limit($targetcolumn, $kanban->id, $currentgroup ?: 0)) {
@@ -267,7 +278,16 @@ class card_api extends \core_external\external_api {
         ]);
     }
 
-    public static function update_card($cardid, $cmid, $title = '', $description = '', $duedate = 0, $submissionurl = '', $assignees = [], $group_leaderid = 0) {
+    public static function update_card(
+        $cardid,
+        $cmid,
+        $title = '',
+        $description = '',
+        $duedate = 0,
+        $submissionurl = '',
+        $assignees = [],
+        $group_leaderid = 0
+    ) {
         global $DB, $USER;
 
         $params = self::validate_parameters(self::update_card_parameters(), [
@@ -581,7 +601,8 @@ class card_api extends \core_external\external_api {
         ]);
         $history = new \core_external\external_single_structure([
             'author' => new \core_external\external_value(PARAM_TEXT), 'action' => new \core_external\external_value(PARAM_TEXT),
-            'details' => new \core_external\external_value(PARAM_TEXT), 'timecreated' => new \core_external\external_value(PARAM_TEXT)
+            'details' => new \core_external\external_value(PARAM_TEXT),
+            'timecreated' => new \core_external\external_value(PARAM_TEXT),
         ]);
         return new \core_external\external_single_structure([
             'comments' => new \core_external\external_multiple_structure($comment),
@@ -614,7 +635,12 @@ class card_api extends \core_external\external_api {
             throw new \moodle_exception('modulerequiresupgrade', 'mod_kanban');
         }
 
-        $record = (object)['cardid' => $card->id, 'userid' => $USER->id, 'comment' => trim($params['comment']), 'timecreated' => time()];
+        $record = (object)[
+            'cardid' => $card->id,
+            'userid' => $USER->id,
+            'comment' => trim($params['comment']),
+            'timecreated' => time(),
+        ];
         if ($record->comment === '') {
             throw new \moodle_exception('commentrequired', 'mod_kanban');
         }
@@ -667,7 +693,12 @@ class card_api extends \core_external\external_api {
             throw new \moodle_exception('modulerequiresupgrade', 'mod_kanban');
         }
 
-        $record = (object)['cardid' => $card->id, 'userid' => $USER->id, 'comment' => trim($params['comment']), 'timecreated' => time()];
+        $record = (object)[
+            'cardid' => $card->id,
+            'userid' => $USER->id,
+            'comment' => trim($params['comment']),
+            'timecreated' => time(),
+        ];
         if ($record->comment === '') {
             throw new \moodle_exception('commentrequired', 'mod_kanban');
         }

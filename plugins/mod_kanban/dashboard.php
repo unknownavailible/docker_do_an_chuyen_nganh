@@ -280,7 +280,9 @@ groups_print_activity_menu($cm, $CFG->wwwroot . '/mod/kanban/dashboard.php?id=' 
             <div class="card kanban-kpi-card kanban-kpi-total p-3">
                 <div class="d-flex justify-content-between align-items-center">
                     <div>
-                        <div class="text-white-50 small text-uppercase fw-bold"><?php echo get_string('dashboard_kpi_total', 'mod_kanban'); ?></div>
+                        <div class="text-white-50 small text-uppercase fw-bold">
+                            <?php echo get_string('dashboard_kpi_total', 'mod_kanban'); ?>
+                        </div>
                         <h2 class="mb-0 fw-bold"><?php echo $totalcards; ?></h2>
                     </div>
                     <i class="fa fa-tasks fa-3x opacity-50"></i>
@@ -292,7 +294,9 @@ groups_print_activity_menu($cm, $CFG->wwwroot . '/mod/kanban/dashboard.php?id=' 
             <div class="card kanban-kpi-card kanban-kpi-progress p-3">
                 <div class="d-flex justify-content-between align-items-center">
                     <div>
-                        <div class="text-white-50 small text-uppercase fw-bold"><?php echo get_string('dashboard_kpi_progress', 'mod_kanban'); ?></div>
+                        <div class="text-white-50 small text-uppercase fw-bold">
+                            <?php echo get_string('dashboard_kpi_progress', 'mod_kanban'); ?>
+                        </div>
                         <h2 class="mb-0 fw-bold"><?php echo $progresspercent; ?>%</h2>
                     </div>
                     <i class="fa fa-check-circle fa-3x opacity-50"></i>
@@ -307,7 +311,9 @@ groups_print_activity_menu($cm, $CFG->wwwroot . '/mod/kanban/dashboard.php?id=' 
             <div class="card kanban-kpi-card kanban-kpi-overdue p-3">
                 <div class="d-flex justify-content-between align-items-center">
                     <div>
-                        <div class="text-white-50 small text-uppercase fw-bold"><?php echo get_string('dashboard_kpi_overdue', 'mod_kanban'); ?></div>
+                        <div class="text-white-50 small text-uppercase fw-bold">
+                            <?php echo get_string('dashboard_kpi_overdue', 'mod_kanban'); ?>
+                        </div>
                         <h2 class="mb-0 fw-bold"><?php echo $overduecount; ?></h2>
                     </div>
                     <i class="fa fa-exclamation-triangle fa-3x opacity-50"></i>
@@ -319,7 +325,9 @@ groups_print_activity_menu($cm, $CFG->wwwroot . '/mod/kanban/dashboard.php?id=' 
             <div class="card kanban-kpi-card kanban-kpi-due p-3">
                 <div class="d-flex justify-content-between align-items-center">
                     <div>
-                        <div class="small text-uppercase fw-bold opacity-75"><?php echo get_string('dashboard_kpi_duesoon', 'mod_kanban'); ?></div>
+                        <div class="small text-uppercase fw-bold opacity-75">
+                            <?php echo get_string('dashboard_kpi_duesoon', 'mod_kanban'); ?>
+                        </div>
                         <h2 class="mb-0 fw-bold"><?php echo $duesooncount; ?></h2>
                     </div>
                     <i class="fa fa-clock-o fa-3x opacity-50"></i>
@@ -331,7 +339,9 @@ groups_print_activity_menu($cm, $CFG->wwwroot . '/mod/kanban/dashboard.php?id=' 
             <div class="card kanban-kpi-card kanban-kpi-review p-3">
                 <div class="d-flex justify-content-between align-items-center">
                     <div>
-                        <div class="text-white-50 small text-uppercase fw-bold"><?php echo get_string('dashboard_kpi_review', 'mod_kanban'); ?></div>
+                        <div class="text-white-50 small text-uppercase fw-bold">
+                            <?php echo get_string('dashboard_kpi_review', 'mod_kanban'); ?>
+                        </div>
                         <h2 class="mb-0 fw-bold"><?php echo $reviewcount; ?></h2>
                     </div>
                     <i class="fa fa-inbox fa-3x opacity-50"></i>
@@ -363,7 +373,10 @@ groups_print_activity_menu($cm, $CFG->wwwroot . '/mod/kanban/dashboard.php?id=' 
     <!-- Danh sách bài học viên đã gửi để giáo viên duyệt -->
     <div class="card shadow-sm border-0 mb-4">
         <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-            <h5 class="card-title mb-0 fw-bold text-dark"><i class="fa fa-check-square-o text-info me-2"></i> <?php echo get_string('dashboard_review_title', 'mod_kanban'); ?></h5>
+            <h5 class="card-title mb-0 fw-bold text-dark">
+                <i class="fa fa-check-square-o text-info me-2"></i>
+                <?php echo get_string('dashboard_review_title', 'mod_kanban'); ?>
+            </h5>
             <span class="badge bg-info"><?php echo $reviewcount; ?></span>
         </div>
         <div class="card-body p-0"><div class="table-responsive">
@@ -378,24 +391,66 @@ groups_print_activity_menu($cm, $CFG->wwwroot . '/mod/kanban/dashboard.php?id=' 
                 </tr></thead>
                 <tbody>
                 <?php if (empty($reviewlist)): ?>
-                    <tr><td colspan="6" class="text-center py-4 text-muted"><?php echo get_string('dashboard_no_review', 'mod_kanban'); ?></td></tr>
+                    <tr>
+                        <td colspan="6" class="text-center py-4 text-muted">
+                            <?php echo get_string('dashboard_no_review', 'mod_kanban'); ?>
+                        </td>
+                    </tr>
                 <?php else: ?>
                     <?php foreach ($reviewlist as $card): ?>
-                        <?php $submissionfiles = get_file_storage()->get_area_files($context->id, 'mod_kanban', 'submission_files', $card->id, 'filename', false); ?>
+                        <?php
+                        $submissionfiles = get_file_storage()->get_area_files(
+                            $context->id,
+                            'mod_kanban',
+                            'submission_files',
+                            $card->id,
+                            'filename',
+                            false
+                        );
+                        ?>
                         <tr>
                             <td class="fw-semibold"><?php echo format_string($card->title); ?></td>
                             <td><?php echo s(kanban_get_card_assignee_names($card->id)); ?></td>
-                            <td><?php if (!empty($card->submission_url)): ?><a href="<?php echo s($card->submission_url); ?>" target="_blank" rel="noopener noreferrer"><?php echo get_string('dashboard_open_submission', 'mod_kanban'); ?></a><?php else: ?>—<?php endif; ?></td>
+                            <td>
+                                <?php if (!empty($card->submission_url)): ?>
+                                    <a href="<?php echo s($card->submission_url); ?>" target="_blank" rel="noopener noreferrer">
+                                        <?php echo get_string('dashboard_open_submission', 'mod_kanban'); ?>
+                                    </a>
+                                <?php else: ?>
+                                    —
+                                <?php endif; ?>
+                            </td>
                             <td>
                                 <?php if (empty($submissionfiles)): ?>—<?php else: ?>
                                     <?php foreach ($submissionfiles as $submissionfile): ?>
-                                        <?php $fileurl = moodle_url::make_pluginfile_url($context->id, 'mod_kanban', 'submission_files', $card->id, $submissionfile->get_filepath(), $submissionfile->get_filename(), false); ?>
-                                        <a class="d-block" href="<?php echo $fileurl->out(false); ?>" target="_blank"><?php echo s($submissionfile->get_filename()); ?></a>
+                                        <?php
+                                        $fileurl = moodle_url::make_pluginfile_url(
+                                            $context->id,
+                                            'mod_kanban',
+                                            'submission_files',
+                                            $card->id,
+                                            $submissionfile->get_filepath(),
+                                            $submissionfile->get_filename(),
+                                            false
+                                        );
+                                        ?>
+                                        <a class="d-block" href="<?php echo $fileurl->out(false); ?>" target="_blank">
+                                            <?php echo s($submissionfile->get_filename()); ?>
+                                        </a>
                                     <?php endforeach; ?>
                                 <?php endif; ?>
                             </td>
                             <td><?php echo userdate($card->timemodified); ?></td>
-                            <td><a class="btn btn-sm btn-primary" href="<?php echo (new moodle_url('/mod/kanban/view.php', ['id' => $cm->id, 'group' => $card->groupid, 'cardid' => $card->id]))->out(false); ?>"><?php echo get_string('dashboard_review_action', 'mod_kanban'); ?></a></td>
+                            <td>
+                                <a class="btn btn-sm btn-primary"
+                                    href="<?php echo (new moodle_url('/mod/kanban/view.php', [
+                                        'id' => $cm->id,
+                                        'group' => $card->groupid,
+                                        'cardid' => $card->id,
+                                    ]))->out(false); ?>">
+                                    <?php echo get_string('dashboard_review_action', 'mod_kanban'); ?>
+                                </a>
+                            </td>
                         </tr>
                     <?php endforeach; ?>
                 <?php endif; ?>
@@ -407,7 +462,10 @@ groups_print_activity_menu($cm, $CFG->wwwroot . '/mod/kanban/dashboard.php?id=' 
     <!-- Bảng mức độ đóng góp cá nhân -->
     <div class="card shadow-sm border-0 mb-4">
         <div class="card-header bg-white py-3">
-            <h5 class="card-title mb-0 fw-bold text-dark"><i class="fa fa-users text-primary me-2"></i> <?php echo get_string('dashboard_member_title', 'mod_kanban'); ?></h5>
+            <h5 class="card-title mb-0 fw-bold text-dark">
+                <i class="fa fa-users text-primary me-2"></i>
+                <?php echo get_string('dashboard_member_title', 'mod_kanban'); ?>
+            </h5>
         </div>
         <div class="card-body p-0">
             <div class="table-responsive">
@@ -425,16 +483,27 @@ groups_print_activity_menu($cm, $CFG->wwwroot . '/mod/kanban/dashboard.php?id=' 
                     </thead>
                     <tbody>
                         <?php if (empty($userstats)): ?>
-                            <tr><td colspan="7" class="text-center py-4 text-muted"><?php echo get_string('dashboard_nodata', 'mod_kanban'); ?></td></tr>
+                            <tr>
+                                <td colspan="7" class="text-center py-4 text-muted">
+                                    <?php echo get_string('dashboard_nodata', 'mod_kanban'); ?>
+                                </td>
+                            </tr>
                         <?php else: ?>
                             <?php foreach ($userstats as $stat): ?>
-                                <?php $percent = ($totalassignments > 0) ? round(($stat['total'] / $totalassignments) * 100) : 0; ?>
+                                <?php
+                                $percent = ($totalassignments > 0) ? round(($stat['total'] / $totalassignments) * 100) : 0;
+                                $overdueclass = $stat['overdue'] > 0 ? 'bg-danger' : 'bg-light text-dark';
+                                ?>
                                 <tr>
                                     <td class="fw-semibold"><?php echo s($stat['name']); ?></td>
                                     <td><span class="badge bg-secondary"><?php echo $stat['total']; ?></span></td>
                                     <td><span class="badge bg-success"><?php echo $stat['done']; ?></span></td>
                                     <td><span class="badge bg-info"><?php echo $stat['review']; ?></span></td>
-                                    <td><span class="badge <?php echo $stat['overdue'] > 0 ? 'bg-danger' : 'bg-light text-dark'; ?>"><?php echo $stat['overdue']; ?></span></td>
+                                    <td>
+                                        <span class="badge <?php echo $overdueclass; ?>">
+                                            <?php echo $stat['overdue']; ?>
+                                        </span>
+                                    </td>
                                     <td><?php echo $percent; ?>%</td>
                                     <td style="width: 25%;">
                                         <div class="progress" style="height: 10px; border-radius: 5px;">
@@ -453,7 +522,10 @@ groups_print_activity_menu($cm, $CFG->wwwroot . '/mod/kanban/dashboard.php?id=' 
     <!-- Danh sách cảnh báo trễ hạn / sắp đến hạn -->
     <div class="card shadow-sm border-0 mb-4">
         <div class="card-header bg-white py-3">
-            <h5 class="card-title mb-0 fw-bold text-dark"><i class="fa fa-bell text-warning me-2"></i> <?php echo get_string('dashboard_overdue_title', 'mod_kanban'); ?></h5>
+            <h5 class="card-title mb-0 fw-bold text-dark">
+                <i class="fa fa-bell text-warning me-2"></i>
+                <?php echo get_string('dashboard_overdue_title', 'mod_kanban'); ?>
+            </h5>
         </div>
         <div class="card-body p-0">
             <div class="table-responsive">
@@ -468,7 +540,11 @@ groups_print_activity_menu($cm, $CFG->wwwroot . '/mod/kanban/dashboard.php?id=' 
                     </thead>
                     <tbody>
                         <?php if (empty($overduelist)): ?>
-                            <tr><td colspan="4" class="text-center py-4 text-muted"><?php echo get_string('dashboard_no_warning', 'mod_kanban'); ?></td></tr>
+                            <tr>
+                                <td colspan="4" class="text-center py-4 text-muted">
+                                    <?php echo get_string('dashboard_no_warning', 'mod_kanban'); ?>
+                                </td>
+                            </tr>
                         <?php else: ?>
                             <?php foreach ($overduelist as $card): ?>
                                 <?php

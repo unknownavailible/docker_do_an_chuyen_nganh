@@ -120,5 +120,10 @@ kanban_notify_group_new_todo_card($card, $cm);
 
 $filesaved = kanban_save_card_attachments($cardid, $cm, $_FILES);
 
-echo json_encode(['status' => true, 'cardid' => $cardid, 'files' => $filesaved, 'message' => get_string('msg_card_created', 'mod_kanban')]);
+echo json_encode([
+    'status' => true,
+    'cardid' => $cardid,
+    'files' => $filesaved,
+    'message' => get_string('msg_card_created', 'mod_kanban'),
+]);
 exit;

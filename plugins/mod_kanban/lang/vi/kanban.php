@@ -4,7 +4,8 @@ defined('MOODLE_INTERNAL') || die();
 $string['pluginname'] = 'Bảng Kanban';
 $string['modulename'] = 'Bảng Kanban';
 $string['modulenameplural'] = 'Các bảng Kanban';
-$string['modulename_help'] = 'Hoạt động Kanban cho phép sinh viên quản lý tiến độ bài tập nhóm theo các cột To Do, In Progress, Done.';
+$string['modulename_help'] = 'Hoạt động Kanban cho phép sinh viên quản lý tiến độ bài tập nhóm theo các cột ' .
+    'To Do, In Progress, Done.';
 $string['kanbanname'] = 'Tiêu đề bảng Kanban';
 $string['pluginadministration'] = 'Quản trị Bảng Kanban';
 $string['defaultcolumns'] = 'Số lượng cột mặc định';
@@ -22,7 +23,8 @@ $string['kanban:updateprogress'] = 'Cập nhật tiến độ và bài làm đư
 $string['kanban:managecolumns'] = 'Quản lý các cột Kanban';
 $string['kanban:viewdashboard'] = 'Xem Bảng theo dõi Giảng viên';
 $string['commentrequired'] = 'Vui lòng nhập nội dung bình luận.';
-$string['error_multiple_groups'] = 'Bạn đang thuộc nhiều hơn một nhóm trong khóa học này. Để sử dụng Kanban, vui lòng chỉ thuộc một nhóm; hãy liên hệ giảng viên để điều chỉnh.';
+$string['error_multiple_groups'] = 'Bạn đang thuộc nhiều hơn một nhóm trong khóa học này. Để sử dụng Kanban, ' .
+    'vui lòng chỉ thuộc một nhóm; hãy liên hệ giảng viên để điều chỉnh.';
 $string['unknowncreator'] = 'Không xác định';
 $string['errorcolumnnotempty'] = 'Không thể xóa cột "{$a}". Hãy di chuyển hoặc xóa các card trong cột trước.';
 $string['errorinvalidcolumncolor'] = 'Màu cột không hợp lệ.';
@@ -31,7 +33,8 @@ $string['errorwiplimit'] = 'Cột "{$a->column}" đã đạt giới hạn {$a->l
 $string['cannotdeleteallcolumns'] = 'Bảng Kanban phải có ít nhất một cột.';
 $string['task_deadline_notifications'] = 'Gửi cảnh báo deadline Kanban';
 $string['enablenotifications'] = 'Bật thông báo Kanban';
-$string['enablenotifications_desc'] = 'Cho phép thông báo khi có công việc mới, được giao/cập nhật, có bình luận và các nhắc tiến độ hoặc hạn hoàn thành.';
+$string['enablenotifications_desc'] = 'Cho phép thông báo khi có công việc mới, được giao/cập nhật, có bình luận ' .
+    'và các nhắc tiến độ hoặc hạn hoàn thành.';
 $string['message_cardassigned_subject'] = 'Bạn được giao một công việc Kanban';
 $string['message_cardupdated_subject'] = 'Công việc Kanban đã được cập nhật';
 $string['message_deadline_subject'] = 'Cảnh báo hạn hoàn thành Kanban';
@@ -40,12 +43,16 @@ $string['message_todo_new'] = 'Có công việc mới. Bắt đầu làm: {$a}';
 $string['message_progress_midpoint_subject'] = 'Nhắc tiến độ công việc Kanban';
 $string['message_progress_midpoint'] = 'Còn các công việc {$a}, hãy hoàn thành thật sớm nào!';
 $string['message_remaining_deadline_subject'] = 'Sắp đến thời gian hoàn thành Kanban';
-$string['message_remaining_deadline'] = 'Hiện chỉ còn lại {$a->time}, vui lòng cấp tốc hoàn thành tiến độ bài tập. Các công việc cần hoàn thành: {$a->cards}';
+$string['message_remaining_deadline'] = 'Hiện chỉ còn lại {$a->time}, vui lòng cấp tốc hoàn thành tiến độ bài tập. ' .
+    'Các công việc cần hoàn thành: {$a->cards}';
 $string['deadline_warning_message'] = 'Card sắp đến hạn vào {$a}.';
 $string['deadline_overdue_message'] = 'Card đã quá hạn từ {$a}.';
 $string['card_updated_message'] = 'Card đã được giao, chuyển cột, bình luận hoặc cập nhật.';
 $string['linkedassignment'] = 'Bài tập liên quan (Assignment)';
-$string['linkedassignment_help'] = 'Chọn một bài tập (mod_assign) trong cùng khóa học để gắn với bảng Kanban này. Tên, liên kết và hạn nộp sẽ hiển thị trên bảng. Dashboard có thể hiển thị trạng thái nộp và điểm nếu bạn có quyền; Kanban không thay đổi bài nộp, điểm hoặc nhận xét. Chọn "Không liên kết" nếu chỉ quản lý công việc nội bộ.';
+$string['linkedassignment_help'] = 'Chọn một bài tập (mod_assign) trong cùng khóa học để gắn với bảng Kanban này. ' .
+    'Tên, liên kết và hạn nộp sẽ hiển thị trên bảng. Dashboard có thể hiển thị trạng thái nộp và điểm nếu bạn có ' .
+    'quyền; Kanban không thay đổi bài nộp, điểm hoặc nhận xét. Chọn "Không liên kết" nếu chỉ quản lý công việc ' .
+    'nội bộ.';
 $string['nolinkedassignment'] = 'Không liên kết';
 $string['linkedassignmentduedate'] = 'Hạn nộp bài tập: {$a}';
 $string['assignment_progress_title'] = 'Tiến độ bài tập liên kết';

@@ -11,4 +11,5 @@ $string['nearest_deadlines'] = 'Hạn nộp gần nhất';
 $string['time_remaining'] = 'Còn {$a}';
 $string['no_upcoming_deadlines'] = 'Không có hạn nộp sắp tới cho các bài tập Kanban đã liên kết.';
 $string['view_all_courses'] = 'Xem tất cả khóa học của tôi';
-$string['privacy:metadata'] = 'Khối xem nhanh Kanban không lưu dữ liệu cá nhân. Khối chỉ hiển thị các khóa học đã ghi danh và bài tập Kanban của người dùng hiện tại.';
+$string['privacy:metadata'] = 'Khối xem nhanh Kanban không lưu dữ liệu cá nhân. Khối chỉ hiển thị các khóa học đã ' .
+    'ghi danh và bài tập Kanban của người dùng hiện tại.';

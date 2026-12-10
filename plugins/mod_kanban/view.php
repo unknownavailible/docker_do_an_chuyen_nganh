@@ -76,8 +76,8 @@ foreach ($columns as $col) {
             'assignee_names' => $assigneenames,
             'assignee_ids' => implode(',', $assigneeids),
             'group_leaderid' => (int)($card->group_leaderid ?? 0),
-            'group_leader_name' => !empty($card->group_leaderid) && ($leader = $DB->get_record('user', ['id' => $card->group_leaderid]))
-                ? fullname($leader) : '',
+            'group_leader_name' => !empty($card->group_leaderid) &&
+                ($leader = $DB->get_record('user', ['id' => $card->group_leaderid])) ? fullname($leader) : '',
             'duedate_raw' => (int)($card->duedate ?? 0),
             'duedate_formatted' => $card->duedate ? userdate($card->duedate, '%d/%m/%Y %H:%M') : null,
             'is_overdue' => $is_overdue,
