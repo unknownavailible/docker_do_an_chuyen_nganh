@@ -69,7 +69,7 @@ function kanban_add_instance($kanban, $mform = null) {
     $kanban->timecreated = time();
     $kanban->timemodified = time();
 
-    // 1. Lưu bản ghi chính vào bảng mdl_kanban
+    // 1. Lưu bản ghi chính vào bảng mdl_kanban.
     $kanbanid = $DB->insert_record('kanban', $kanban);
 
     // Ensure the standard workflow exists for newly created activities.
@@ -351,11 +351,11 @@ function kanban_delete_instance($id) {
 function kanban_supports($feature) {
     switch ($feature) {
         case FEATURE_GROUPS:
-            return true; // Hỗ trợ chia nhóm học tập
+            return true; // Hỗ trợ chia nhóm học tập.
         case FEATURE_GROUPINGS:
             return true;
         case FEATURE_MOD_INTRO:
-            return true; // Hỗ trợ hiển thị mô tả đề bài
+            return true; // Hỗ trợ hiển thị mô tả đề bài.
         case FEATURE_SHOW_DESCRIPTION:
             return true;
         case FEATURE_BACKUP_MOODLE2:

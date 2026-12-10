@@ -16,8 +16,6 @@
 
 namespace mod_kanban\task;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Tests for Kanban scheduled deadline notifications.
  *

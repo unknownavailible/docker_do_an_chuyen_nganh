@@ -61,7 +61,7 @@ if ($requestedcardid) {
 kanban_ensure_default_columns($kanban->id);
 $columns = $DB->get_records('kanban_columns', ['kanbanid' => $kanban->id], 'sortorder ASC, id ASC');
 
-// Cột cuối cùng (thường là Done)
+// Cột cuối cùng (thường là Done).
 $donecol = end($columns);
 $donecolid = $donecol ? $donecol->id : 0;
 
@@ -76,10 +76,10 @@ foreach ($columns as $col) {
     $commenttableexists = $DB->get_manager()->table_exists('kanban_card_comments');
     $cardlist = [];
     foreach ($cards as $card) {
-        // Kiểm tra trễ hạn và sắp đến hạn
+        // Kiểm tra trễ hạn và sắp đến hạn.
         $isdone = ($card->columnid == $donecolid);
         $isoverdue = (!$isdone && $card->duedate > 0 && $card->duedate < time());
-        $isduesoon = (!$isdone && !$isoverdue && $card->duedate > 0 && $card->duedate <= (time() + 86400 * 2)); // trong 48h
+        $isduesoon = (!$isdone && !$isoverdue && $card->duedate > 0 && $card->duedate <= (time() + 86400 * 2)); // Trong 48h.
         $hasfeedback = $commenttableexists && $DB->count_records('kanban_card_comments', ['cardid' => $card->id]) > 0;
         $commentcount = $commenttableexists ? $DB->count_records('kanban_card_comments', ['cardid' => $card->id]) : 0;
         $fs = get_file_storage();

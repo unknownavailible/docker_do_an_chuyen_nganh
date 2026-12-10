@@ -18,7 +18,7 @@
  * Privacy provider for block_buttonkb.
  *
  * @package    block_buttonkb
- * @copyright  2026
+ * @copyright  2026 Huynh Thanh
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
@@ -30,7 +30,7 @@ defined('MOODLE_INTERNAL') || die();
  * The block does not persist any personal data.
  *
  * @package    block_buttonkb
- * @copyright  2026
+ * @copyright  2026 Huynh Thanh
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class provider implements \core_privacy\local\metadata\null_provider {

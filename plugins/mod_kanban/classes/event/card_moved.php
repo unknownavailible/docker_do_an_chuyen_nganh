@@ -16,8 +16,6 @@
 
 namespace mod_kanban\event;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Card moved event.
  *

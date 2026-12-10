@@ -194,7 +194,7 @@ class card_api extends \core_external\external_api {
         $duedate,
         $submissionurl = '',
         $assignees = [],
-        $group_leaderid = 0
+        $groupleaderid = 0
     ) {
         global $DB, $USER;
 
@@ -207,7 +207,7 @@ class card_api extends \core_external\external_api {
             'duedate' => $duedate,
             'submissionurl' => $submissionurl,
             'assignees' => $assignees,
-            'group_leaderid' => $group_leaderid,
+            'group_leaderid' => $groupleaderid,
         ]);
 
         $cm = get_coursemodule_from_id('kanban', $params['cmid'], 0, false, MUST_EXIST);
@@ -248,12 +248,12 @@ class card_api extends \core_external\external_api {
         }
 
         $assigneeids = kanban_validate_assignee_list($cm, $params['assignees']);
-        $group_leaderid = (int)$params['group_leaderid'];
-        if (!$group_leaderid && !empty($assigneeids)) {
+        $groupleaderid = (int)$params['group_leaderid'];
+        if (!$groupleaderid && !empty($assigneeids)) {
             // Older API clients do not pass this field; retain a sensible default.
-            $group_leaderid = (int)$assigneeids[0];
+            $groupleaderid = (int)$assigneeids[0];
         }
-        if (!empty($group_leaderid) && !in_array($group_leaderid, $assigneeids, true)) {
+        if (!empty($groupleaderid) && !in_array($groupleaderid, $assigneeids, true)) {
             throw new \moodle_exception('group_leader_must_be_assignee', 'mod_kanban');
         }
         if ($params['duedate'] <= 0 || empty($assigneeids)) {
@@ -272,7 +272,7 @@ class card_api extends \core_external\external_api {
         $card->submission_url = '';
         $card->workflow_state = 'notstarted';
         $card->assigned_to = !empty($assigneeids) ? (int) $assigneeids[0] : 0;
-        $card->group_leaderid = $group_leaderid;
+        $card->group_leaderid = $groupleaderid;
         $maxorder = $DB->get_field_sql(
             'SELECT MAX(sortorder) FROM {kanban_cards} WHERE kanbanid = :kanbanid AND columnid = :columnid AND groupid = :groupid',
             ['kanbanid' => $kanban->id, 'columnid' => $targetcolumn->id, 'groupid' => $currentgroup ? $currentgroup : 0]
@@ -343,7 +343,7 @@ class card_api extends \core_external\external_api {
         $duedate = 0,
         $submissionurl = '',
         $assignees = [],
-        $group_leaderid = 0
+        $groupleaderid = 0
     ) {
         global $DB, $USER;
 
@@ -355,7 +355,7 @@ class card_api extends \core_external\external_api {
             'duedate' => $duedate,
             'submissionurl' => $submissionurl,
             'assignees' => $assignees,
-            'group_leaderid' => $group_leaderid,
+            'group_leaderid' => $groupleaderid,
         ]);
 
         $cm = get_coursemodule_from_id('kanban', $params['cmid'], 0, false, MUST_EXIST);
@@ -380,14 +380,14 @@ class card_api extends \core_external\external_api {
 
         $assigneeids = kanban_validate_assignee_list($cm, $params['assignees']);
         $oldassigneeids = kanban_get_card_assignee_ids($card->id);
-        $group_leaderid = (int)$params['group_leaderid'];
-        if (!$group_leaderid && !empty($assigneeids)) {
-            $group_leaderid = in_array((int)($card->group_leaderid ?? 0), $assigneeids, true)
+        $groupleaderid = (int)$params['group_leaderid'];
+        if (!$groupleaderid && !empty($assigneeids)) {
+            $groupleaderid = in_array((int)($card->group_leaderid ?? 0), $assigneeids, true)
                 ? (int)$card->group_leaderid : (int)$assigneeids[0];
         }
         if (
-            (!empty($assigneeids) && empty($group_leaderid)) ||
-                (!empty($group_leaderid) && !in_array($group_leaderid, $assigneeids, true))
+            (!empty($assigneeids) && empty($groupleaderid)) ||
+                (!empty($groupleaderid) && !in_array($groupleaderid, $assigneeids, true))
         ) {
             throw new \moodle_exception('group_leader_must_be_assignee', 'mod_kanban');
         }
@@ -397,7 +397,7 @@ class card_api extends \core_external\external_api {
         $card->duedate = $params['duedate'];
         $card->task_url = $params['submissionurl'];
         $card->timemodified = time();
-        $card->group_leaderid = $group_leaderid;
+        $card->group_leaderid = $groupleaderid;
         $DB->update_record('kanban_cards', $card);
 
         kanban_set_card_assignees($card->id, $assigneeids);

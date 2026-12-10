@@ -1,5 +1,6 @@
 <?php
 // This file is part of Moodle - https://moodle.org/
+// phpcs:disable moodle.Commenting.MissingDocblock.File -- The dashboard uses Moodle's inline PHP/HTML template format.
 //
 // Moodle is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -25,7 +26,7 @@
 require_once(__DIR__ . '/../../config.php');
 require_once(__DIR__ . '/lib.php');
 
-$id = required_param('id', PARAM_INT); // Course Module ID (cmid)
+$id = required_param('id', PARAM_INT); // Course Module ID (cmid).
 
 $cm = get_coursemodule_from_id('kanban', $id, 0, false, MUST_EXIST);
 $course = $DB->get_record('course', ['id' => $cm->course], '*', MUST_EXIST);
@@ -42,11 +43,11 @@ $PAGE->set_heading(format_string($course->fullname));
 $PAGE->set_context($context);
 $PAGE->requires->css(new moodle_url('/mod/kanban/styles.css', ['v' => '2026111904']));
 
-// Lấy thông tin nhóm sinh viên hiện tại
+// Lấy thông tin nhóm sinh viên hiện tại.
 $currentgroup = groups_get_activity_group($cm, true);
 $assignmentprogress = kanban_get_linked_assignment_progress($kanban, $cm, $currentgroup);
 
-// 1. Truy vấn các công việc theo nhóm
+// 1. Truy vấn các công việc theo nhóm.
 $cardparams = ['kanbanid' => $kanban->id];
 if ($currentgroup) {
     $cardparams['groupid'] = $currentgroup;
@@ -54,7 +55,7 @@ if ($currentgroup) {
 $allcards = $DB->get_records('kanban_cards', $cardparams, 'sortorder ASC');
 $totalcards = count($allcards);
 
-// 2. Cột và cột Done (cột cuối cùng)
+// 2. Cột và cột Done (cột cuối cùng).
 $columns = $DB->get_records('kanban_columns', ['kanbanid' => $kanban->id], 'sortorder ASC');
 $donecolumn = end($columns);
 $donecolumnid = $donecolumn ? (int)$donecolumn->id : 0;
@@ -70,8 +71,8 @@ foreach ($columns as $col) {
     $columncounts[$col->id] = ['title' => format_string($col->title), 'count' => 0];
 }
 
-// Thống kê theo thành viên (đếm qua bảng assignees để đúng multi-assignee).
-$userstats = []; // userid => ['name' => ..., 'total' => 0, 'done' => 0, 'overdue' => 0]
+// Build member statistics from the assignees table.
+$userstats = []; // Stores each member's task counts.
 $overduelist = [];
 $reviewlist = [];
 
@@ -143,7 +144,7 @@ usort($reviewlist, function ($a, $b) {
     return ((int)$a->timemodified - (int)$b->timemodified) * -1;
 });
 
-// Tính tỷ lệ hoàn thành (%)
+// Tính tỷ lệ hoàn thành (%).
 $progresspercent = ($totalcards > 0) ? round(($donecount / $totalcards) * 100) : 0;
 
 // Sắp xếp bảng thành viên theo tổng số việc giảm dần.
@@ -199,7 +200,7 @@ echo html_writer::div(
     'kanban-dashboard-heading'
 );
 
-// Nút quay lại bảng Kanban
+// Nút quay lại bảng Kanban.
 echo html_writer::div(
     html_writer::link(
         new moodle_url('/mod/kanban/view.php', ['id' => $cm->id]),
@@ -209,7 +210,7 @@ echo html_writer::div(
     'mb-2'
 );
 
-// Bộ chọn nhóm
+// Bộ chọn nhóm.
 groups_print_activity_menu($cm, $CFG->wwwroot . '/mod/kanban/dashboard.php?id=' . $cm->id);
 ?>
 

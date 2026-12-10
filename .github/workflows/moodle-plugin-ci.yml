@@ -71,8 +71,8 @@ jobs:
         run: |
           moodle-plugin-ci validate "$GITHUB_WORKSPACE/plugins/mod_kanban"
           moodle-plugin-ci validate "$GITHUB_WORKSPACE/plugins/block_buttonkb"
-          moodle-plugin-ci phpcs "$GITHUB_WORKSPACE/plugins/mod_kanban"
-          moodle-plugin-ci phpcs "$GITHUB_WORKSPACE/plugins/block_buttonkb"
+          moodle-plugin-ci phpcs "$GITHUB_WORKSPACE/plugins/mod_kanban" --max-warnings 0
+          moodle-plugin-ci phpcs "$GITHUB_WORKSPACE/plugins/block_buttonkb" --max-warnings 0
 
       - name: Moodle code checks autofix preview
         if: failure()

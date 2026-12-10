@@ -35,7 +35,7 @@ $description = optional_param('description', '', PARAM_RAW);
 $duedate = optional_param('duedate', 0, PARAM_INT);
 $taskurl = optional_param('taskurl', optional_param('submissionurl', '', PARAM_URL), PARAM_URL);
 $assignees = optional_param_array('assignees', [], PARAM_INT);
-$group_leaderid = optional_param('group_leaderid', 0, PARAM_INT);
+$groupleaderid = optional_param('group_leaderid', 0, PARAM_INT);
 
 if (!$cmid) {
     echo json_encode(['status' => false, 'message' => 'Missing cmid']);
@@ -73,7 +73,7 @@ if (!kanban_check_wip_limit($column, $kanban->id, $currentgroup ?: 0)) {
     exit;
 }
 
-// Validate duedate
+// Validate duedate.
 if ($duedate > 0 && $duedate < (time() - 300)) {
     echo json_encode(['status' => false, 'message' => get_string('error_duedate_past', 'mod_kanban')]);
     exit;
@@ -86,7 +86,7 @@ if ($title === '') {
     exit;
 }
 
-if ($duedate <= 0 || empty($assignees) || !$group_leaderid) {
+if ($duedate <= 0 || empty($assignees) || !$groupleaderid) {
     echo json_encode(['status' => false, 'message' => get_string('error_assignment_fields_required', 'mod_kanban')]);
     exit;
 }
@@ -115,12 +115,12 @@ $card->task_url = $taskurl;
 $card->submission_url = '';
 $card->workflow_state = 'notstarted';
 $assigneeids = kanban_validate_assignee_list($cm, $assignees);
-if (!in_array($group_leaderid, $assigneeids, true)) {
+if (!in_array($groupleaderid, $assigneeids, true)) {
     echo json_encode(['status' => false, 'message' => get_string('group_leader_must_be_assignee', 'mod_kanban')]);
     exit;
 }
 $card->assigned_to = !empty($assigneeids) ? (int)$assigneeids[0] : 0;
-$card->group_leaderid = $group_leaderid;
+$card->group_leaderid = $groupleaderid;
 $maxorder = $DB->get_field_sql(
     'SELECT MAX(sortorder) FROM {kanban_cards} WHERE kanbanid = :kanbanid AND columnid = :columnid AND groupid = :groupid',
     ['kanbanid' => $kanban->id, 'columnid' => $column->id, 'groupid' => $currentgroup ? $currentgroup : 0]

@@ -62,7 +62,7 @@ class column_api extends external_api {
     /**
      * Create a Kanban column.
      */
-    public static function create_column($kanbanid, $cmid, $title, $description = '', $color = '#f4f5f7', $wip_limit = 0) {
+    public static function create_column($kanbanid, $cmid, $title, $description = '', $color = '#f4f5f7', $wiplimit = 0) {
         global $DB;
         $params = self::validate_parameters(self::create_column_parameters(), compact(
             'kanbanid',
@@ -70,7 +70,7 @@ class column_api extends external_api {
             'title',
             'description',
             'color',
-            'wip_limit'
+            'wip_limit' => $wiplimit,
         ));
         [$cm, $kanban] = self::validate_context_and_kanban($params['cmid'], $params['kanbanid']);
         self::validate_column_values($params['title'], $params['color'], $params['wip_limit']);
@@ -114,7 +114,7 @@ class column_api extends external_api {
     /**
      * Update a Kanban column.
      */
-    public static function update_column($columnid, $cmid, $title, $description = '', $color = '#f4f5f7', $wip_limit = 0) {
+    public static function update_column($columnid, $cmid, $title, $description = '', $color = '#f4f5f7', $wiplimit = 0) {
         global $DB;
         $params = self::validate_parameters(self::update_column_parameters(), compact(
             'columnid',
@@ -122,7 +122,7 @@ class column_api extends external_api {
             'title',
             'description',
             'color',
-            'wip_limit'
+            'wip_limit' => $wiplimit,
         ));
         [$cm, $kanban] = self::validate_context_and_kanban($params['cmid']);
         self::validate_column_values($params['title'], $params['color'], $params['wip_limit']);

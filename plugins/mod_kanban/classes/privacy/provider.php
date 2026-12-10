@@ -19,6 +19,7 @@
  *
  * @package    mod_kanban
  * @category   privacy
+ * @copyright  2026 Huynh Thanh
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
@@ -31,8 +32,6 @@ use core_privacy\local\request\contextlist;
 use core_privacy\local\request\helper;
 use core_privacy\local\request\userlist;
 use core_privacy\local\request\writer;
-
-defined('MOODLE_INTERNAL') || die();
 
 /**
  * Privacy provider for Kanban activity data.

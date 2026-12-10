@@ -222,7 +222,7 @@ AMD đã build và cache nó.
 
 Giao diện sử dụng:
 
-- `style.php` của plugin cho CSS riêng.
+- `styles.css` của plugin cho CSS riêng.
 - HTML từ `board.mustache`.
 - Bootstrap và icon do theme Moodle cung cấp.
 - JavaScript AMD để xử lý kéo thả, modal và AJAX.
@@ -524,7 +524,7 @@ mod/kanban/
 ├── settings.php                  # Cài đặt admin (enablenotifications)
 ├── upload_and_create_card.php    # Endpoint upload kèm tạo card (File API)
 ├── view.php                      # Trang bảng Kanban
-└── style.php                     # CSS của module
+└── styles.css                    # CSS của module
 ```
 
 ## 4. Database và Moodle XMLDB

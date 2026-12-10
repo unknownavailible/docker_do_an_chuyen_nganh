@@ -58,7 +58,7 @@ class mod_kanban_mod_form extends moodleform_mod {
                     $assignoptions[$cm->instance] = format_string($cm->name);
                 }
             } catch (Exception $e) {
-                // Giữ lại lựa chọn mặc định nếu chưa lấy được danh sách assignment.
+                debugging('Could not load linked assignment options: ' . $e->getMessage(), DEBUG_DEVELOPER);
             }
         }
         $mform->addElement('select', 'assignmentid', get_string('linkedassignment', 'mod_kanban'), $assignoptions);
