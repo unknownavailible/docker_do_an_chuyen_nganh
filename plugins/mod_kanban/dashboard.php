@@ -1,5 +1,4 @@
 <?php
-
 // This file is part of Moodle - https://moodle.org/
 //
 // Moodle is free software: you can redistribute it and/or modify
@@ -15,7 +14,6 @@
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
-
 /**
  * Dashboard implementation for the mod_kanban plugin.
  *
@@ -23,6 +21,7 @@
  * @copyright  2026 Huynh Thanh
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+
 require_once(__DIR__ . '/../../config.php');
 require_once(__DIR__ . '/lib.php');
 
@@ -465,7 +464,9 @@ groups_print_activity_menu($cm, $CFG->wwwroot . '/mod/kanban/dashboard.php?id=' 
                                 <?php endif; ?>
                             </td>
                             <td>
-                                <?php if (empty($submissionfiles)) : ?> —<?php else : ?>
+                                <?php if (empty($submissionfiles)) : ?>
+                                    —
+                                <?php else : ?>
                                     <?php foreach ($submissionfiles as $submissionfile) : ?>
                                         <?php
                                         $fileurl = moodle_url::make_pluginfile_url(
