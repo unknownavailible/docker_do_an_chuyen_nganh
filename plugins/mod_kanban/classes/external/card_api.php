@@ -1116,7 +1116,9 @@ class card_api extends \core_external\external_api {
         $reviewer = has_capability('mod/kanban:reviewmemberwork', $context) ||
             has_capability('mod/kanban:viewcontribution', $context);
         $assignees = kanban_get_card_assignee_ids($card->id);
-        if (empty($assignees) && !empty($card->assigned_to)) { $assignees = [(int)$card->assigned_to]; }
+        if (empty($assignees) && !empty($card->assigned_to)) {
+            $assignees = [(int)$card->assigned_to];
+        }
         $member = in_array((int)$USER->id, array_map('intval', $assignees), true);
         $groupmember = !empty($card->groupid) && groups_is_member((int)$card->groupid, (int)$USER->id);
         $allgroupsviewer = has_capability('moodle/site:accessallgroups', $context);
@@ -1151,16 +1153,18 @@ class card_api extends \core_external\external_api {
         }
         $subtasks = array_values($DB->get_records('kanban_card_subtasks', ['cardid' => $card->id], 'sortorder, id'));
         if ($isteacher) {
-            $subtasks = array_values(array_filter($subtasks, function($work) {
+            $subtasks = array_values(array_filter($subtasks, function ($work) {
                 return $work->status === 'accepted';
             }));
         } else if (!$leader) {
             // Students only receive the deliverable assigned to them, never the group's full split.
-            $subtasks = array_values(array_filter($subtasks, function($work) use ($USER) {
+            $subtasks = array_values(array_filter($subtasks, function ($work) use ($USER) {
                 return (int)$work->assigneeid === (int)$USER->id;
             }));
         }
-        $subtaskids = array_map(function($work) { return (int)$work->id; }, $subtasks);
+        $subtaskids = array_map(function ($work) {
+            return (int)$work->id;
+        }, $subtasks);
         $messagesbywork = [];
         if ($subtaskids && !$isteacher) {
             [$workinsql, $workparams] = $DB->get_in_or_equal($subtaskids, SQL_PARAMS_NAMED, 'workmsg');
@@ -1169,27 +1173,43 @@ class card_api extends \core_external\external_api {
             }
         }
         $activities = $DB->get_records('kanban_card_history', ['cardid' => $card->id], 'timecreated ASC');
-        $activities = array_filter($activities, function($activity) use ($isteacher) {
-            if ($activity->action === 'timelog') { return false; }
+        $activities = array_filter($activities, function ($activity) use ($isteacher) {
+            if ($activity->action === 'timelog') {
+                return false;
+            }
             return !$isteacher || strpos($activity->action, 'memberwork_') !== 0;
         });
         if (!$canviewallwork) {
-            $activities = array_filter($activities, function($activity) use ($USER) { return (int)$activity->userid === (int)$USER->id; });
+            $activities = array_filter($activities, function ($activity) use ($USER) {
+                return (int)$activity->userid === (int)$USER->id;
+            });
         }
         $assigneeids = $canviewallwork ? kanban_get_card_member_ids($card) : [(int)$USER->id];
         $adjustments = $DB->get_records('kanban_contrib_adjust', ['cardid' => $card->id], '', 'userid, id, percent, note, setby, timemodified');
         $adjusthistory = array_values($DB->get_records('kanban_contrib_adjust_history', ['cardid' => $card->id], 'timecreated DESC, id DESC', '*', 0, 20));
         if (!$canviewallwork) {
             $adjustments = array_intersect_key($adjustments, [(int)$USER->id => true]);
-            $adjusthistory = array_values(array_filter($adjusthistory, function($entry) use ($USER) {
+            $adjusthistory = array_values(array_filter($adjusthistory, function ($entry) use ($USER) {
                 return (int)$entry->userid === (int)$USER->id;
             }));
         }
         $subtaskuserids = [];
-        foreach ($subtasks as $subtask) { $subtaskuserids[] = (int)$subtask->assigneeid; $subtaskuserids[] = (int)$subtask->submittedbyid; $subtaskuserids[] = (int)$subtask->reviewedbyid; }
-        foreach ($messagesbywork as $workmessages) { foreach ($workmessages as $message) { $subtaskuserids[] = (int)$message->userid; } }
-        $adjusterids = array_map(function($row) { return (int)$row->setby; }, $adjusthistory);
-        $activityuserids = array_map(function($row) { return (int)$row->userid; }, $activities);
+        foreach ($subtasks as $subtask) {
+            $subtaskuserids[] = (int)$subtask->assigneeid;
+            $subtaskuserids[] = (int)$subtask->submittedbyid;
+            $subtaskuserids[] = (int)$subtask->reviewedbyid;
+        }
+        foreach ($messagesbywork as $workmessages) {
+            foreach ($workmessages as $message) {
+                $subtaskuserids[] = (int)$message->userid;
+            }
+        }
+        $adjusterids = array_map(function ($row) {
+            return (int)$row->setby;
+        }, $adjusthistory);
+        $activityuserids = array_map(function ($row) {
+            return (int)$row->userid;
+        }, $activities);
         $userids = array_values(array_unique(array_filter(array_merge($assigneeids, $subtaskuserids, $adjusterids, $activityuserids))));
         $users = [];
         if ($userids) {
@@ -1197,15 +1217,23 @@ class card_api extends \core_external\external_api {
             $users = $DB->get_records_select('user', "id $insql", $params, '', 'id, firstname, lastname');
         }
         $activitybyuser = [];
-        foreach ($activities as $activity) { $activitybyuser[(int)$activity->userid] = ($activitybyuser[(int)$activity->userid] ?? 0) + 1; }
+        foreach ($activities as $activity) {
+            $activitybyuser[(int)$activity->userid] = ($activitybyuser[(int)$activity->userid] ?? 0) + 1;
+        }
         $deliverablesbyuser = [];
         foreach ($subtasks as $subtask) {
             $uid = (int)$subtask->assigneeid;
             $deliverablesbyuser[$uid] = $deliverablesbyuser[$uid] ?? ['total' => 0, 'accepted' => 0, 'submitted' => 0, 'revision' => 0];
             $deliverablesbyuser[$uid]['total']++;
-            if ($subtask->status === 'accepted') { $deliverablesbyuser[$uid]['accepted']++; }
-            if ($subtask->status === 'submitted') { $deliverablesbyuser[$uid]['submitted']++; }
-            if ($subtask->status === 'revision') { $deliverablesbyuser[$uid]['revision']++; }
+            if ($subtask->status === 'accepted') {
+                $deliverablesbyuser[$uid]['accepted']++;
+            }
+            if ($subtask->status === 'submitted') {
+                $deliverablesbyuser[$uid]['submitted']++;
+            }
+            if ($subtask->status === 'revision') {
+                $deliverablesbyuser[$uid]['revision']++;
+            }
         }
         $members = [];
         foreach ($assigneeids as $uid) {
@@ -1232,9 +1260,14 @@ class card_api extends \core_external\external_api {
             foreach (get_file_storage()->get_area_files($context->id, 'mod_kanban', 'member_work_submission', (int)$subtask->id, 'filename', false) as $file) {
                 $files[] = ['name' => $file->get_filename(), 'hash' => $file->get_pathnamehash(),
                     'canremove' => $assignedtoyou && in_array($subtask->status, ['inprogress', 'revision'], true), 'url' => \moodle_url::make_pluginfile_url(
-                    $context->id, 'mod_kanban', 'member_work_submission', (int)$subtask->id,
-                    $file->get_filepath(), $file->get_filename(), true
-                )->out(false)];
+                        $context->id,
+                        'mod_kanban',
+                        'member_work_submission',
+                        (int)$subtask->id,
+                        $file->get_filepath(),
+                        $file->get_filename(),
+                        true
+                    )->out(false)];
             }
             $assignee = $users[(int)$subtask->assigneeid] ?? null;
             $submitter = $users[(int)$subtask->submittedbyid] ?? null;
@@ -1248,7 +1281,7 @@ class card_api extends \core_external\external_api {
                 'submittedby' => $submitter ? fullname($submitter) : '', 'submittedtime' => (int)$subtask->submittedtime,
                 'reviewedby' => $reviewer ? fullname($reviewer) : '', 'reviewedtime' => (int)$subtask->reviewedtime,
                 'reviewcomment' => $isteacher ? '' : ($subtask->reviewcomment ?? ''), 'files' => $files,
-                'messages' => $isteacher ? [] : array_map(function($message) use ($users, $USER) {
+                'messages' => $isteacher ? [] : array_map(function ($message) use ($users, $USER) {
                     $author = $users[(int)$message->userid] ?? null;
                     return ['author' => $author ? fullname($author) : get_string('deleteduser'),
                         'message' => $message->message, 'timecreated' => (int)$message->timecreated,
@@ -1396,7 +1429,9 @@ class card_api extends \core_external\external_api {
         kanban_log_card_change($card->id, 'memberwork_assigned', $title . ' → ' . $assigneeid);
         return ['status' => true, 'id' => (int)$record->id];
     }
-    public static function save_subtask_returns() { return new external_single_structure(['status' => new external_value(PARAM_BOOL), 'id' => new external_value(PARAM_INT)]); }
+    public static function save_subtask_returns() {
+        return new external_single_structure(['status' => new external_value(PARAM_BOOL), 'id' => new external_value(PARAM_INT)]);
+    }
 
     /** A member submits the result of their own assigned deliverable. */
     public static function submit_member_work_parameters() {
@@ -1411,8 +1446,10 @@ class card_api extends \core_external\external_api {
         $subtask = $DB->get_record('kanban_card_subtasks', ['id' => (int)$subtaskid], '*', MUST_EXIST);
         [$cm, $context, $kanban, $card] = self::contribution_context((int)$subtask->cardid, (int)$cmid);
         require_capability('mod/kanban:updateprogress', $context);
-        if (self::is_teacher_viewer($context) || (int)$subtask->assigneeid !== (int)$USER->id ||
-                !in_array($subtask->status, ['inprogress', 'revision'], true)) {
+        if (
+            self::is_teacher_viewer($context) || (int)$subtask->assigneeid !== (int)$USER->id ||
+                !in_array($subtask->status, ['inprogress', 'revision'], true)
+        ) {
             throw new \required_capability_exception($context, 'mod/kanban:updateprogress', 'nopermissions', '');
         }
         $content = trim($content);
@@ -1459,9 +1496,11 @@ class card_api extends \core_external\external_api {
             throw new \required_capability_exception($context, 'mod/kanban:reviewmemberwork', 'nopermissions', '');
         }
         $isreopen = $decision === 'revision' && $subtask->status === 'accepted';
-        if (!in_array($decision, ['accepted', 'revision'], true) ||
+        if (
+            !in_array($decision, ['accepted', 'revision'], true) ||
                 ($subtask->status !== 'submitted' && !$isreopen) ||
-                ($decision === 'accepted' && $subtask->status !== 'submitted')) {
+                ($decision === 'accepted' && $subtask->status !== 'submitted')
+        ) {
             throw new \invalid_parameter_exception('Only submitted work can be accepted; accepted work can be reopened for revision.');
         }
         $comment = trim($comment);
@@ -1542,14 +1581,18 @@ class card_api extends \core_external\external_api {
         $subtask = $DB->get_record('kanban_card_subtasks', ['id' => (int)$subtaskid], '*', MUST_EXIST);
         [$cm, $context, $kanban, $card] = self::contribution_context((int)$subtask->cardid, (int)$cmid);
         require_capability('mod/kanban:updateprogress', $context);
-        if (self::is_teacher_viewer($context) || (int)$subtask->assigneeid !== (int)$USER->id ||
-                !in_array($subtask->status, ['inprogress', 'revision'], true)) {
+        if (
+            self::is_teacher_viewer($context) || (int)$subtask->assigneeid !== (int)$USER->id ||
+                !in_array($subtask->status, ['inprogress', 'revision'], true)
+        ) {
             throw new \required_capability_exception($context, 'mod/kanban:updateprogress', 'nopermissions', '');
         }
         $file = get_file_storage()->get_file_by_hash($filehash);
-        if (!$file || $file->is_directory() || (int)$file->get_contextid() !== (int)$context->id ||
+        if (
+            !$file || $file->is_directory() || (int)$file->get_contextid() !== (int)$context->id ||
                 $file->get_component() !== 'mod_kanban' || $file->get_filearea() !== 'member_work_submission' ||
-                (int)$file->get_itemid() !== (int)$subtask->id) {
+                (int)$file->get_itemid() !== (int)$subtask->id
+        ) {
             throw new \moodle_exception('filenotfound');
         }
         $filename = $file->get_filename();
@@ -1568,7 +1611,9 @@ class card_api extends \core_external\external_api {
     public static function toggle_subtask($subtaskid, $cmid) {
         throw new \moodle_exception('memberwork_use_submit', 'mod_kanban');
     }
-    public static function toggle_subtask_returns() { return new external_single_structure(['status' => new external_value(PARAM_BOOL)]); }
+    public static function toggle_subtask_returns() {
+        return new external_single_structure(['status' => new external_value(PARAM_BOOL)]);
+    }
 
     /** Delete a subtask. */
     public static function delete_subtask_parameters() {
@@ -1588,7 +1633,9 @@ class card_api extends \core_external\external_api {
         kanban_log_card_change($card->id, 'memberwork_deleted', (string)$subtask->id . ':' . $subtask->title);
         return ['status' => true];
     }
-    public static function delete_subtask_returns() { return new external_single_structure(['status' => new external_value(PARAM_BOOL)]); }
+    public static function delete_subtask_returns() {
+        return new external_single_structure(['status' => new external_value(PARAM_BOOL)]);
+    }
 
     /** Save a teacher override. The percentages must sum to 100. */
     public static function set_contribution_adjust_parameters() {
@@ -1606,7 +1653,8 @@ class card_api extends \core_external\external_api {
         $assignees = kanban_get_card_member_ids($card);
         $values = [];
         foreach ($adjustments as $adjustment) {
-            $uid = (int)$adjustment['userid']; $percent = (float)$adjustment['percent'];
+            $uid = (int)$adjustment['userid'];
+            $percent = (float)$adjustment['percent'];
             if (!in_array($uid, array_map('intval', $assignees), true) || $percent < 0 || $percent > 100 || isset($values[$uid])) {
                 throw new \invalid_parameter_exception('Invalid contribution adjustment member or percentage.');
             }
@@ -1620,8 +1668,12 @@ class card_api extends \core_external\external_api {
         foreach ($values as $uid => $percent) {
             $existing = $DB->get_record('kanban_contrib_adjust', ['cardid' => $card->id, 'userid' => $uid]);
             $row = (object)['cardid' => $card->id, 'userid' => $uid, 'percent' => $percent, 'note' => trim($note), 'setby' => (int)$USER->id, 'timemodified' => $now];
-            if ($existing) { $row->id = $existing->id; $DB->update_record('kanban_contrib_adjust', $row); }
-            else { $DB->insert_record('kanban_contrib_adjust', $row); }
+            if ($existing) {
+                $row->id = $existing->id;
+                $DB->update_record('kanban_contrib_adjust', $row);
+            } else {
+                $DB->insert_record('kanban_contrib_adjust', $row);
+            }
             $DB->insert_record('kanban_contrib_adjust_history', (object)[
                 'cardid' => $card->id, 'userid' => $uid, 'percent' => $percent, 'note' => trim($note),
                 'setby' => (int)$USER->id, 'timecreated' => $now,
@@ -1630,6 +1682,7 @@ class card_api extends \core_external\external_api {
         $tx->allow_commit();
         return ['status' => true];
     }
-    public static function set_contribution_adjust_returns() { return new external_single_structure(['status' => new external_value(PARAM_BOOL)]); }
-
+    public static function set_contribution_adjust_returns() {
+        return new external_single_structure(['status' => new external_value(PARAM_BOOL)]);
+    }
 }

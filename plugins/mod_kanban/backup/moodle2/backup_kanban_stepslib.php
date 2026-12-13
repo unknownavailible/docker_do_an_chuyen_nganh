@@ -85,7 +85,6 @@ class backup_kanban_activity_structure_step extends backup_activity_structure_st
             'cardid', 'userid', 'percent', 'note', 'setby', 'timecreated',
         ]);
 
-
         $kanban->add_child($columns);
         $columns->add_child($column);
         $kanban->add_child($cards);
@@ -98,10 +97,16 @@ class backup_kanban_activity_structure_step extends backup_activity_structure_st
         $comments->add_child($comment);
         $card->add_child($history);
         $history->add_child($historyentry);
-        $card->add_child($subtasks); $subtasks->add_child($subtask); $subtask->add_child($workmessages); $workmessages->add_child($workmessage);
-        $card->add_child($timelogs); $timelogs->add_child($timelog);
-        $card->add_child($adjustments); $adjustments->add_child($adjustment);
-        $card->add_child($adjustmenthistory); $adjustmenthistory->add_child($adjustmenthistoryentry);
+        $card->add_child($subtasks);
+        $subtasks->add_child($subtask);
+        $subtask->add_child($workmessages);
+        $workmessages->add_child($workmessage);
+        $card->add_child($timelogs);
+        $timelogs->add_child($timelog);
+        $card->add_child($adjustments);
+        $adjustments->add_child($adjustment);
+        $card->add_child($adjustmenthistory);
+        $adjustmenthistory->add_child($adjustmenthistoryentry);
 
         $column->set_source_table('kanban_columns', ['kanbanid' => backup::VAR_PARENTID]);
         $card->set_source_table('kanban_cards', ['kanbanid' => backup::VAR_PARENTID]);

@@ -39,13 +39,15 @@ require_capability('mod/kanban:viewdashboard', $context);
 // upgrade warning instead of querying a table/field which is not ready yet.
 $dbmanager = $DB->get_manager();
 $hascontributiontables = true;
-foreach ([
+foreach (
+    [
     'kanban_card_assignees',
     'kanban_card_history',
     'kanban_card_subtasks',
     'kanban_contrib_adjust',
     'kanban_contrib_adjust_history',
-] as $tablename) {
+    ] as $tablename
+) {
     $hascontributiontables = $hascontributiontables && $dbmanager->table_exists(new xmldb_table($tablename));
 }
 if ($hascontributiontables) {
@@ -143,7 +145,9 @@ foreach ($allcards as $card) {
     }
 
     $assigneeids = $assigneesbycard[(int)$card->id] ?? [];
-    if (!$assigneeids && !empty($card->assigned_to)) { $assigneeids = [(int)$card->assigned_to]; }
+    if (!$assigneeids && !empty($card->assigned_to)) {
+        $assigneeids = [(int)$card->assigned_to];
+    }
     if (empty($assigneeids)) {
         $assigneeids = [0];
     }
@@ -169,11 +173,20 @@ foreach ($allcards as $card) {
 $dashboarduserids = array_filter(array_keys($userstats));
 if ($dashboarduserids) {
     [$uinsql, $uinparams] = $DB->get_in_or_equal($dashboarduserids, SQL_PARAMS_NAMED, 'dashuser');
-    $dashboardusers = $DB->get_records_select('user', "id $uinsql", $uinparams, '',
-        'id, firstname, lastname, firstnamephonetic, lastnamephonetic, middlename, alternatename');
-    foreach ($dashboardusers as $user) { $userstats[$user->id]['name'] = fullname($user); }
+    $dashboardusers = $DB->get_records_select(
+        'user',
+        "id $uinsql",
+        $uinparams,
+        '',
+        'id, firstname, lastname, firstnamephonetic, lastnamephonetic, middlename, alternatename'
+    );
+    foreach ($dashboardusers as $user) {
+        $userstats[$user->id]['name'] = fullname($user);
+    }
 }
-if (isset($userstats[0])) { $userstats[0]['name'] = get_string('dashboard_unassigned', 'mod_kanban'); }
+if (isset($userstats[0])) {
+    $userstats[0]['name'] = get_string('dashboard_unassigned', 'mod_kanban');
+}
 usort($overduelist, function ($a, $b) {
     return ((int)$a->duedate - (int)$b->duedate);
 });
@@ -183,14 +196,21 @@ usort($reviewlist, function ($a, $b) {
 
 // Collect member deliverables and evidence. Time/activity never generate a percentage.
 $groupcards = [];
-foreach ($allcards as $card) { $groupcards[(int)$card->groupid][] = $card; }
+foreach ($allcards as $card) {
+    $groupcards[(int)$card->groupid][] = $card;
+}
 $grouphealth = [];
 $membercontrib = [];
 if ($cardids && $hascontributiontables) {
     [$in, $p] = $DB->get_in_or_equal($cardids, SQL_PARAMS_NAMED, 'contribcard');
-    $subtasksbycard = []; $historybycard = [];
-    foreach ($DB->get_records_select('kanban_card_subtasks', "cardid $in", $p) as $row) { $subtasksbycard[(int)$row->cardid][] = $row; }
-    foreach ($DB->get_records_select('kanban_card_history', "cardid $in", $p) as $row) { $historybycard[(int)$row->cardid][] = $row; }
+    $subtasksbycard = [];
+    $historybycard = [];
+    foreach ($DB->get_records_select('kanban_card_subtasks', "cardid $in", $p) as $row) {
+        $subtasksbycard[(int)$row->cardid][] = $row;
+    }
+    foreach ($DB->get_records_select('kanban_card_history', "cardid $in", $p) as $row) {
+        $historybycard[(int)$row->cardid][] = $row;
+    }
     $adjustmentsbycard = [];
     foreach ($DB->get_records_select('kanban_contrib_adjust', "cardid $in", $p) as $row) {
         $adjustmentsbycard[(int)$row->cardid][(int)$row->userid] = $row;
@@ -199,7 +219,9 @@ if ($cardids && $hascontributiontables) {
         // Contribution evidence is scoped to every member of the card's group,
         // even when the parent card is assigned to a single group representative.
         $uids = kanban_get_card_member_ids($card);
-        if (!$uids) { continue; }
+        if (!$uids) {
+            continue;
+        }
         foreach ($uids as $uid) {
             if (!isset($membercontrib[$card->groupid][$uid])) {
                 $membercontrib[$card->groupid][$uid] = [
@@ -218,16 +240,22 @@ if ($cardids && $hascontributiontables) {
             $uid = (int)$work->assigneeid;
             if ($uid && isset($membercontrib[$card->groupid][$uid])) {
                 $membercontrib[$card->groupid][$uid]['subtasks']++;
-                if ($work->status === 'accepted') { $membercontrib[$card->groupid][$uid]['accepted']++; }
+                if ($work->status === 'accepted') {
+                    $membercontrib[$card->groupid][$uid]['accepted']++;
+                }
                 if (in_array($work->status, ['submitted', 'revision', 'accepted'], true) || !empty($work->submittedtime)) {
                     $membercontrib[$card->groupid][$uid]['submitted']++;
                 }
-                if ($work->status === 'revision') { $membercontrib[$card->groupid][$uid]['revision']++; }
+                if ($work->status === 'revision') {
+                    $membercontrib[$card->groupid][$uid]['revision']++;
+                }
             }
         }
         foreach (($historybycard[(int)$card->id] ?? []) as $event) {
             if (isset($membercontrib[$card->groupid][$event->userid])) {
-                if ($event->action === 'revision' || $event->action === 'memberwork_revision') { $membercontrib[$card->groupid][$event->userid]['revisions']++; }
+                if ($event->action === 'revision' || $event->action === 'memberwork_revision') {
+                    $membercontrib[$card->groupid][$event->userid]['revisions']++;
+                }
                 $membercontrib[$card->groupid][$event->userid]['lastactive'] = max($membercontrib[$card->groupid][$event->userid]['lastactive'], (int)$event->timecreated);
             }
         }
@@ -236,13 +264,28 @@ if ($cardids && $hascontributiontables) {
 $groupsrecords = groups_get_all_groups($course->id);
 $silentdays = max(1, (int)($kanban->contrib_silent_days ?? 7));
 foreach ($groupcards as $gid => $groupcardslist) {
-    $grouptotal = count($groupcardslist); $groupdone = 0; $groupoverdue = 0; $groupreview = 0; $earliest = 0; $latest = 0;
+    $grouptotal = count($groupcardslist);
+    $groupdone = 0;
+    $groupoverdue = 0;
+    $groupreview = 0;
+    $earliest = 0;
+    $latest = 0;
     foreach ($groupcardslist as $gc) {
-        if (($gc->workflow_state ?? '') === 'completed') { $groupdone++; }
-        if (($gc->workflow_state ?? '') === 'review') { $groupreview++; }
-        if (!empty($gc->duedate) && (int)$gc->duedate < $now && ($gc->workflow_state ?? '') !== 'completed') { $groupoverdue++; }
-        if (!empty($gc->timecreated)) { $earliest = !$earliest ? (int)$gc->timecreated : min($earliest, (int)$gc->timecreated); }
-        if (!empty($gc->duedate)) { $latest = max($latest, (int)$gc->duedate); }
+        if (($gc->workflow_state ?? '') === 'completed') {
+            $groupdone++;
+        }
+        if (($gc->workflow_state ?? '') === 'review') {
+            $groupreview++;
+        }
+        if (!empty($gc->duedate) && (int)$gc->duedate < $now && ($gc->workflow_state ?? '') !== 'completed') {
+            $groupoverdue++;
+        }
+        if (!empty($gc->timecreated)) {
+            $earliest = !$earliest ? (int)$gc->timecreated : min($earliest, (int)$gc->timecreated);
+        }
+        if (!empty($gc->duedate)) {
+            $latest = max($latest, (int)$gc->duedate);
+        }
     }
     $progress = $grouptotal ? (int)round(100 * $groupdone / $grouptotal) : 0;
     $elapsed = ($earliest && $latest > $earliest) ? max(0, min(100, (int)round(100 * ($now - $earliest) / ($latest - $earliest)))) : 0;
@@ -331,7 +374,8 @@ echo html_writer::div(
 groups_print_activity_menu($cm, $CFG->wwwroot . '/mod/kanban/dashboard.php?id=' . $cm->id);
 echo html_writer::div(html_writer::link(
     new moodle_url('/mod/kanban/dashboard.php', ['id' => $cm->id]),
-    'Tất cả nhóm', ['class' => 'btn btn-sm btn-outline-secondary mb-3']
+    'Tất cả nhóm',
+    ['class' => 'btn btn-sm btn-outline-secondary mb-3']
 ), 'kanban-dashboard-all-groups');
 
 $assignmentcontext = [];
@@ -375,14 +419,18 @@ if ($assignmentprogress) {
 $reviewrows = [];
 $reviewfiles = [];
 if ($reviewlist) {
-    $reviewids = array_map(function($c) { return (int)$c->id; }, $reviewlist);
+    $reviewids = array_map(function ($c) {
+        return (int)$c->id;
+    }, $reviewlist);
     [$reviewinsql, $reviewparams] = $DB->get_in_or_equal($reviewids, SQL_PARAMS_NAMED, 'reviewcard');
     $reviewfiles = get_file_storage()->get_area_files($context->id, 'mod_kanban', 'submission_files', false, 'itemid, filename', false);
 }
 foreach ($reviewlist as $card) {
     $filecontexts = [];
     foreach ($reviewfiles as $file) {
-        if ((int)$file->get_itemid() !== (int)$card->id) { continue; }
+        if ((int)$file->get_itemid() !== (int)$card->id) {
+            continue;
+        }
         $filecontexts[] = [
             'url' => moodle_url::make_pluginfile_url(
                 $context->id,
@@ -434,10 +482,14 @@ foreach ($overduelist as $card) {
 
 $contributionrows = [];
 foreach ($membercontrib as $gid => $statsbyuser) {
-    if ($groupfilter && (int)$gid !== $groupfilter) { continue; }
+    if ($groupfilter && (int)$gid !== $groupfilter) {
+        continue;
+    }
     $sumscore = array_sum(array_column($statsbyuser, 'score'));
     $uids = array_keys($statsbyuser);
-    if (!$uids) { continue; }
+    if (!$uids) {
+        continue;
+    }
     [$uin, $up] = $DB->get_in_or_equal($uids, SQL_PARAMS_NAMED, 'memberuid');
     $users = $DB->get_records_select('user', "id $uin", $up, '', 'id, firstname, lastname');
     foreach ($statsbyuser as $uid => $stat) {
@@ -456,14 +508,17 @@ foreach ($membercontrib as $gid => $statsbyuser) {
 if (optional_param('export', '', PARAM_ALPHA) === 'csv') {
     require_sesskey();
     $filename = 'kanban-contribution-' . $kanban->id . '.csv';
-    header('Content-Type: text/csv; charset=utf-8'); header('Content-Disposition: attachment; filename="' . $filename . '"');
-    $out = fopen('php://output', 'w'); fwrite($out, "\xEF\xBB\xBF");
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="' . $filename . '"');
+    $out = fopen('php://output', 'w');
+    fwrite($out, "\xEF\xBB\xBF");
     fputcsv($out, ['Nhóm', 'Thành viên', 'Tỷ lệ điều chỉnh GV (%)', 'Thẻ được giao', 'Phần việc được chấp nhận/tổng', 'Đã nộp (gồm đã duyệt)', 'Cần bổ sung', 'Số thẻ đã điều chỉnh', 'Hoạt động cuối']);
     foreach ($contributionrows as $row) {
         fputcsv($out, [$row['group'], $row['name'], $row['hasadjusted'] ? $row['percent'] : '', $row['cards'],
             $row['subtasks'], $row['submitted'], $row['needsrevision'], $row['manualcards'], $row['lastactive']]);
     }
-    fclose($out); exit;
+    fclose($out);
+    exit;
 }
 
 $templatecontext = [

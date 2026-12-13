@@ -162,8 +162,10 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
     /** Restore a subtask and remap assigned/completing users. */
     protected function process_subtask($data) {
         global $DB;
-        $data = (object)$data; $data->cardid = $this->get_mappingid('kanban_card', $data->cardid);
-        $data->assigneeid = $this->map_userid($data->assigneeid); $data->donebyid = $this->map_userid($data->donebyid);
+        $data = (object)$data;
+        $data->cardid = $this->get_mappingid('kanban_card', $data->cardid);
+        $data->assigneeid = $this->map_userid($data->assigneeid);
+        $data->donebyid = $this->map_userid($data->donebyid);
         $data->submittedbyid = $this->map_userid($data->submittedbyid ?? 0);
         $data->reviewedbyid = $this->map_userid($data->reviewedbyid ?? 0);
         if ($data->cardid) {
@@ -185,15 +187,23 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
     /** Restore a time log and remap its user. */
     protected function process_timelog($data) {
         global $DB;
-        $data = (object)$data; $data->cardid = $this->get_mappingid('kanban_card', $data->cardid); $data->userid = $this->map_userid($data->userid);
-        if ($data->cardid && $data->userid) { $DB->insert_record('kanban_time_log', $data); }
+        $data = (object)$data;
+        $data->cardid = $this->get_mappingid('kanban_card', $data->cardid);
+        $data->userid = $this->map_userid($data->userid);
+        if ($data->cardid && $data->userid) {
+            $DB->insert_record('kanban_time_log', $data);
+        }
     }
     /** Restore an adjustment and remap target and setter. */
     protected function process_adjustment($data) {
         global $DB;
-        $data = (object)$data; $data->cardid = $this->get_mappingid('kanban_card', $data->cardid);
-        $data->userid = $this->map_userid($data->userid); $data->setby = $this->map_userid($data->setby);
-        if ($data->cardid && $data->userid && $data->setby) { $DB->insert_record('kanban_contrib_adjust', $data); }
+        $data = (object)$data;
+        $data->cardid = $this->get_mappingid('kanban_card', $data->cardid);
+        $data->userid = $this->map_userid($data->userid);
+        $data->setby = $this->map_userid($data->setby);
+        if ($data->cardid && $data->userid && $data->setby) {
+            $DB->insert_record('kanban_contrib_adjust', $data);
+        }
     }
 
     /** Restore an adjustment audit entry and remap its users. */

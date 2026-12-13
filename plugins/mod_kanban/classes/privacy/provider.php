@@ -339,11 +339,14 @@ class provider implements
                 writer::with_context($context)->export_data(['Assigned cards', (string)$card->id], $carddata);
             }
 
-            $subtasks = $DB->get_records_sql("SELECT ks.*, card.title AS cardtitle FROM {kanban_card_subtasks} ks
+            $subtasks = $DB->get_records_sql(
+                "SELECT ks.*, card.title AS cardtitle FROM {kanban_card_subtasks} ks
                 JOIN {kanban_cards} card ON card.id = ks.cardid WHERE card.kanbanid = :kanbanid
                 AND (ks.assigneeid = :userid OR ks.donebyid = :donebyid OR ks.submittedbyid = :submittedbyid OR ks.reviewedbyid = :reviewedbyid)",
                 ['kanbanid' => $kanban->id, 'userid' => $user->id, 'donebyid' => $user->id,
-                    'submittedbyid' => $user->id, 'reviewedbyid' => $user->id]);
+                'submittedbyid' => $user->id,
+                'reviewedbyid' => $user->id]
+            );
             foreach ($subtasks as $subtask) {
                 writer::with_context($context)->export_data(['Subtasks', (string)$subtask->id], (object)[
                     'card' => $subtask->cardtitle, 'title' => $subtask->title, 'description' => $subtask->description,
@@ -357,12 +360,14 @@ class provider implements
                     'reviewcomment' => $subtask->reviewcomment,
                 ]);
             }
-            $messages = $DB->get_records_sql("SELECT kwm.*, work.title AS worktitle, card.title AS cardtitle
+            $messages = $DB->get_records_sql(
+                "SELECT kwm.*, work.title AS worktitle, card.title AS cardtitle
                 FROM {kanban_member_work_messages} kwm
                 JOIN {kanban_card_subtasks} work ON work.id = kwm.subtaskid
                 JOIN {kanban_cards} card ON card.id = work.cardid
                 WHERE card.kanbanid = :kanbanid AND kwm.userid = :userid",
-                ['kanbanid' => $kanban->id, 'userid' => $user->id]);
+                ['kanbanid' => $kanban->id, 'userid' => $user->id]
+            );
             foreach ($messages as $message) {
                 writer::with_context($context)->export_data(['Member work conversations', (string)$message->id], (object)[
                     'card' => $message->cardtitle, 'deliverable' => $message->worktitle,
@@ -370,9 +375,11 @@ class provider implements
                     'timecreated' => \core_privacy\local\request\transform::datetime($message->timecreated),
                 ]);
             }
-            $timelogs = $DB->get_records_sql("SELECT kt.*, card.title AS cardtitle FROM {kanban_time_log} kt
+            $timelogs = $DB->get_records_sql(
+                "SELECT kt.*, card.title AS cardtitle FROM {kanban_time_log} kt
                 JOIN {kanban_cards} card ON card.id = kt.cardid WHERE card.kanbanid = :kanbanid AND kt.userid = :userid",
-                ['kanbanid' => $kanban->id, 'userid' => $user->id]);
+                ['kanbanid' => $kanban->id, 'userid' => $user->id]
+            );
             foreach ($timelogs as $log) {
                 writer::with_context($context)->export_data(['Time logs', (string)$log->id], (object)[
                     'card' => $log->cardtitle, 'minutes' => (int)$log->minutes, 'note' => $log->note,

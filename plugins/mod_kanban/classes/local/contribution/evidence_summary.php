@@ -5,6 +5,14 @@
 // it under the terms of the GNU General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 namespace mod_kanban\local\contribution;
 
@@ -33,15 +41,21 @@ class evidence_summary {
         foreach ($subtasks as $work) {
             $work = (object)$work;
             $userid = (int)($work->assigneeid ?? 0);
-            if (!isset($members[$userid])) { continue; }
+            if (!isset($members[$userid])) {
+                continue;
+            }
             $status = $work->status ?? (!empty($work->done) ? 'accepted' : 'inprogress');
             $members[$userid]['deliverables']++;
-            if (isset($members[$userid][$status])) { $members[$userid][$status]++; }
+            if (isset($members[$userid][$status])) {
+                $members[$userid][$status]++;
+            }
         }
         foreach ($activities as $activity) {
             $activity = (object)$activity;
             $userid = (int)($activity->userid ?? 0);
-            if (isset($members[$userid])) { $members[$userid]['events']++; }
+            if (isset($members[$userid])) {
+                $members[$userid]['events']++;
+            }
         }
         $hasdata = (bool)($subtasks || $activities);
         return ['hasdata' => $hasdata, 'members' => $members];

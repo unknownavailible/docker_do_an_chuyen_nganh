@@ -312,7 +312,6 @@ function xmldb_kanban_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026121101, 'kanban');
     }
 
-
     if ($oldversion < 2026121102) {
         $tables = [];
         $subtasks = new xmldb_table('kanban_card_subtasks');
