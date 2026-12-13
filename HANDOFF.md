@@ -39,7 +39,7 @@ Tài liệu này cung cấp ngữ cảnh kỹ thuật, những thay đổi đã 
 ### Phần việc thành viên và đóng góp
 * Migration 2026121103 nâng kanban_card_subtasks thành phần việc có mô tả, hạn, status, nội dung/URL/file nộp, người nộp/thời điểm, người xem xét/thời điểm và phản hồi.
 * Migration 2026121300 thêm `kanban_member_work_messages` để lưu hội thoại theo từng phần việc. Version 2026121301 cập nhật quyền/luồng AJAX theo chính sách mới. Khi nâng cấp, chỉ mục `card_idx` được khai báo tách biệt; bỏ khai báo FK tên `fk_subtask_card` vì MariaDB báo va chạm tên key/index trên một số DB.
-* XMLDB cài mới yêu cầu độ dài kiểu NUMBER có khoảng trắng sau dấu phẩy (`5, 2`); `install.xml` đã được đồng bộ với cách khai báo trong `upgrade.php` để Behat/Moodle cài mới nạp schema được.
+* XMLDB cài mới khai báo kiểu NUMBER bằng `LENGTH` và `DECIMALS` riêng (ví dụ `LENGTH="5" DECIMALS="2"`); đồng bộ độ chính xác `percent` với migration trong `upgrade.php` để Behat/Moodle cài mới nạp schema được.
 * Dữ liệu legacy được bảo toàn; done=1 chuyển thành accepted. weight và các trường trọng số cũ chỉ còn để tương thích, không còn UI/tính điểm.
 * Thêm API giao/sửa, nộp, chấp nhận/yêu cầu bổ sung; sinh viên chỉ nộp phần việc của mình, trưởng nhóm quản lý và xem xét. Giáo viên chỉ xem phần việc đã chấp thuận, không sửa/duyệt phần việc thành viên và không xem hội thoại. Roster lấy thành viên nhóm Moodle kể cả khi bài chung chỉ assigned_to một đại diện.
 * Modal chi tiết hiển thị form giao việc cho trưởng nhóm; lỗi tải nêu mã lỗi thay vì chỉ báo chung. API vẫn kiểm tra quyền khi lưu.
