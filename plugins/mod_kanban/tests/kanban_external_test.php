@@ -131,11 +131,15 @@ class kanban_external_test extends advanced_testcase {
     public function test_group_filter_hides_cards_from_other_groups(): void {
         global $DB;
         [$course, $teacher, $studenta, $studentb, $groupa, $groupb, $cm, $column1] = $this->create_kanban_data();
-        $groupingid = groups_create_grouping((object)[
+        $generator = $this->getDataGenerator();
+        $grouping = $generator->create_grouping([
             'courseid' => $course->id,
             'name' => 'Kanban grouping',
         ]);
-        groups_add_group_to_grouping($groupa->id, $groupingid);
+        $generator->create_grouping_group([
+            'groupingid' => $grouping->id,
+            'groupid' => $groupa->id,
+        ]);
         $carda = $DB->insert_record('kanban_cards', (object)[
             'kanbanid' => $cm->instance,
             'columnid' => $column1->id,
