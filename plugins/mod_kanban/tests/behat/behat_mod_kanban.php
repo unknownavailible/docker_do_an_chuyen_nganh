@@ -356,8 +356,9 @@ class behat_mod_kanban extends behat_base {
         }
     }
 
-    /** Open the teacher dashboard for one group. */
     /**
+     * Open the teacher dashboard for one group.
+     *
      * @When /^I open the teacher dashboard for group "(?P<groupname>[^"]*)"$/
      * @param string $groupname Group name.
      */
@@ -369,8 +370,9 @@ class behat_mod_kanban extends behat_base {
         $this->getSession()->visit($url->out(false));
     }
 
-    /** Confirm the review card and CSV export link are rendered on the dashboard. */
     /**
+     * Confirm the review card and CSV export link are rendered on the dashboard.
+     *
      * @Then /^the dashboard shows the submitted card and CSV export link$/
      */
     public function the_dashboard_shows_the_submitted_card_and_csv_export_link(): void {
