@@ -1,4 +1,4 @@
-define(['core/ajax', 'core/notification'], function(ajax, notification) {
+define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], function(ajax, notification, memberworkHelpers) {
     /**
      * Returns a language string preloaded by strings_for_js() in view.php.
      *
@@ -399,13 +399,13 @@ define(['core/ajax', 'core/notification'], function(ajax, notification) {
                         ? getString('group_leader_display', cardElement.dataset.groupleadername) : '';
                 }
                 var boardRoot = document.querySelector('.kanban-board-container');
-                var isGroupLeader = boardRoot && boardRoot.dataset.currentuserid === cardElement.dataset.groupleaderid;
                 var canManageCards = boardRoot && boardRoot.dataset.canmanage === '1';
                 var memberworkCreate = document.getElementById('detail-memberwork-create');
                 if (memberworkCreate) {
-                    // Only the group leader manages member deliverables; teachers are read-only.
-                    memberworkCreate.classList.toggle('d-none', !isGroupLeader);
+                    // Keep hidden until the server returns the authoritative permission.
+                    memberworkCreate.classList.add('d-none');
                 }
+                var isGroupLeader = boardRoot && boardRoot.dataset.currentuserid === cardElement.dataset.groupleaderid;
                 document.querySelectorAll('#modalCardDetail .group-submission-control').forEach(function(control) {
                     control.classList.toggle('d-none', !canManageCards && !isGroupLeader);
                 });
@@ -497,7 +497,9 @@ define(['core/ajax', 'core/notification'], function(ajax, notification) {
                             }).join('') : '<option value="">Chọn thành viên</option>';
                         }
                         var createform = document.getElementById('detail-memberwork-create');
-                        if (createform) { createform.classList.toggle('d-none', !data.canmanagework); }
+                        if (createform) {
+                            createform.classList.toggle('d-none', !memberworkHelpers.canManageMemberWork(data));
+                        }
                         subtasksEl.innerHTML = data.subtasks.length ? data.subtasks.map(function(s) {
                             var statusclass = s.status === 'accepted' ? 'bg-success' : (s.status === 'submitted' ? 'bg-primary' : (s.status === 'revision' ? 'bg-warning text-dark' : 'bg-secondary'));
                             var html = '<article class="border rounded p-3 mb-2"><div class="d-flex flex-wrap align-items-center gap-2"><strong>' + escapeHtml(s.title) + '</strong>' +
@@ -1051,7 +1053,8 @@ define(['core/ajax', 'core/notification'], function(ajax, notification) {
                         document.getElementById('detail-subtask-title').value = editItem.title;
                         document.getElementById('detail-subtask-description').value = editItem.description;
                         document.getElementById('detail-subtask-assignee').value = editItem.assigneeid;
-                        document.getElementById('detail-subtask-duedate').value = editItem.duedate ? new Date(editItem.duedate * 1000).toISOString().slice(0, 10) : '';
+                        document.getElementById('detail-subtask-duedate').value = editItem.duedate
+                            ? memberworkHelpers.formatDateInput(editItem.duedate) : '';
                         document.getElementById('detail-subtask-add').dataset.editSubtaskid = editId;
                         document.getElementById('detail-subtask-add').textContent = 'Lưu thay đổi';
                         document.getElementById('detail-memberwork-create').scrollIntoView({behavior: 'smooth', block: 'center'});

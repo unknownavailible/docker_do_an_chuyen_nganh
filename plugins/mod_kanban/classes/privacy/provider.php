@@ -624,14 +624,54 @@ class provider implements
             );
             $removedworks = $DB->get_records_select(
                 'kanban_card_subtasks',
-                "(assigneeid = :assignee OR donebyid = :doneby) AND cardid $insql",
-                array_merge(['assignee' => $userid, 'doneby' => $userid], $inparams),
+                "(assigneeid = :assignee OR donebyid = :doneby OR submittedbyid = :submittedby) AND cardid $insql",
+                array_merge(['assignee' => $userid, 'doneby' => $userid, 'submittedby' => $userid], $inparams),
                 '',
-                'id'
+                'id, assigneeid, donebyid, submittedbyid'
             );
             foreach ($removedworks as $work) {
-                get_file_storage()->delete_area_files($context->id, 'mod_kanban', 'member_work_submission', (int)$work->id);
-                $DB->delete_records('kanban_member_work_messages', ['subtaskid' => $work->id]);
+                // Preserve work and files shared through the subtask. Only
+                // remove files authored by this user and their chat entries.
+                $workfiles = $DB->get_records('files', [
+                    'contextid' => $context->id,
+                    'component' => 'mod_kanban',
+                    'filearea' => 'member_work_submission',
+                    'itemid' => $work->id,
+                    'userid' => $userid,
+                ], '', 'id');
+                $filestorage = get_file_storage();
+                foreach ($workfiles as $workfilerecord) {
+                    $storedfile = $filestorage->get_file_by_id($workfilerecord->id);
+                    if ($storedfile) {
+                        $storedfile->delete();
+                    }
+                }
+                $DB->delete_records('kanban_member_work_messages', [
+                    'subtaskid' => $work->id,
+                    'userid' => $userid,
+                ]);
+                $workupdate = (object)['id' => $work->id];
+                if ((int)$work->assigneeid === $userid) {
+                    $workupdate->assigneeid = 0;
+                }
+                if ((int)$work->donebyid === $userid) {
+                    $workupdate->donebyid = 0;
+                    $workupdate->done = 0;
+                    $workupdate->donetime = 0;
+                    $workupdate->status = ((int)$work->assigneeid === $userid) ? 'unassigned' : 'inprogress';
+                }
+                if ((int)$work->submittedbyid === $userid) {
+                    $workupdate->submissioncontent = null;
+                    $workupdate->submissionurl = null;
+                    $workupdate->submittedbyid = 0;
+                    $workupdate->submittedtime = 0;
+                    $workupdate->status = ((int)$work->assigneeid === $userid) ? 'unassigned' : 'inprogress';
+                    $workupdate->done = 0;
+                    $workupdate->donetime = 0;
+                }
+                if (count(get_object_vars($workupdate)) > 1) {
+                    $DB->update_record('kanban_card_subtasks', $workupdate);
+                }
             }
             $DB->delete_records_select('kanban_member_work_messages', "userid = :messageauthor AND subtaskid IN
                 (SELECT id FROM {kanban_card_subtasks} WHERE cardid $insql)", array_merge(['messageauthor' => $userid], $inparams));
@@ -650,19 +690,14 @@ class provider implements
                 array_merge(['reviewedby' => $userid], $inparams)
             );
             $DB->delete_records_select(
-                'kanban_card_subtasks',
-                "(assigneeid = :assignee OR donebyid = :doneby) AND cardid $insql",
-                array_merge(['assignee' => $userid, 'doneby' => $userid], $inparams)
-            );
-            $DB->delete_records_select(
                 'kanban_contrib_adjust',
-                "(userid = :userid OR setby = :setby) AND cardid $insql",
-                array_merge(['userid' => $userid, 'setby' => $userid], $inparams)
+                "setby = :setby AND cardid $insql",
+                array_merge(['setby' => $userid], $inparams)
             );
             $DB->delete_records_select(
                 'kanban_contrib_adjust_history',
-                "(userid = :userid OR setby = :setby) AND cardid $insql",
-                array_merge(['userid' => $userid, 'setby' => $userid], $inparams)
+                "setby = :setby AND cardid $insql",
+                array_merge(['setby' => $userid], $inparams)
             );
             $DB->delete_records_select(
                 'kanban_card_assignees',

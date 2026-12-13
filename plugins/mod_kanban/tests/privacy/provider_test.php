@@ -194,6 +194,88 @@ final class provider_test extends \core_privacy\tests\provider_testcase {
             'details' => 'Delete this history entry',
             'timecreated' => time(),
         ]);
+        $workid = $DB->insert_record('kanban_card_subtasks', (object)[
+            'cardid' => $cardid,
+            'title' => 'Keep member deliverable',
+            'assigneeid' => $otheruser->id,
+            'weight' => 1,
+            'done' => 1,
+            'donebyid' => $otheruser->id,
+            'donetime' => time(),
+            'sortorder' => 0,
+            'timecreated' => time(),
+            'description' => 'Shared task description',
+            'duedate' => 0,
+            'status' => 'submitted',
+            'submissioncontent' => 'Keep this result',
+            'submissionurl' => '',
+            'submittedbyid' => $otheruser->id,
+            'submittedtime' => time(),
+            'reviewedbyid' => 0,
+            'reviewedtime' => 0,
+            'reviewcomment' => '',
+        ]);
+        $DB->insert_record('kanban_member_work_messages', (object)[
+            'subtaskid' => $workid,
+            'userid' => $otheruser->id,
+            'message' => 'Remove this member message',
+            'timecreated' => time(),
+        ]);
+        $DB->insert_record('kanban_member_work_messages', (object)[
+            'subtaskid' => $workid,
+            'userid' => $thirduser->id,
+            'message' => 'Keep this other member message',
+            'timecreated' => time(),
+        ]);
+        $sharedworkid = $DB->insert_record('kanban_card_subtasks', (object)[
+            'cardid' => $cardid,
+            'title' => 'Keep another member work in progress',
+            'assigneeid' => $thirduser->id,
+            'weight' => 1,
+            'done' => 1,
+            'donebyid' => $otheruser->id,
+            'donetime' => time(),
+            'sortorder' => 1,
+            'timecreated' => time(),
+            'description' => 'Another member task',
+            'duedate' => 0,
+            'status' => 'accepted',
+            'submissioncontent' => 'Keep the other member result',
+            'submissionurl' => '',
+            'submittedbyid' => $thirduser->id,
+            'submittedtime' => time(),
+            'reviewedbyid' => 0,
+            'reviewedtime' => 0,
+            'reviewcomment' => '',
+        ]);
+        $DB->insert_record('kanban_member_work_messages', (object)[
+            'subtaskid' => $sharedworkid,
+            'userid' => $otheruser->id,
+            'message' => 'Remove this message from another member thread',
+            'timecreated' => time(),
+        ]);
+        $DB->insert_record('kanban_member_work_messages', (object)[
+            'subtaskid' => $sharedworkid,
+            'userid' => $thirduser->id,
+            'message' => 'Keep another member thread',
+            'timecreated' => time(),
+        ]);
+        $DB->insert_record('kanban_contrib_adjust', (object)[
+            'cardid' => $cardid,
+            'userid' => $otheruser->id,
+            'percent' => 50,
+            'note' => 'Teacher review',
+            'setby' => $thirduser->id,
+            'timemodified' => time(),
+        ]);
+        $DB->insert_record('kanban_contrib_adjust_history', (object)[
+            'cardid' => $cardid,
+            'userid' => $otheruser->id,
+            'percent' => 50,
+            'note' => 'Teacher review history',
+            'setby' => $thirduser->id,
+            'timecreated' => time(),
+        ]);
         $DB->insert_record('kanban_card_history', (object)[
             'cardid' => $cardid,
             'userid' => $thirduser->id,
@@ -255,6 +337,40 @@ final class provider_test extends \core_privacy\tests\provider_testcase {
         $this->assertTrue($DB->record_exists('kanban_card_history', [
             'cardid' => $cardid,
             'userid' => $thirduser->id,
+        ]));
+        $work = $DB->get_record('kanban_card_subtasks', ['id' => $workid], '*', MUST_EXIST);
+        $this->assertSame(0, (int)$work->assigneeid);
+        $this->assertNull($work->submissioncontent);
+        $this->assertSame('unassigned', $work->status);
+        $sharedwork = $DB->get_record('kanban_card_subtasks', ['id' => $sharedworkid], '*', MUST_EXIST);
+        $this->assertSame((int)$thirduser->id, (int)$sharedwork->assigneeid);
+        $this->assertSame('Keep the other member result', $sharedwork->submissioncontent);
+        $this->assertSame('inprogress', $sharedwork->status);
+        $this->assertFalse($DB->record_exists('kanban_member_work_messages', [
+            'subtaskid' => $workid,
+            'userid' => $otheruser->id,
+        ]));
+        $this->assertTrue($DB->record_exists('kanban_member_work_messages', [
+            'subtaskid' => $workid,
+            'userid' => $thirduser->id,
+        ]));
+        $this->assertFalse($DB->record_exists('kanban_member_work_messages', [
+            'subtaskid' => $sharedworkid,
+            'userid' => $otheruser->id,
+        ]));
+        $this->assertTrue($DB->record_exists('kanban_member_work_messages', [
+            'subtaskid' => $sharedworkid,
+            'userid' => $thirduser->id,
+        ]));
+        $this->assertTrue($DB->record_exists('kanban_contrib_adjust', [
+            'cardid' => $cardid,
+            'userid' => $otheruser->id,
+            'setby' => $thirduser->id,
+        ]));
+        $this->assertTrue($DB->record_exists('kanban_contrib_adjust_history', [
+            'cardid' => $cardid,
+            'userid' => $otheruser->id,
+            'setby' => $thirduser->id,
         ]));
         $this->assertFalse($fs->get_file(
             $context->id,
