@@ -96,6 +96,269 @@ class kanban_external_test extends advanced_testcase {
     }
 
     /**
+     * Updating only task content does not generate a duplicate assignment notice.
+     */
+    public function test_update_card_content_does_not_send_assignment_notification(): void {
+        global $DB;
+        [$course, $teacher, $studenta, $studentb, $groupa, $groupb, $cm, $column1] = $this->create_kanban_data();
+        set_config('enablenotifications', 1, 'mod_kanban');
+        $cardid = $DB->insert_record('kanban_cards', (object)[
+            'kanbanid' => $cm->instance,
+            'columnid' => $column1->id,
+            'groupid' => $groupa->id,
+            'creatorid' => $teacher->id,
+            'title' => 'Assigned card',
+            'description' => 'Before',
+            'assigned_to' => $studenta->id,
+            'group_leaderid' => $studenta->id,
+            'duedate' => time() + DAYSECS,
+            'sortorder' => 0,
+            'timecreated' => time(),
+            'timemodified' => time(),
+        ]);
+        $DB->insert_record('kanban_card_assignees', (object)['cardid' => $cardid, 'userid' => $studenta->id]);
+        $this->setUser($teacher);
+        $sink = $this->redirectMessages();
+        \mod_kanban\external\card_api::update_card(
+            $cardid,
+            $cm->id,
+            'Assigned card',
+            'After',
+            time() + DAYSECS,
+            '',
+            [$studenta->id],
+            $studenta->id,
+            ''
+        );
+        $this->assertCount(0, $sink->get_messages());
+    }
+
+    /**
+     * A newly assigned member receives one notification after the card is saved.
+     */
+    public function test_update_card_notifies_only_new_assignee(): void {
+        global $DB;
+        [$course, $teacher, $studenta, $studentb, $groupa, $groupb, $cm, $column1] = $this->create_kanban_data();
+        set_config('enablenotifications', 1, 'mod_kanban');
+        $cardid = $DB->insert_record('kanban_cards', (object)[
+            'kanbanid' => $cm->instance,
+            'columnid' => $column1->id,
+            'groupid' => $groupa->id,
+            'creatorid' => $teacher->id,
+            'title' => 'Group assignment',
+            'description' => '',
+            'assigned_to' => $studenta->id,
+            'group_leaderid' => $studenta->id,
+            'duedate' => time() + DAYSECS,
+            'sortorder' => 0,
+            'timecreated' => time(),
+            'timemodified' => time(),
+        ]);
+        $DB->insert_record('kanban_card_assignees', (object)['cardid' => $cardid, 'userid' => $studenta->id]);
+        groups_add_member($groupa->id, $studentb->id);
+        $this->setUser($teacher);
+        $sink = $this->redirectMessages();
+        \mod_kanban\external\card_api::update_card(
+            $cardid,
+            $cm->id,
+            'Group assignment',
+            '',
+            time() + DAYSECS,
+            '',
+            [$studenta->id, $studentb->id],
+            $studenta->id,
+            ''
+        );
+        $messages = $sink->get_messages();
+        $this->assertCount(1, $messages);
+        $this->assertSame((int)$studentb->id, (int)$messages[0]->useridto);
+    }
+
+    /**
+     * Starting a common card notifies its enrolled teacher and avoids start duplicates.
+     */
+    public function test_starting_card_notifies_teacher_once(): void {
+        global $DB, $SESSION;
+        [$course, $teacher, $studenta, $studentb, $groupa, $groupb, $cm, $column1, $column2] = $this->create_kanban_data();
+        set_config('enablenotifications', 1, 'mod_kanban');
+        $cardid = $DB->insert_record('kanban_cards', (object)[
+            'kanbanid' => $cm->instance, 'columnid' => $column1->id, 'groupid' => $groupa->id,
+            'creatorid' => $teacher->id, 'title' => 'Start event task', 'description' => '',
+            'assigned_to' => $studenta->id, 'group_leaderid' => $studenta->id,
+            'duedate' => time() + DAYSECS, 'sortorder' => 0, 'workflow_state' => 'notstarted',
+            'timecreated' => time(), 'timemodified' => time(),
+        ]);
+        kanban_set_card_assignees($cardid, [$studenta->id]);
+        $this->setUser($studenta);
+        $SESSION->activegroup[$course->id][SEPARATEGROUPS][0] = $groupa->id;
+        $sink = $this->redirectMessages();
+        \mod_kanban\external\card_api::update_progress($cardid, $cm->id, 'inprogress', '');
+        $messages = $sink->get_messages();
+        $teacherstarts = array_filter($messages, function ($message) use ($teacher) {
+            return (int)$message->useridto === (int)$teacher->id;
+        });
+        $this->assertCount(1, $teacherstarts);
+        $this->assertStringNotContainsString('memberwork', reset($teacherstarts)->fullmessage);
+
+        \mod_kanban\external\card_api::update_progress($cardid, $cm->id, 'inprogress', '');
+        $messages = $sink->get_messages();
+        $teacherstarts = array_filter($messages, function ($message) use ($teacher) {
+            return (int)$message->useridto === (int)$teacher->id;
+        });
+        $this->assertCount(1, $teacherstarts);
+    }
+
+    /**
+     * Assignment, submission and review messages target students only and exclude review text.
+     */
+    public function test_member_work_lifecycle_notifies_only_assignee_and_leader(): void {
+        global $DB, $SESSION;
+        [$course, $teacher, $leader, $assignee, $groupa, $groupb, $cm, $column1] = $this->create_kanban_data();
+        groups_remove_member($groupb->id, $assignee->id);
+        groups_add_member($groupa->id, $assignee->id);
+        set_config('enablenotifications', 1, 'mod_kanban');
+        $cardid = $DB->insert_record('kanban_cards', (object)[
+            'kanbanid' => $cm->instance, 'columnid' => $column1->id, 'groupid' => $groupa->id,
+            'creatorid' => $teacher->id, 'title' => 'Member work card', 'description' => '',
+            'assigned_to' => $leader->id, 'group_leaderid' => $leader->id,
+            'duedate' => time() + DAYSECS, 'sortorder' => 0, 'workflow_state' => 'notstarted',
+            'timecreated' => time(), 'timemodified' => time(),
+        ]);
+        kanban_set_card_assignees($cardid, [$leader->id]);
+        $sink = $this->redirectMessages();
+
+        $this->setUser($leader);
+        $SESSION->activegroup[$course->id][SEPARATEGROUPS][0] = $groupa->id;
+        $saved = \mod_kanban\external\card_api::save_subtask($cardid, $cm->id, 0, 'Assigned deliverable', $assignee->id, '', 0);
+        $messages = $sink->get_messages();
+        $this->assertCount(1, $messages);
+        $this->assertSame((int)$assignee->id, (int)$messages[0]->useridto);
+
+        $this->setUser($assignee);
+        $SESSION->activegroup[$course->id][SEPARATEGROUPS][0] = $groupa->id;
+        \mod_kanban\external\card_api::submit_member_work($saved['id'], $cm->id, 'Submission body', '');
+        $messages = $sink->get_messages();
+        $this->assertCount(2, $messages);
+        $this->assertSame((int)$leader->id, (int)$messages[1]->useridto);
+        $this->assertStringNotContainsString('Submission body', $messages[1]->fullmessage);
+        $submittedwork = $DB->get_record('kanban_card_subtasks', ['id' => $saved['id']], '*', MUST_EXIST);
+        $eventkey = 'mw-submit:' . $saved['id'] . ':' . $submittedwork->submittedtime;
+        $this->assertTrue($DB->record_exists_select(
+            'kanban_card_history',
+            'cardid = :cardid AND action = :action AND ' . $DB->sql_compare_text('details') . ' = :details',
+            [
+                'cardid' => $cardid, 'action' => 'notification_sent', 'details' => $eventkey,
+            ]
+        ));
+        $this->assertFalse(kanban_notify_member_work_status(
+            $DB->get_record('kanban_cards', ['id' => $cardid], '*', MUST_EXIST),
+            $cm,
+            $submittedwork,
+            'submitted'
+        ));
+        $this->assertCount(2, $sink->get_messages());
+
+        $this->setUser($leader);
+        $sink->get_messages();
+        \mod_kanban\external\card_api::review_member_work($saved['id'], $cm->id, 'revision', 'Private review text');
+        $messages = $sink->get_messages();
+        $this->assertCount(3, $messages);
+        $this->assertSame((int)$assignee->id, (int)$messages[2]->useridto);
+        $this->assertStringNotContainsString('Private review text', $messages[2]->fullmessage);
+        $this->assertSame(0, count(array_filter($messages, function ($message) {
+            return $message->subject === get_string('message_groupwork_submitted_subject', 'mod_kanban');
+        })));
+    }
+
+    /**
+     * Common work review transitions notify teachers, leader, and current group members once.
+     */
+    public function test_common_work_review_revision_and_completion_notifications(): void {
+        global $DB, $SESSION;
+        [$course, $teacher, $leader, $member, $groupa, $groupb, $cm, $column1, $column2] = $this->create_kanban_data();
+        groups_add_member($groupa->id, $member->id);
+        set_config('enablenotifications', 1, 'mod_kanban');
+        $cardid = $DB->insert_record('kanban_cards', (object)[
+            'kanbanid' => $cm->instance, 'columnid' => $column2->id, 'groupid' => $groupa->id,
+            'creatorid' => $teacher->id, 'title' => 'Common work review card', 'description' => '',
+            'assigned_to' => $leader->id, 'group_leaderid' => $leader->id,
+            'duedate' => time() + DAYSECS, 'sortorder' => 0, 'workflow_state' => 'inprogress',
+            'timecreated' => time(), 'timemodified' => time(),
+        ]);
+        kanban_set_card_assignees($cardid, [$leader->id]);
+        $SESSION->activegroup[$course->id][SEPARATEGROUPS][0] = $groupa->id;
+        $sink = $this->redirectMessages();
+
+        $this->setUser($teacher);
+        \mod_kanban\external\card_api::update_card(
+            $cardid,
+            $cm->id,
+            'Edited but not submitted',
+            'Draft edit',
+            time() + DAYSECS,
+            '',
+            [$leader->id],
+            $leader->id,
+            ''
+        );
+        $this->assertCount(0, array_filter($sink->get_messages(), function ($message) {
+            return $message->subject === get_string('message_groupwork_submitted_subject', 'mod_kanban');
+        }));
+
+        $this->setUser($leader);
+        \mod_kanban\external\card_api::transition_card($cardid, $cm->id, 'review', 0, '', 'https://example.com/group-work');
+        $teacherreviewmessages = array_values(array_filter($sink->get_messages(), function ($message) {
+            return $message->subject === get_string('message_groupwork_submitted_subject', 'mod_kanban');
+        }));
+        $this->assertCount(1, $teacherreviewmessages);
+        $this->assertSame((int)$teacher->id, (int)$teacherreviewmessages[0]->useridto);
+
+        // Re-saving the already submitted state does not emit another submit event.
+        \mod_kanban\external\card_api::update_progress($cardid, $cm->id, 'review', 'https://example.com/group-work');
+        $teacherreviewmessages = array_values(array_filter($sink->get_messages(), function ($message) {
+            return $message->subject === get_string('message_groupwork_submitted_subject', 'mod_kanban');
+        }));
+        $this->assertCount(1, $teacherreviewmessages);
+
+        $this->setUser($teacher);
+        \mod_kanban\external\card_api::request_revision($cardid, $cm->id, 'Please update the shared report.');
+        $reviewcomment = $DB->get_record('kanban_card_comments', ['cardid' => $cardid], 'id, comment', MUST_EXIST);
+        $revisionmessages = array_values(array_filter($sink->get_messages(), function ($message) {
+            return $message->subject === get_string('message_groupwork_revision_subject', 'mod_kanban');
+        }));
+        $this->assertCount(1, $revisionmessages);
+        $this->assertSame((int)$leader->id, (int)$revisionmessages[0]->useridto);
+        $this->assertStringContainsString('commentid=' . $reviewcomment->id, $revisionmessages[0]->contexturl);
+        $this->assertStringNotContainsString($reviewcomment->comment, $revisionmessages[0]->fullmessage);
+
+        $this->setUser($leader);
+        \mod_kanban\external\card_api::transition_card($cardid, $cm->id, 'review', 0, '', 'https://example.com/group-work-v2');
+        $teacherreviewmessages = array_values(array_filter($sink->get_messages(), function ($message) {
+            return $message->subject === get_string('message_groupwork_submitted_subject', 'mod_kanban');
+        }));
+        $this->assertCount(2, $teacherreviewmessages);
+
+        $this->setUser($teacher);
+        \mod_kanban\external\card_api::transition_card($cardid, $cm->id, 'completed');
+        $completionmessages = array_values(array_filter($sink->get_messages(), function ($message) {
+            return $message->subject === get_string('message_groupwork_completed_subject', 'mod_kanban');
+        }));
+        $this->assertCount(2, $completionmessages);
+        $this->assertEqualsCanonicalizing(
+            [(int)$leader->id, (int)$member->id],
+            array_map(function ($message) {
+                return (int)$message->useridto;
+            }, $completionmessages)
+        );
+
+        \mod_kanban\external\card_api::update_progress($cardid, $cm->id, 'completed', 'https://example.com/group-work-v2');
+        $completionmessages = array_values(array_filter($sink->get_messages(), function ($message) {
+            return $message->subject === get_string('message_groupwork_completed_subject', 'mod_kanban');
+        }));
+        $this->assertCount(2, $completionmessages);
+    }
+
+    /**
      * Test user outside group cannot move card.
      */
     public function test_user_outside_group_cannot_move_card(): void {
@@ -233,12 +496,123 @@ class kanban_external_test extends advanced_testcase {
     }
 
     /**
+     * Only members with a changed share receive a message and can open their contribution tab.
+     */
+    public function test_contribution_adjustment_notifies_only_changed_group_members(): void {
+        global $DB, $SESSION;
+        [$course, $teacher, $leader, $memberb, $groupa, $groupb, $cm, $column1] = $this->create_kanban_data();
+        $generator = $this->getDataGenerator();
+        $studentrole = $DB->get_record('role', ['shortname' => 'student'], '*', MUST_EXIST);
+        $memberc = $generator->create_user(['firstname' => 'Student', 'lastname' => 'C']);
+        $generator->enrol_user($memberc->id, $course->id, $studentrole->id);
+        groups_remove_member($groupb->id, $memberb->id);
+        groups_add_member($groupa->id, $memberb->id);
+        groups_add_member($groupa->id, $memberc->id);
+        set_config('enablenotifications', 1, 'mod_kanban');
+
+        $cardid = $DB->insert_record('kanban_cards', (object)[
+            'kanbanid' => $cm->instance, 'columnid' => $column1->id, 'groupid' => $groupa->id,
+            'creatorid' => $teacher->id, 'title' => 'Contribution notice card', 'description' => '',
+            'assigned_to' => $leader->id, 'group_leaderid' => $leader->id,
+            'duedate' => time() + DAYSECS, 'sortorder' => 0,
+            'timecreated' => time(), 'timemodified' => time(),
+        ]);
+        kanban_set_card_assignees($cardid, [$leader->id]);
+        foreach (
+            [
+            [$leader->id, 40], [$memberb->id, 40], [$memberc->id, 20],
+            ] as [$userid, $percent]
+        ) {
+            $DB->insert_record('kanban_contrib_adjust', (object)[
+                'cardid' => $cardid, 'userid' => $userid, 'percent' => $percent,
+                'note' => 'Previous allocation', 'setby' => $teacher->id, 'timemodified' => time() - 10,
+            ]);
+        }
+
+        $this->setUser($teacher);
+        $SESSION->activegroup[$course->id][SEPARATEGROUPS][0] = $groupa->id;
+        $sink = $this->redirectMessages();
+        $adjustments = [
+            ['userid' => $leader->id, 'percent' => 50],
+            ['userid' => $memberb->id, 'percent' => 30],
+            ['userid' => $memberc->id, 'percent' => 20],
+        ];
+        \mod_kanban\external\card_api::set_contribution_adjust($cardid, $cm->id, $adjustments, 'Updated evidence review');
+
+        $messages = $sink->get_messages();
+        $this->assertCount(2, $messages);
+        $this->assertEqualsCanonicalizing(
+            [(int)$leader->id, (int)$memberb->id],
+            array_map(function ($message) {
+                return (int)$message->useridto;
+            }, $messages)
+        );
+        foreach ($messages as $message) {
+            $this->assertSame(get_string('message_contribution_adjusted_subject', 'mod_kanban'), $message->subject);
+            $this->assertStringContainsString('cardid=' . $cardid, $message->contexturl);
+            $this->assertStringContainsString('tab=contribution', $message->contexturl);
+            $this->assertStringNotContainsString('Updated evidence review', $message->fullmessage);
+        }
+
+        // Re-saving the same percentages appends audit history but sends no duplicate messages.
+        \mod_kanban\external\card_api::set_contribution_adjust($cardid, $cm->id, $adjustments, 'Updated evidence review');
+        $this->assertCount(2, $sink->get_messages());
+        $this->assertSame(2, $DB->count_records('kanban_card_history', [
+            'cardid' => $cardid, 'action' => 'notification_sent',
+        ]));
+
+        // A group member who is not the card's assigned representative can still see only their own share.
+        $this->setUser($memberb);
+        $SESSION->activegroup[$course->id][SEPARATEGROUPS][0] = $groupa->id;
+        $contribution = \mod_kanban\external\card_api::get_card_contribution($cardid, $cm->id);
+        $this->assertCount(1, $contribution['members']);
+        $this->assertSame((int)$memberb->id, (int)$contribution['members'][0]['userid']);
+        $this->assertSame(30.0, (float)$contribution['members'][0]['percent']);
+        $this->assertSame('Updated evidence review', $contribution['members'][0]['adjustmentnote']);
+        $this->assertSame(fullname($teacher), $contribution['members'][0]['adjustedby']);
+    }
+
+    /**
      * Formula-prefixed values are made inert in CSV exports.
      */
     public function test_csv_cells_neutralise_spreadsheet_formulas(): void {
         $this->assertSame("'=SUM(A1:A2)", kanban_csv_safe_cell('=SUM(A1:A2)'));
         $this->assertSame("' +cmd", kanban_csv_safe_cell(' +cmd'));
         $this->assertSame('Student name', kanban_csv_safe_cell('Student name'));
+    }
+
+    /**
+     * The contribution CSV includes headers, data rows, a UTF-8 BOM and formula protection.
+     */
+    public function test_contribution_csv_export_builds_expected_document(): void {
+        $csv = kanban_build_contribution_csv([[
+            'group' => '=HYPERLINK("https://bad.example")',
+            'name' => '+Student Name',
+            'percent' => 60.0,
+            'hasadjusted' => true,
+            'cards' => 2,
+            'subtasks' => '1/2',
+            'submitted' => 2,
+            'needsrevision' => 1,
+            'manualcards' => 1,
+            'lastactive' => '13/12/2026',
+        ]]);
+
+        $this->assertStringStartsWith("\xEF\xBB\xBF", $csv);
+        $stream = fopen('php://temp', 'r+');
+        fwrite($stream, substr($csv, 3));
+        rewind($stream);
+        $headers = fgetcsv($stream, null, ',', '"', '\\');
+        $row = fgetcsv($stream, null, ',', '"', '\\');
+        fclose($stream);
+
+        $this->assertSame('Nhóm', $headers[0]);
+        $this->assertSame('Thành viên', $headers[1]);
+        $this->assertCount(9, $headers);
+        $this->assertSame('\'=HYPERLINK("https://bad.example")', $row[0]);
+        $this->assertSame("'+Student Name", $row[1]);
+        $this->assertSame('60', (string)$row[2]);
+        $this->assertSame('1/2', $row[4]);
     }
 
     /**
@@ -879,5 +1253,179 @@ class kanban_external_test extends advanced_testcase {
 
         $this->expectException(required_capability_exception::class);
         \mod_kanban\external\card_api::update_progress($cardid, $cm->id, 'completed', $card->submission_url);
+    }
+
+    /**
+     * Card CRUD, comments and history work across teacher and student roles.
+     */
+    public function test_card_crud_comments_and_activity_history(): void {
+        global $DB, $SESSION;
+        [$course, $teacher, $student, $otherstudent, $groupa, $groupb, $cm, $column1] = $this->create_kanban_data();
+
+        $SESSION->activegroup[$course->id][SEPARATEGROUPS][0] = $groupa->id;
+        $SESSION->activegroup[$course->id]['aag'][0] = $groupa->id;
+        $this->setUser($teacher);
+        $created = \mod_kanban\external\card_api::create_card(
+            $cm->instance,
+            $column1->id,
+            $cm->id,
+            'Coverage card',
+            'Before update',
+            time() + DAYSECS,
+            '',
+            [$student->id],
+            $student->id
+        );
+        $this->assertTrue($created['status']);
+        $cardid = (int)$created['cardid'];
+
+        $updated = \mod_kanban\external\card_api::update_card(
+            $cardid,
+            $cm->id,
+            'Coverage card updated',
+            'After update',
+            time() + 2 * DAYSECS,
+            '',
+            [$student->id],
+            $student->id,
+            'https://example.test/task'
+        );
+        $this->assertTrue($updated['status']);
+        $card = $DB->get_record('kanban_cards', ['id' => $cardid], '*', MUST_EXIST);
+        $this->assertSame('Coverage card updated', $card->title);
+        $this->assertSame('After update', $card->description);
+        $this->assertSame('https://example.test/task', $card->task_url);
+
+        \mod_kanban\external\card_api::add_teacher_comment($cardid, $cm->id, 'Teacher note');
+        $this->setUser($student);
+        $SESSION->activegroup[$course->id][SEPARATEGROUPS][0] = $groupa->id;
+        \mod_kanban\external\card_api::add_comment($cardid, $cm->id, 'Student note');
+
+        $this->setUser($teacher);
+        $activity = \mod_kanban\external\card_api::get_card_activity($cardid, $cm->id);
+        $this->assertCount(2, $activity['comments']);
+        $this->assertSame(['Teacher note', 'Student note'], array_column($activity['comments'], 'comment'));
+        $this->assertNotEmpty($activity['history']);
+
+        $deleted = \mod_kanban\external\card_api::delete_card($cardid, $cm->id);
+        $this->assertTrue($deleted['status']);
+        $this->assertFalse($DB->record_exists('kanban_cards', ['id' => $cardid]));
+        $this->assertFalse($DB->record_exists('kanban_card_comments', ['cardid' => $cardid]));
+        $this->assertFalse($DB->record_exists('kanban_card_assignees', ['cardid' => $cardid]));
+    }
+
+    /**
+     * Member-work conversations and files are private and cleaned up with the work item.
+     */
+    public function test_member_work_conversation_file_delete_and_cleanup(): void {
+        global $DB, $SESSION;
+        [$course, $teacher, $leader, $assignee, $groupa, $groupb, $cm, $column1] = $this->create_kanban_data();
+        groups_remove_member($groupb->id, $assignee->id);
+        groups_add_member($groupa->id, $assignee->id);
+        $SESSION->activegroup[$course->id][SEPARATEGROUPS][0] = $groupa->id;
+        $cardid = $DB->insert_record('kanban_cards', (object)[
+            'kanbanid' => $cm->instance,
+            'columnid' => $column1->id,
+            'groupid' => $groupa->id,
+            'creatorid' => $teacher->id,
+            'title' => 'Member work coverage card',
+            'description' => '',
+            'assigned_to' => $leader->id,
+            'group_leaderid' => $leader->id,
+            'duedate' => time() + DAYSECS,
+            'sortorder' => 0,
+            'workflow_state' => 'notstarted',
+            'timecreated' => time(),
+            'timemodified' => time(),
+        ]);
+        kanban_set_card_assignees($cardid, [$leader->id]);
+
+        $this->setUser($leader);
+        $saved = \mod_kanban\external\card_api::save_subtask(
+            $cardid,
+            $cm->id,
+            0,
+            'Prepare a member deliverable',
+            $assignee->id
+        );
+        $subtaskid = (int)$saved['id'];
+
+        $this->setUser($assignee);
+        $message = \mod_kanban\external\card_api::send_member_work_message(
+            $subtaskid,
+            $cm->id,
+            'Private work discussion'
+        );
+        $this->assertTrue($message['status']);
+        $this->assertSame('Private work discussion', $DB->get_field(
+            'kanban_member_work_messages',
+            'message',
+            ['id' => $message['id']]
+        ));
+        $assigneeview = \mod_kanban\external\card_api::get_card_contribution($cardid, $cm->id);
+        $this->assertSame('Private work discussion', $assigneeview['subtasks'][0]['messages'][0]['message']);
+
+        $context = \context_module::instance($cm->id);
+        $file = get_file_storage()->create_file_from_string([
+            'contextid' => $context->id,
+            'component' => 'mod_kanban',
+            'filearea' => 'member_work_submission',
+            'itemid' => $subtaskid,
+            'userid' => $assignee->id,
+            'filepath' => '/',
+            'filename' => 'member-evidence.txt',
+        ], 'Evidence content');
+        $deletedfile = \mod_kanban\external\card_api::delete_member_work_file(
+            $subtaskid,
+            $cm->id,
+            $file->get_pathnamehash()
+        );
+        $this->assertTrue($deletedfile['status']);
+        $this->assertFalse(get_file_storage()->file_exists(
+            $context->id,
+            'mod_kanban',
+            'member_work_submission',
+            $subtaskid,
+            '/',
+            'member-evidence.txt'
+        ));
+
+        $this->setUser($assignee);
+        $submission = \mod_kanban\external\card_api::submit_member_work(
+            $subtaskid,
+            $cm->id,
+            'Completed detailed deliverable',
+            'https://example.test/member-result'
+        );
+        $this->assertTrue($submission['status']);
+        $this->setUser($leader);
+        $review = \mod_kanban\external\card_api::review_member_work($subtaskid, $cm->id, 'accepted');
+        $this->assertTrue($review['status']);
+        $accepted = $DB->get_record('kanban_card_subtasks', ['id' => $subtaskid], '*', MUST_EXIST);
+        $this->assertSame('accepted', $accepted->status);
+        $this->assertSame(1, (int)$accepted->done);
+
+        $this->setUser($teacher);
+        $teacherview = \mod_kanban\external\card_api::get_card_contribution($cardid, $cm->id);
+        $this->assertCount(1, $teacherview['subtasks']);
+        $this->assertSame([], $teacherview['subtasks'][0]['messages']);
+        $this->assertSame('', $teacherview['subtasks'][0]['reviewcomment']);
+
+        $this->setUser($leader);
+        $revision = \mod_kanban\external\card_api::review_member_work(
+            $subtaskid,
+            $cm->id,
+            'revision',
+            'Please refine the evidence.'
+        );
+        $this->assertTrue($revision['status']);
+        $this->setUser($assignee);
+        $memberview = \mod_kanban\external\card_api::get_card_contribution($cardid, $cm->id);
+        $this->assertSame('Please refine the evidence.', $memberview['subtasks'][0]['reviewcomment']);
+        $this->setUser($leader);
+        $deletedwork = \mod_kanban\external\card_api::delete_subtask($subtaskid, $cm->id);
+        $this->assertTrue($deletedwork['status']);
+        $this->assertFalse($DB->record_exists('kanban_card_subtasks', ['id' => $subtaskid]));
+        $this->assertFalse($DB->record_exists('kanban_member_work_messages', ['subtaskid' => $subtaskid]));
     }
 }

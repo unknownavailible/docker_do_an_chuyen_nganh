@@ -515,7 +515,13 @@ foreach ($membercontrib as $gid => $statsbyuser) {
         continue;
     }
     [$uin, $up] = $DB->get_in_or_equal($uids, SQL_PARAMS_NAMED, 'memberuid');
-    $users = $DB->get_records_select('user', "id $uin", $up, '', 'id, firstname, lastname');
+    $users = $DB->get_records_select(
+        'user',
+        "id $uin",
+        $up,
+        '',
+        'id, firstname, lastname, firstnamephonetic, lastnamephonetic, middlename, alternatename'
+    );
     foreach ($statsbyuser as $uid => $stat) {
         $contributionrows[] = ['group' => $groupsrecords[$gid]->name ?? '',
             'name' => isset($users[$uid]) ? fullname($users[$uid]) : get_string('unknownuser', 'moodle'),
@@ -534,36 +540,7 @@ if (optional_param('export', '', PARAM_ALPHA) === 'csv') {
     $filename = 'kanban-contribution-' . $kanban->id . '.csv';
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="' . $filename . '"');
-    $out = fopen('php://output', 'w');
-    fwrite($out, "\xEF\xBB\xBF");
-    fputcsv($out, [
-        'Nhóm',
-        'Thành viên',
-        'Tỷ lệ điều chỉnh GV (%)',
-        'Thẻ được giao',
-        'Phần việc được chấp nhận/tổng',
-        'Đã nộp (gồm đã duyệt)',
-        'Cần bổ sung',
-        'Số thẻ đã điều chỉnh',
-        'Hoạt động cuối',
-    ]);
-    foreach ($contributionrows as $row) {
-        fputcsv(
-            $out,
-            [
-                kanban_csv_safe_cell($row['group']),
-                kanban_csv_safe_cell($row['name']),
-                $row['hasadjusted'] ? $row['percent'] : '',
-                $row['cards'],
-                $row['subtasks'],
-                $row['submitted'],
-                $row['needsrevision'],
-                $row['manualcards'],
-                $row['lastactive'],
-            ]
-        );
-    }
-    fclose($out);
+    echo kanban_build_contribution_csv($contributionrows);
     exit;
 }
 

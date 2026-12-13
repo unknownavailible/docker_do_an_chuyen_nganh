@@ -75,7 +75,6 @@ function kanban_add_instance($kanban, $mform = null) {
 
     // Ensure the standard workflow exists for newly created activities.
     kanban_ensure_default_columns($kanbanid);
-
     return $kanbanid;
 }
 
@@ -100,7 +99,456 @@ function kanban_update_instance($kanban, $mform = null) {
         $courseid
     );
 
-    return $DB->update_record('kanban', $kanban);
+    $updated = $DB->update_record('kanban', $kanban);
+    return $updated;
+}
+
+/**
+ * Notify users after Moodle completes course module creation or editing.
+ */
+function mod_kanban_coursemodule_edit_post_actions($moduleinfo, $course) {
+    global $DB;
+    if (empty($moduleinfo->coursemodule) || empty($moduleinfo->instance) || empty($moduleinfo->visible)) {
+        return $moduleinfo;
+    }
+    $visibleold = property_exists($moduleinfo, 'visibleold') ? (int)$moduleinfo->visibleold : null;
+    $wasvisible = $visibleold;
+    if ($wasvisible === null) {
+        $cmrecord = $DB->get_record('course_modules', ['id' => (int)$moduleinfo->coursemodule], 'visible, visibleold');
+        $wasvisible = $cmrecord ? (int)$cmrecord->visibleold : 1;
+    }
+    if (!$wasvisible) {
+        $cm = get_coursemodule_from_id('kanban', (int)$moduleinfo->coursemodule, (int)$course->id, false, IGNORE_MISSING);
+        $kanban = $DB->get_record('kanban', ['id' => (int)$moduleinfo->instance], '*', IGNORE_MISSING);
+        if ($cm && $kanban && !empty($cm->visible)) {
+            kanban_notify_new_activity($kanban, $cm);
+        }
+    }
+    return $moduleinfo;
+}
+
+/**
+ * Notify eligible enrolled users after a Kanban activity becomes visible.
+ */
+function kanban_notify_new_activity($kanban, $cm) {
+    if (!get_config('mod_kanban', 'enablenotifications') || empty($cm->visible)) {
+        return 0;
+    }
+    $context = context_module::instance($cm->id);
+    $recipients = get_enrolled_users($context, 'mod/kanban:view', 0, 'u.*');
+    $recipients = array_filter($recipients, function ($recipient) use ($context) {
+        return empty($recipient->suspended) && empty($recipient->deleted) &&
+            is_enrolled($context, $recipient, '', true) && has_capability('mod/kanban:view', $context, $recipient);
+    });
+    $url = new moodle_url('/mod/kanban/view.php', ['id' => $cm->id]);
+    $subject = get_string('message_activity_new_subject', 'mod_kanban');
+    $body = get_string('message_activity_new', 'mod_kanban', format_string($kanban->name));
+    return kanban_send_message_to_users($recipients, 'activitynew', $subject, $body, $url, format_string($kanban->name));
+}
+
+/**
+ * Dispatch a Moodle notification to users already filtered for the current context.
+ *
+ * @param array $recipients Full Moodle user records.
+ * @param string $provider Message provider.
+ * @param string $subject Message subject.
+ * @param string $body Plain text body.
+ * @param moodle_url $url Destination page.
+ * @param string $urlname Context link label.
+ * @return int Number accepted by Message API.
+ */
+function kanban_send_message_to_users($recipients, $provider, $subject, $body, moodle_url $url, $urlname) {
+    $sent = 0;
+    $context = context_module::instance($url->get_param('id'));
+    foreach ($recipients as $recipient) {
+        if (
+            !empty($recipient->suspended) || !empty($recipient->deleted) ||
+                !is_enrolled($context, $recipient, '', true) || !has_capability('mod/kanban:view', $context, $recipient)
+        ) {
+            continue;
+        }
+        $notification = new \core\message\message();
+        $notification->component = 'mod_kanban';
+        $notification->name = $provider;
+        $notification->userfrom = \core_user::get_noreply_user();
+        $notification->userto = $recipient;
+        $notification->subject = $subject;
+        $notification->fullmessage = $body;
+        $notification->fullmessageformat = FORMAT_PLAIN;
+        $notification->smallmessage = $subject;
+        $notification->notification = 1;
+        $notification->contexturl = $url->out(false);
+        $notification->contexturlname = $urlname;
+        if (message_send($notification) !== false) {
+            $sent++;
+        }
+    }
+    return $sent;
+}
+
+/**
+ * Notify the correct recipient after a member work item is assigned.
+ */
+function kanban_notify_member_work_assignee($card, $cm, $subtask, $recipientid) {
+    global $DB, $USER;
+    if (!get_config('mod_kanban', 'enablenotifications') || $recipientid <= 0 || (int)$recipientid === (int)$USER->id) {
+        return false;
+    }
+    $context = context_module::instance($cm->id);
+    $recipient = $DB->get_record('user', ['id' => $recipientid, 'deleted' => 0]);
+    if (
+        !$recipient || !empty($recipient->suspended) || !is_enrolled($context, $recipient, '', true) ||
+            !has_capability('mod/kanban:view', $context, $recipient)
+    ) {
+        return false;
+    }
+    if (!empty($card->groupid) && !groups_is_member((int)$card->groupid, $recipientid)) {
+        return false;
+    }
+    $kanban = $DB->get_record('kanban', ['id' => $card->kanbanid], '*', MUST_EXIST);
+    $args = (object)[
+        'subtask' => format_string($subtask->title),
+        'card' => format_string($card->title),
+    ];
+    $url = new moodle_url('/mod/kanban/view.php', ['id' => $cm->id, 'cardid' => $card->id, 'subtaskid' => $subtask->id]);
+    return kanban_send_message_to_users(
+        [$recipient],
+        'memberworkassigned',
+        get_string('message_memberworkassigned_subject', 'mod_kanban'),
+        get_string('message_memberworkassigned', 'mod_kanban', $args) . "\n\n" . format_string($kanban->name),
+        $url,
+        format_string($subtask->title)
+    ) > 0;
+}
+
+/**
+ * Send an event notification once and record its idempotency marker.
+ */
+function kanban_notify_event_once(
+    $card,
+    $cm,
+    $recipient,
+    string $provider,
+    string $subject,
+    string $body,
+    string $eventkey,
+    string $urlname,
+    int $subtaskid = 0,
+    int $commentid = 0,
+    string $tab = ''
+): bool {
+    global $DB, $USER;
+    if (
+        !get_config('mod_kanban', 'enablenotifications') || empty($recipient->id) ||
+            (int)$recipient->id === (int)$USER->id || !empty($recipient->deleted) || !empty($recipient->suspended)
+    ) {
+        return false;
+    }
+    $context = context_module::instance($cm->id);
+    if (!is_enrolled($context, $recipient, '', true) || !has_capability('mod/kanban:view', $context, $recipient)) {
+        return false;
+    }
+    if (!empty($card->groupid)) {
+        if (!kanban_user_has_group_access($cm, (int)$card->groupid, $context, (int)$recipient->id)) {
+            return false;
+        }
+    }
+
+    $marker = 'notification_sent';
+    $transaction = $DB->start_delegated_transaction();
+    $existingmarker = $DB->record_exists_select(
+        'kanban_card_history',
+        'cardid = :cardid AND action = :action AND ' . $DB->sql_compare_text('details') . ' = :details',
+        [
+                'cardid' => (int)$card->id,
+                'action' => $marker,
+                'details' => $eventkey,
+        ]
+    );
+    if ($existingmarker) {
+        $transaction->allow_commit();
+        return false;
+    }
+    $urlparams = ['id' => $cm->id, 'cardid' => (int)$card->id];
+    if ($subtaskid > 0) {
+        $urlparams['subtaskid'] = $subtaskid;
+    }
+    if ($commentid > 0) {
+        $urlparams['commentid'] = $commentid;
+    }
+    if ($tab !== '') {
+        $urlparams['tab'] = $tab;
+    }
+    $url = new moodle_url('/mod/kanban/view.php', $urlparams);
+    $message = new \core\message\message();
+    $message->component = 'mod_kanban';
+    $message->name = $provider;
+    $message->userfrom = \core_user::get_noreply_user();
+    $message->userto = $recipient;
+    $message->subject = $subject;
+    $message->fullmessage = $body;
+    $message->fullmessageformat = FORMAT_PLAIN;
+    $message->smallmessage = $subject;
+    $message->notification = 1;
+    $message->contexturl = $url->out(false);
+    $message->contexturlname = $urlname;
+    if (message_send($message) === false) {
+        // Delivery can fail when the recipient has disabled every processor for this provider.
+        // Do not fail the already-saved card/submission workflow; leave the event unmarked for retry.
+        $transaction->allow_commit();
+        return false;
+    }
+    $DB->insert_record('kanban_card_history', (object)[
+        'cardid' => (int)$card->id,
+        'userid' => (int)$USER->id,
+        'action' => $marker,
+        'details' => $eventkey,
+        'timecreated' => time(),
+    ]);
+    $transaction->allow_commit();
+    return true;
+}
+
+/**
+ * Notify active enrolled teachers who can manage cards and access this group.
+ */
+function kanban_notify_task_started($card, $cm): int {
+    global $DB, $USER;
+    if (!get_config('mod_kanban', 'enablenotifications')) {
+        return 0;
+    }
+    $context = context_module::instance($cm->id);
+    $teachers = get_enrolled_users($context, 'mod/kanban:managecards', 0, 'u.*');
+    $kanban = $DB->get_record('kanban', ['id' => (int)$card->kanbanid], '*', MUST_EXIST);
+    $sent = 0;
+    foreach ($teachers as $teacher) {
+        if (!has_capability('mod/kanban:managecards', $context, $teacher->id)) {
+            continue;
+        }
+        $key = 'task-start:' . (int)$card->timemodified . ':' . (int)$teacher->id;
+        $body = get_string('message_task_started', 'mod_kanban', (object)[
+            'card' => format_string($card->title), 'kanban' => format_string($kanban->name),
+        ]);
+        if (
+            kanban_notify_event_once(
+                $card,
+                $cm,
+                $teacher,
+                'taskstarted',
+                get_string('message_task_started_subject', 'mod_kanban'),
+                $body,
+                $key,
+                format_string($card->title)
+            )
+        ) {
+            $sent++;
+        }
+    }
+    return $sent;
+}
+
+/**
+ * Send a member work status update only to its current assignee.
+ */
+function kanban_notify_member_work_status($card, $cm, $subtask, string $event): bool {
+    global $DB;
+    if (!in_array($event, ['submitted', 'reviewed'], true)) {
+        return false;
+    }
+    $context = context_module::instance($cm->id);
+    $recipientid = $event === 'submitted' ? (int)($card->group_leaderid ?? 0) : (int)$subtask->assigneeid;
+    $recipient = $DB->get_record('user', ['id' => $recipientid, 'deleted' => 0]);
+    if (
+        !$recipient || has_capability('mod/kanban:managecards', $context, $recipient->id) ||
+            (!empty($card->groupid) && !groups_is_member((int)$card->groupid, (int)$recipient->id))
+    ) {
+        return false;
+    }
+    $kanban = $DB->get_record('kanban', ['id' => (int)$card->kanbanid], '*', MUST_EXIST);
+    if ($event === 'submitted') {
+        $provider = 'memberworksubmitted';
+        $subject = get_string('message_memberwork_submitted_subject', 'mod_kanban');
+        $body = get_string('message_memberwork_submitted', 'mod_kanban', (object)[
+            'subtask' => format_string($subtask->title), 'card' => format_string($card->title),
+        ]);
+        $eventkey = 'mw-submit:' . (int)$subtask->id . ':' . (int)$subtask->submittedtime;
+    } else {
+        $provider = 'memberworkreviewed';
+        $subject = get_string('message_memberwork_reviewed_subject', 'mod_kanban');
+        $body = get_string('message_memberwork_reviewed_' . $subtask->status, 'mod_kanban', (object)[
+            'subtask' => format_string($subtask->title), 'card' => format_string($card->title),
+        ]);
+        $eventkey = 'mw-review:' . (int)$subtask->id . ':' . (int)$subtask->reviewedtime;
+    }
+    return kanban_notify_event_once(
+        $card,
+        $cm,
+        $recipient,
+        $provider,
+        $subject,
+        $body,
+        $eventkey,
+        format_string($subtask->title),
+        (int)$subtask->id
+    );
+}
+
+/**
+ * Notify Moodle users after a successful common-work workflow transition.
+ */
+function kanban_notify_group_work_transition($card, $cm, string $state, int $eventid, int $commentid = 0): int {
+    global $DB, $USER;
+    if (!get_config('mod_kanban', 'enablenotifications') || empty($card->groupid) || $eventid <= 0) {
+        return 0;
+    }
+    $context = context_module::instance($cm->id);
+    if ($state === 'review' && (int)($card->group_leaderid ?? 0) !== (int)$USER->id) {
+        return 0;
+    }
+    if (in_array($state, ['revision', 'completed'], true) && !has_capability('mod/kanban:managecards', $context)) {
+        return 0;
+    }
+    $kanban = $DB->get_record('kanban', ['id' => (int)$card->kanbanid], '*', MUST_EXIST);
+    $cardtitle = format_string($card->title);
+    $sent = 0;
+
+    if ($state === 'review') {
+        $recipients = get_enrolled_users($context, 'mod/kanban:managecards', 0, 'u.*');
+        foreach ($recipients as $recipient) {
+            if (
+                empty($recipient->suspended) && empty($recipient->deleted) &&
+                    has_capability('mod/kanban:managecards', $context, $recipient) &&
+                    kanban_user_has_group_access($cm, (int)$card->groupid, $context, (int)$recipient->id)
+            ) {
+                $body = get_string('message_groupwork_submitted', 'mod_kanban', (object)[
+                    'card' => $cardtitle, 'kanban' => format_string($kanban->name),
+                ]);
+                $eventkey = 'group-review:' . $eventid . ':' . (int)$recipient->id;
+                $sent += (int)kanban_notify_event_once(
+                    $card,
+                    $cm,
+                    $recipient,
+                    'groupsubmitted',
+                    get_string('message_groupwork_submitted_subject', 'mod_kanban'),
+                    $body,
+                    $eventkey,
+                    $cardtitle
+                );
+            }
+        }
+        return $sent;
+    }
+
+    if ($state === 'revision') {
+        $leaderid = (int)($card->group_leaderid ?? 0);
+        $leader = $leaderid ? $DB->get_record('user', ['id' => $leaderid, 'deleted' => 0]) : false;
+        if (
+            $leader && empty($leader->suspended) && $leaderid !== (int)$USER->id &&
+                !has_capability('mod/kanban:managecards', $context, $leaderid) &&
+                groups_is_member((int)$card->groupid, $leaderid)
+        ) {
+            $body = get_string('message_groupwork_revision', 'mod_kanban', (object)[
+                'card' => $cardtitle,
+            ]);
+            $eventkey = 'group-revision:' . $eventid . ':' . $leaderid;
+            return (int)kanban_notify_event_once(
+                $card,
+                $cm,
+                $leader,
+                'groupworkrevision',
+                get_string('message_groupwork_revision_subject', 'mod_kanban'),
+                $body,
+                $eventkey,
+                get_string('message_groupwork_revision_link', 'mod_kanban'),
+                0,
+                $commentid
+            );
+        }
+        return 0;
+    }
+
+    if ($state === 'completed') {
+        $recipients = get_enrolled_users($context, 'mod/kanban:view', (int)$card->groupid, 'u.*');
+        foreach ($recipients as $recipient) {
+            if (
+                empty($recipient->suspended) && empty($recipient->deleted) &&
+                    !has_capability('mod/kanban:managecards', $context, $recipient) &&
+                    groups_is_member((int)$card->groupid, (int)$recipient->id) &&
+                    has_capability('mod/kanban:view', $context, $recipient)
+            ) {
+                $body = get_string('message_groupwork_completed', 'mod_kanban', (object)[
+                    'card' => $cardtitle, 'kanban' => format_string($kanban->name),
+                ]);
+                $eventkey = 'group-completed:' . $eventid . ':' . (int)$recipient->id;
+                $sent += (int)kanban_notify_event_once(
+                    $card,
+                    $cm,
+                    $recipient,
+                    'groupworkcompleted',
+                    get_string('message_groupwork_completed_subject', 'mod_kanban'),
+                    $body,
+                    $eventkey,
+                    $cardtitle
+                );
+            }
+        }
+    }
+    return $sent;
+}
+
+/**
+ * Notify one eligible member after a saved contribution adjustment.
+ */
+function kanban_notify_contribution_adjustment($card, $cm, int $userid, int $historyid): bool {
+    global $DB, $USER;
+    if (
+        !get_config('mod_kanban', 'enablenotifications') || $userid <= 0 || $historyid <= 0 ||
+            !in_array($userid, kanban_get_card_member_ids($card), true)
+    ) {
+        return false;
+    }
+    $context = context_module::instance($cm->id);
+    $recipient = $DB->get_record('user', ['id' => $userid, 'deleted' => 0]);
+    if (
+        !$recipient || !empty($recipient->suspended) || !is_enrolled($context, $recipient, '', true) ||
+            !has_capability('mod/kanban:view', $context, $recipient) ||
+            !has_capability('mod/kanban:updateprogress', $context, $recipient) ||
+            has_capability('mod/kanban:managecards', $context, $userid) ||
+            has_capability('mod/kanban:reviewmemberwork', $context, $userid) ||
+            has_capability('mod/kanban:viewcontribution', $context, $userid) ||
+            has_capability('mod/kanban:viewdashboard', $context, $userid) ||
+            has_capability('moodle/site:accessallgroups', $context, $userid)
+    ) {
+        return false;
+    }
+    if (!empty($card->groupid) && !groups_is_member((int)$card->groupid, $userid)) {
+        return false;
+    }
+    $kanban = $DB->get_record('kanban', ['id' => (int)$card->kanbanid], '*', MUST_EXIST);
+    if (
+        (int)($kanban->contrib_show_students ?? 1) === 0 &&
+            (int)($card->group_leaderid ?? 0) !== $userid
+    ) {
+        return false;
+    }
+    $body = get_string('message_contribution_adjusted', 'mod_kanban', (object)[
+        'card' => format_string($card->title),
+        'kanban' => format_string($kanban->name),
+    ]);
+    $eventkey = 'contribution-adjust:' . $historyid . ':' . $userid;
+    return kanban_notify_event_once(
+        $card,
+        $cm,
+        $recipient,
+        'cardupdated',
+        get_string('message_contribution_adjusted_subject', 'mod_kanban'),
+        $body,
+        $eventkey,
+        get_string('message_contribution_tab_link', 'mod_kanban'),
+        0,
+        0,
+        'contribution'
+    );
 }
 
 /**
@@ -378,8 +826,10 @@ function kanban_supports($feature) {
 /**
  * Check whether the current user can access a Kanban card's group.
  */
-function kanban_user_has_group_access($cm, $groupid, $context = null) {
+function kanban_user_has_group_access($cm, $groupid, $context = null, $userid = null) {
     global $USER;
+
+    $userid = $userid === null ? (int)$USER->id : (int)$userid;
 
     if (empty($groupid)) {
         return true;
@@ -389,11 +839,11 @@ function kanban_user_has_group_access($cm, $groupid, $context = null) {
         $context = context_module::instance($cm->id);
     }
 
-    if (has_capability('moodle/site:accessallgroups', $context)) {
+    if (has_capability('moodle/site:accessallgroups', $context, $userid)) {
         return true;
     }
 
-    return groups_is_member($groupid, $USER->id);
+    return groups_is_member($groupid, $userid);
 }
 
 /**
@@ -407,6 +857,45 @@ function kanban_csv_safe_cell(string $value): string {
         return "'" . $value;
     }
     return $value;
+}
+
+/**
+ * Build the teacher contribution export as a UTF-8 CSV document.
+ *
+ * @param array $rows Contribution rows prepared by the dashboard.
+ * @return string CSV content including the UTF-8 BOM.
+ */
+function kanban_build_contribution_csv(array $rows): string {
+    $out = fopen('php://temp', 'r+');
+    fwrite($out, "\xEF\xBB\xBF");
+    fputcsv($out, [
+        'Nhóm',
+        'Thành viên',
+        'Tỷ lệ điều chỉnh GV (%)',
+        'Thẻ được giao',
+        'Phần việc được chấp nhận/tổng',
+        'Đã nộp (gồm đã duyệt)',
+        'Cần bổ sung',
+        'Số thẻ đã điều chỉnh',
+        'Hoạt động cuối',
+    ], ',', '"', '\\');
+    foreach ($rows as $row) {
+        fputcsv($out, [
+            kanban_csv_safe_cell((string)$row['group']),
+            kanban_csv_safe_cell((string)$row['name']),
+            !empty($row['hasadjusted']) ? $row['percent'] : '',
+            $row['cards'],
+            $row['subtasks'],
+            $row['submitted'],
+            $row['needsrevision'],
+            $row['manualcards'],
+            $row['lastactive'],
+        ], ',', '"', '\\');
+    }
+    rewind($out);
+    $csv = stream_get_contents($out);
+    fclose($out);
+    return $csv;
 }
 
 /**
@@ -791,18 +1280,14 @@ function kanban_get_card_assignee_ids($cardid) {
  * @return int[] User IDs.
  */
 function kanban_get_card_member_ids($card) {
-    static $groupmembercache = [];
-
     $groupid = (int)($card->groupid ?? 0);
     if ($groupid > 0) {
-        if (!array_key_exists($groupid, $groupmembercache)) {
-            $groupmembercache[$groupid] = [];
-            foreach (groups_get_members($groupid, 'u.id', 'u.id ASC') as $member) {
-                $groupmembercache[$groupid][] = (int)$member->id;
-            }
+        $groupmemberids = [];
+        foreach (groups_get_members($groupid, 'u.id', 'u.id ASC') as $member) {
+            $groupmemberids[] = (int)$member->id;
         }
-        if ($groupmembercache[$groupid]) {
-            return $groupmembercache[$groupid];
+        if ($groupmemberids) {
+            return $groupmemberids;
         }
     }
 
@@ -1011,82 +1496,11 @@ function kanban_get_workflow_column_ids($kanbanid) {
     ];
 }
 
-/**
- * Send a Moodle notification to enrolled members of the card's group.
- *
- * A card without a group notifies all users enrolled in the activity.
- *
- * @param stdClass $kanban Kanban instance.
- * @param stdClass $cm Course module.
- * @param int $groupid Group ID, or 0 for all enrolled activity users.
- * @param string $provider Message provider name.
- * @param string $subject Notification subject.
- * @param string $messagebody Plain-text notification body.
- * @return int Number of notifications accepted by Moodle's messaging API.
- */
-function kanban_notify_group_members($kanban, $cm, $groupid, $provider, $subject, $messagebody) {
-    if (!get_config('mod_kanban', 'enablenotifications')) {
-        return 0;
-    }
-
-    $context = context_module::instance($cm->id);
-    // Full record: message_send() requires auth/suspended/deleted/emailstop on userto.
-    $recipients = get_enrolled_users($context, '', (int)$groupid);
-    $sent = 0;
-    $url = new moodle_url('/mod/kanban/view.php', ['id' => $cm->id]);
-
-    foreach ($recipients as $recipient) {
-        $notification = new \core\message\message();
-        $notification->component = 'mod_kanban';
-        $notification->name = $provider;
-        $notification->userfrom = \core_user::get_noreply_user();
-        $notification->userto = $recipient;
-        $notification->subject = $subject;
-        $notification->fullmessage = $messagebody . "\n\n" . format_string($kanban->name);
-        $notification->fullmessageformat = FORMAT_PLAIN;
-        $notification->smallmessage = $subject;
-        $notification->notification = 1;
-        $notification->contexturl = $url->out(false);
-        $notification->contexturlname = get_string('pluginname', 'mod_kanban');
-
-        if (message_send($notification) !== false) {
-            $sent++;
-        }
-    }
-
-    return $sent;
-}
-
-/**
- * Notify the group immediately when a card is created in the first workflow column.
- *
- * @param stdClass $card Created card.
- * @param stdClass $cm Course module.
- * @return int Number of notifications accepted by Moodle's messaging API.
- */
-function kanban_notify_group_new_todo_card($card, $cm) {
-    global $DB;
-
-    $columnids = kanban_get_workflow_column_ids($card->kanbanid);
-    if (empty($columnids) || (int)$card->columnid !== $columnids['todo']) {
-        return 0;
-    }
-
-    $kanban = $DB->get_record('kanban', ['id' => (int)$card->kanbanid], '*', MUST_EXIST);
-    return kanban_notify_group_members(
-        $kanban,
-        $cm,
-        (int)$card->groupid,
-        'cardassigned',
-        get_string('message_todo_new_subject', 'mod_kanban'),
-        get_string('message_todo_new', 'mod_kanban', format_string($card->title))
-    );
-}
-
+/** Dispatch one Moodle message to a prevalidated recipient list. */
 /**
  * Notify assigned users about a card event.
  */
-function kanban_notify_card_assignees($card, $cm, $event) {
+function kanban_notify_card_assignees($card, $cm, $event, $onlyids = null) {
     global $DB, $USER;
 
     if (!get_config('mod_kanban', 'enablenotifications')) {
@@ -1094,13 +1508,17 @@ function kanban_notify_card_assignees($card, $cm, $event) {
     }
 
     $assigneeids = kanban_get_card_assignee_ids($card->id);
+    if ($onlyids !== null) {
+        $assigneeids = array_values(array_intersect($assigneeids, array_map('intval', $onlyids)));
+    }
     if (empty($assigneeids)) {
         return 0;
     }
 
     $kanban = $DB->get_record('kanban', ['id' => $card->kanbanid], '*', MUST_EXIST);
     $context = context_module::instance($cm->id);
-    $url = new moodle_url('/mod/kanban/view.php', ['id' => $cm->id]);
+    $isgroupcard = !empty($card->groupid);
+    $url = new moodle_url('/mod/kanban/view.php', ['id' => $cm->id, 'cardid' => $card->id]);
     $subjectkey = $event === 'deadline_warning' || $event === 'deadline_overdue'
         ? 'message_deadline_subject' : ($event === 'assigned'
             ? 'message_cardassigned_subject' : 'message_cardupdated_subject');
@@ -1120,7 +1538,11 @@ function kanban_notify_card_assignees($card, $cm, $event) {
             continue;
         }
         $recipient = $DB->get_record('user', ['id' => $assigneeid, 'deleted' => 0]);
-        if (!$recipient) {
+        if (
+            !$recipient || !empty($recipient->suspended) || !is_enrolled($context, $recipient, '', true) ||
+                !has_capability('mod/kanban:view', $context, $recipient) ||
+                ($isgroupcard && !groups_is_member((int)$card->groupid, (int)$recipient->id))
+        ) {
             continue;
         }
         $notification = new \core\message\message();
@@ -1135,7 +1557,7 @@ function kanban_notify_card_assignees($card, $cm, $event) {
         $notification->smallmessage = $subject . ': ' . format_string($card->title);
         $notification->notification = 1;
         $notification->contexturl = $url->out(false);
-        $notification->contexturlname = get_string('pluginname', 'mod_kanban');
+        $notification->contexturlname = format_string($card->title);
         if (message_send($notification) !== false) {
             $sent++;
         }
@@ -1155,5 +1577,5 @@ function kanban_log_card_change($cardid, $action, $details = '') {
     $record->action = $action;
     $record->details = $details;
     $record->timecreated = time();
-    $DB->insert_record('kanban_card_history', $record);
+    return $DB->insert_record('kanban_card_history', $record);
 }

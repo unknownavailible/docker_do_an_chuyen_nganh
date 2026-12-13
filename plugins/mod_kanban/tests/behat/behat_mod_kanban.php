@@ -357,6 +357,40 @@ class behat_mod_kanban extends behat_base {
     }
 
     /**
+     * Open the teacher dashboard for one group.
+     *
+     * @When /^I open the teacher dashboard for group "(?P<groupname>[^"]*)"$/
+     * @param string $groupname Group name.
+     */
+    public function i_open_the_teacher_dashboard_for_group(string $groupname): void {
+        $url = new moodle_url('/mod/kanban/dashboard.php', [
+            'id' => $this->cm->id,
+            'group' => $this->get_group_id($groupname),
+        ]);
+        $this->getSession()->visit($url->out(false));
+    }
+
+    /**
+     * Confirm the review card and CSV export link are rendered on the dashboard.
+     *
+     * @Then /^the dashboard shows the submitted card and CSV export link$/
+     */
+    public function the_dashboard_shows_the_submitted_card_and_csv_export_link(): void {
+        $page = $this->getSession()->getPage();
+        if (!$page->hasContent('Submission waiting for review')) {
+            throw new ExpectationException('The submitted card is missing from the teacher dashboard.', $this->getSession());
+        }
+        $link = $page->find('css', 'a[href*="export=csv"]');
+        if (!$link) {
+            throw new ExpectationException('The contribution CSV export link is missing.', $this->getSession());
+        }
+        $href = (string)$link->getAttribute('href');
+        if (strpos($href, 'sesskey=') === false) {
+            throw new ExpectationException('The CSV export link does not include Moodle sesskey protection.', $this->getSession());
+        }
+    }
+
+    /**
      * Create course, users, groups, board and columns for this scenario.
      */
     private function create_fixture(): void {

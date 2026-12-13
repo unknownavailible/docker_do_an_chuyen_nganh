@@ -115,6 +115,8 @@ class workflow_service {
         }
 
         $trimmedcomment = trim($comment);
+        $fromstate = $card->workflow_state ?? 'notstarted';
+        $wasnotstarted = ($card->workflow_state ?? 'notstarted') === 'notstarted';
         if ($tostate === 'revision' && $trimmedcomment === '') {
             throw new \moodle_exception('revisioncommentrequired', 'mod_kanban');
         }
@@ -182,6 +184,7 @@ class workflow_service {
         $card->timemodified = $now;
         $DB->update_record('kanban_cards', $card);
 
+        $commentid = 0;
         if ($trimmedcomment !== '' && $DB->get_manager()->table_exists('kanban_card_comments')) {
             $commentrecord = (object)[
                 'cardid' => $card->id,
@@ -197,10 +200,18 @@ class workflow_service {
             ])->trigger();
         }
 
-        \kanban_log_card_change($card->id, $tostate === 'revision' ? 'revision' : 'progress', $tostate);
+        $eventid = \kanban_log_card_change($card->id, $tostate === 'revision' ? 'revision' : 'progress', $tostate);
         $transaction->allow_commit();
 
-        \kanban_notify_card_assignees($card, $cm, 'updated');
+        if ($fromstate !== $tostate && in_array($tostate, ['review', 'revision', 'completed'], true)) {
+            \kanban_notify_group_work_transition($card, $cm, $tostate, (int)$eventid, (int)$commentid);
+        }
+        if ($wasnotstarted && $tostate === 'inprogress') {
+            \kanban_notify_task_started($card, $cm);
+        }
+        if (!in_array($tostate, ['review', 'revision', 'completed'], true)) {
+            \kanban_notify_card_assignees($card, $cm, 'updated');
+        }
 
         return $card;
     }
