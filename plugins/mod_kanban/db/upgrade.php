@@ -282,7 +282,14 @@ function xmldb_kanban_upgrade($oldversion) {
         }
         $DB->set_field_select('kanban_columns', 'statekey', '', 'statekey IS NULL');
         $statekeyfield = new xmldb_field(
-            'statekey', XMLDB_TYPE_CHAR, '20', null, XMLDB_NOTNULL, null, null, 'wip_limit'
+            'statekey',
+            XMLDB_TYPE_CHAR,
+            '20',
+            null,
+            XMLDB_NOTNULL,
+            null,
+            null,
+            'wip_limit'
         );
         $dbman->change_field_notnull($coltable, $statekeyfield);
 
