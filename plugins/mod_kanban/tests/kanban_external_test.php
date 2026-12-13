@@ -126,6 +126,111 @@ class kanban_external_test extends advanced_testcase {
     }
 
     /**
+     * A student cannot render cards from other groups, even when asked to ignore group selection.
+     */
+    public function test_group_filter_hides_cards_from_other_groups(): void {
+        global $DB;
+        [$course, $teacher, $studenta, $studentb, $groupa, $groupb, $cm, $column1] = $this->create_kanban_data();
+        $carda = $DB->insert_record('kanban_cards', (object)[
+            'kanbanid' => $cm->instance,
+            'columnid' => $column1->id,
+            'groupid' => $groupa->id,
+            'title' => 'My group card',
+            'description' => '',
+            'assigned_to' => $studenta->id,
+            'duedate' => 0,
+            'sortorder' => 0,
+            'timecreated' => time(),
+            'timemodified' => time(),
+        ]);
+        $cardb = $DB->insert_record('kanban_cards', (object)[
+            'kanbanid' => $cm->instance,
+            'columnid' => $column1->id,
+            'groupid' => $groupb->id,
+            'title' => 'Other group card',
+            'description' => 'Private details',
+            'assigned_to' => $studentb->id,
+            'duedate' => 0,
+            'sortorder' => 1,
+            'timecreated' => time(),
+            'timemodified' => time(),
+        ]);
+        $this->setUser($studenta);
+        $context = context_module::instance($cm->id);
+        $batch = \mod_kanban\local\board_repository::load_board_batch(
+            $cm->instance,
+            $context,
+            0,
+            [$groupa->id]
+        );
+        $visible = kanban_filter_cards_by_group_access($batch['cards'], $cm, $context);
+        $this->assertSame([(int)$carda], array_map('intval', array_keys($visible)));
+        $this->assertArrayNotHasKey($cardb, $visible);
+    }
+
+    /**
+     * Student adjustment history is filtered before applying the result limit.
+     */
+    public function test_adjustment_history_limit_is_applied_after_student_filter(): void {
+        global $DB;
+        [$course, $teacher, $studenta, $studentb, $groupa, $groupb, $cm, $column1] = $this->create_kanban_data();
+        $cardid = $DB->insert_record('kanban_cards', (object)[
+            'kanbanid' => $cm->instance,
+            'columnid' => $column1->id,
+            'groupid' => $groupa->id,
+            'title' => 'History card',
+            'description' => '',
+            'assigned_to' => $studenta->id,
+            'duedate' => 0,
+            'sortorder' => 0,
+            'timecreated' => time(),
+            'timemodified' => time(),
+        ]);
+        foreach (range(1, 22) as $i) {
+            $DB->insert_record('kanban_contrib_adjust_history', (object)[
+                'cardid' => $cardid,
+                'userid' => $studentb->id,
+                'percent' => 50,
+                'note' => 'Other member change',
+                'setby' => $teacher->id,
+                'timecreated' => 1000 + $i,
+            ]);
+        }
+        foreach (range(1, 2) as $i) {
+            $DB->insert_record('kanban_contrib_adjust_history', (object)[
+                'cardid' => $cardid,
+                'userid' => $studenta->id,
+                'percent' => 50,
+                'note' => 'My change',
+                'setby' => $teacher->id,
+                'timecreated' => 100 + $i,
+            ]);
+        }
+        $history = kanban_get_adjustment_history($cardid, $studenta->id, false);
+        $this->assertCount(2, $history);
+        $this->assertSame([$studenta->id, $studenta->id], array_column($history, 'userid'));
+    }
+
+    /**
+     * Formula-prefixed values are made inert in CSV exports.
+     */
+    public function test_csv_cells_neutralise_spreadsheet_formulas(): void {
+        $this->assertSame("'=SUM(A1:A2)", kanban_csv_safe_cell('=SUM(A1:A2)'));
+        $this->assertSame("' +cmd", kanban_csv_safe_cell(' +cmd'));
+        $this->assertSame('Student name', kanban_csv_safe_cell('Student name'));
+    }
+
+    /**
+     * Dashboard group IDs from the URL cannot select another student's group.
+     */
+    public function test_dashboard_group_filter_is_limited_to_accessible_group(): void {
+        $this->assertSame(12, kanban_resolve_dashboard_group(34, [12], false));
+        $this->assertSame(12, kanban_resolve_dashboard_group(0, [12], false));
+        $this->assertSame(-1, kanban_resolve_dashboard_group(0, [], false));
+        $this->assertSame(0, kanban_resolve_dashboard_group(0, [12], true));
+    }
+
+    /**
      * Test valid group member can move card successfully.
      */
     public function test_valid_group_member_can_move_card_successfully(): void {

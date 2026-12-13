@@ -66,13 +66,19 @@ $PAGE->set_heading(format_string($course->fullname));
 $PAGE->set_context($context);
 $PAGE->requires->css(new moodle_url('/mod/kanban/styles.css', ['v' => '2026111904']));
 
-$groupfilter = optional_param('group', 0, PARAM_INT);
+$requestedgroup = optional_param('group', 0, PARAM_INT);
+$canaccessallgroups = has_capability('moodle/site:accessallgroups', $context);
+$usergroups = groups_get_user_groups($course->id, $USER->id)[0] ?? [];
+$groupfilter = kanban_resolve_dashboard_group($requestedgroup, $usergroups, $canaccessallgroups);
+$hasexplicitgroupaccess = $canaccessallgroups || in_array($groupfilter, $usergroups);
 $assignmentprogress = kanban_get_linked_assignment_progress($kanban, $cm, $groupfilter);
 
 // 1. Truy vấn các công việc theo nhóm.
 $cardparams = ['kanbanid' => $kanban->id];
-if ($groupfilter) {
+if ($groupfilter > 0) {
     $cardparams['groupid'] = $groupfilter;
+} else if (!$canaccessallgroups) {
+    $cardparams['groupid'] = -1;
 }
 $allcards = $DB->get_records('kanban_cards', $cardparams, 'sortorder ASC');
 $totalcards = count($allcards);
@@ -496,7 +502,9 @@ foreach ($overduelist as $card) {
 
 $contributionrows = [];
 foreach ($membercontrib as $gid => $statsbyuser) {
-    if ($groupfilter && (int)$gid !== $groupfilter) {
+    if ((!$canaccessallgroups && !$hasexplicitgroupaccess) ||
+            (!$canaccessallgroups && (int)$gid !== $groupfilter) ||
+            ($groupfilter > 0 && (int)$gid !== $groupfilter)) {
         continue;
     }
     $sumscore = array_sum(array_column($statsbyuser, 'score'));
@@ -538,8 +546,20 @@ if (optional_param('export', '', PARAM_ALPHA) === 'csv') {
         'Hoạt động cuối',
     ]);
     foreach ($contributionrows as $row) {
-        fputcsv($out, [$row['group'], $row['name'], $row['hasadjusted'] ? $row['percent'] : '', $row['cards'],
-            $row['subtasks'], $row['submitted'], $row['needsrevision'], $row['manualcards'], $row['lastactive']]);
+        fputcsv(
+            $out,
+            [
+                kanban_csv_safe_cell($row['group']),
+                kanban_csv_safe_cell($row['name']),
+                $row['hasadjusted'] ? $row['percent'] : '',
+                $row['cards'],
+                $row['subtasks'],
+                $row['submitted'],
+                $row['needsrevision'],
+                $row['manualcards'],
+                $row['lastactive'],
+            ]
+        );
     }
     fclose($out);
     exit;
@@ -552,7 +572,7 @@ $templatecontext = [
     'contributionrows' => $contributionrows, 'hascontributionrows' => !empty($contributionrows),
     'csvurl' => (new moodle_url('/mod/kanban/dashboard.php', [
         'id' => $cm->id,
-        'group' => $groupfilter,
+        'group' => max(0, $groupfilter),
         'export' => 'csv',
         'sesskey' => sesskey(),
     ]))->out(false),

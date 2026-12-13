@@ -29,17 +29,43 @@ class board_repository {
      *
      * @param int $kanbanid Kanban ID.
      * @param \context_module $context Module context.
-     * @param int $groupid Optional group ID (0 = all).
+     * @param int $groupid Optional selected group ID (0 = no specific selection).
+     * @param array|null $allowedgroupids Optional visible group IDs; null means all groups.
      * @return array{cards: array, assignees: array, commentcounts: array, attachmentcounts: array, users: array, groups: array}
      */
-    public static function load_board_batch(int $kanbanid, \context_module $context, int $groupid = 0): array {
+    public static function load_board_batch(
+        int $kanbanid,
+        \context_module $context,
+        int $groupid = 0,
+        ?array $allowedgroupids = null
+    ): array {
         global $DB;
 
         $params = ['kanbanid' => $kanbanid];
+        if (
+            $groupid > 0 && $allowedgroupids !== null &&
+                !in_array($groupid, array_map('intval', $allowedgroupids), true)
+        ) {
+            $groupid = 0;
+        }
         if ($groupid > 0) {
             $params['groupid'] = $groupid;
+        } else if ($allowedgroupids !== null) {
+            $groupids = array_values(array_unique(array_map('intval', $allowedgroupids)));
+            if ($groupids) {
+                [$groupsql, $groupparams] = $DB->get_in_or_equal($groupids, SQL_PARAMS_NAMED, 'boardgroup');
+                $cards = $DB->get_records_select(
+                    'kanban_cards',
+                    'kanbanid = :kanbanid AND (groupid = 0 OR groupid ' . $groupsql . ')',
+                    array_merge($params, $groupparams),
+                    'sortorder ASC, id ASC'
+                );
+            } else {
+                $cards = $DB->get_records('kanban_cards', ['kanbanid' => $kanbanid, 'groupid' => 0], 'sortorder ASC, id ASC');
+            }
+        } else {
+            $cards = $DB->get_records('kanban_cards', $params, 'sortorder ASC, id ASC');
         }
-        $cards = $DB->get_records('kanban_cards', $params, 'sortorder ASC, id ASC');
         if (empty($cards)) {
             return [
                 'cards' => [],

@@ -45,7 +45,10 @@ $PAGE->set_heading(format_string($course->fullname));
 $PAGE->set_context($context);
 $PAGE->requires->css(new moodle_url('/mod/kanban/styles.css', ['v' => '2026120802']));
 
-$currentgroup = $ignoregroup ? 0 : groups_get_activity_group($cm, true);
+$canaccessallgroups = has_capability('moodle/site:accessallgroups', $context);
+// Ignore-group links are used by teachers from the dashboard. Never let a
+// participant turn a group-scoped board into an unfiltered board via URL.
+$currentgroup = ($ignoregroup && $canaccessallgroups) ? 0 : groups_get_activity_group($cm, true);
 $autopencardid = 0;
 if ($requestedcardid) {
     $requestedcard = $DB->get_record('kanban_cards', [
@@ -66,7 +69,17 @@ $columns = $DB->get_records('kanban_columns', ['kanbanid' => $kanban->id], 'sort
 $donecol = end($columns);
 $donecolid = $donecol ? $donecol->id : 0;
 
-$batch = \mod_kanban\local\board_repository::load_board_batch((int)$kanban->id, $context, (int)$currentgroup);
+$allowedgroupids = null;
+if (!$canaccessallgroups) {
+    $allowedgroupids = groups_get_user_groups($course->id, $USER->id)[0] ?? [];
+}
+$batch = \mod_kanban\local\board_repository::load_board_batch(
+    (int)$kanban->id,
+    $context,
+    (int)$currentgroup,
+    $allowedgroupids
+);
+$batch['cards'] = kanban_filter_cards_by_group_access($batch['cards'], $cm, $context);
 $cardsbycolumn = [];
 foreach ($batch['cards'] as $card) {
     $cardsbycolumn[(int)$card->columnid][] = $card;

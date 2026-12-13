@@ -397,6 +397,85 @@ function kanban_user_has_group_access($cm, $groupid, $context = null) {
 }
 
 /**
+ * Return only cards from groups visible to the current user.
+ *
+ * This is also used by endpoints whose "all groups" view is capability gated.
+ *
+ * @param array $cards Cards keyed by ID.
+ * @param stdClass $cm Course module.
+ * @param context_module|null $context Module context.
+ * @return array
+ */
+function kanban_filter_cards_by_group_access(array $cards, $cm, $context = null): array {
+    if ($context === null) {
+        $context = context_module::instance($cm->id);
+    }
+    if (has_capability('moodle/site:accessallgroups', $context)) {
+        return $cards;
+    }
+    return array_filter($cards, function ($card) use ($cm, $context) {
+        return kanban_user_has_group_access($cm, (int)$card->groupid, $context);
+    });
+}
+
+/**
+ * Neutralise values that spreadsheet applications may evaluate as formulas.
+ *
+ * @param string $value CSV cell value.
+ * @return string
+ */
+function kanban_csv_safe_cell(string $value): string {
+    if (preg_match('/^[\\x00-\\x20]*[=+\\-@]/', $value)) {
+        return "'" . $value;
+    }
+    return $value;
+}
+
+/**
+ * Query newest contribution adjustment history with visibility applied before the limit.
+ *
+ * @param int $cardid Card ID.
+ * @param int $userid Current user ID.
+ * @param bool $canviewall Whether all history is visible.
+ * @param int $limit Maximum rows.
+ * @return array
+ */
+function kanban_get_adjustment_history(int $cardid, int $userid, bool $canviewall, int $limit = 20): array {
+    global $DB;
+    $conditions = ['cardid' => $cardid];
+    if (!$canviewall) {
+        $conditions['userid'] = $userid;
+    }
+    return array_values($DB->get_records(
+        'kanban_contrib_adjust_history',
+        $conditions,
+        'timecreated DESC, id DESC',
+        '*',
+        0,
+        $limit
+    ));
+}
+
+/**
+ * Resolve a requested dashboard group to a group the current user may see.
+ *
+ * @param int $requestedgroup Group from URL.
+ * @param array $usergroups Group IDs available to the user.
+ * @param bool $canaccessall Whether the user can access all groups.
+ * @return int Group ID, 0 for all groups when allowed, or -1 for no accessible group.
+ */
+function kanban_resolve_dashboard_group(int $requestedgroup, array $usergroups, bool $canaccessall): int {
+    if ($canaccessall) {
+        return max(0, $requestedgroup);
+    }
+    $usergroups = array_map('intval', $usergroups);
+    if ($requestedgroup > 0 && in_array($requestedgroup, $usergroups, true)) {
+        return $requestedgroup;
+    }
+    return count($usergroups) === 1 ? reset($usergroups) : -1;
+}
+
+/**
  * Prevent Kanban participants from using more than one course group.
  *
  * Group membership itself remains managed by Moodle; this only restricts

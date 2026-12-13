@@ -1225,14 +1225,7 @@ class card_api extends \core_external\external_api {
             '',
             'userid, id, percent, note, setby, timemodified'
         );
-        $adjusthistory = array_values($DB->get_records(
-            'kanban_contrib_adjust_history',
-            ['cardid' => $card->id],
-            'timecreated DESC, id DESC',
-            '*',
-            0,
-            20
-        ));
+        $adjusthistory = kanban_get_adjustment_history((int)$card->id, (int)$USER->id, $canviewallwork);
         if (!$canviewallwork) {
             $adjustments = array_intersect_key($adjustments, [(int)$USER->id => true]);
             $adjusthistory = array_values(array_filter($adjusthistory, function ($entry) use ($USER) {
