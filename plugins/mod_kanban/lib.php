@@ -103,7 +103,9 @@ function kanban_update_instance($kanban, $mform = null) {
     return $updated;
 }
 
-/** Notify after Moodle has completed course module creation or editing. */
+/**
+ * Notify users after Moodle completes course module creation or editing.
+ */
 function mod_kanban_coursemodule_edit_post_actions($moduleinfo, $course) {
     global $DB;
     if (empty($moduleinfo->coursemodule) || empty($moduleinfo->instance) || empty($moduleinfo->visible)) {
@@ -125,7 +127,9 @@ function mod_kanban_coursemodule_edit_post_actions($moduleinfo, $course) {
     return $moduleinfo;
 }
 
-/** Notify eligible enrolled users after a Kanban activity becomes visible. */
+/**
+ * Notify eligible enrolled users after a Kanban activity becomes visible.
+ */
 function kanban_notify_new_activity($kanban, $cm) {
     if (!get_config('mod_kanban', 'enablenotifications') || empty($cm->visible)) {
         return 0;
@@ -182,7 +186,9 @@ function kanban_send_message_to_users($recipients, $provider, $subject, $body, m
     return $sent;
 }
 
-/** Notify the correct recipient after a member work item is successfully assigned. */
+/**
+ * Notify the correct recipient after a member work item is assigned.
+ */
 function kanban_notify_member_work_assignee($card, $cm, $subtask, $recipientid) {
     global $DB, $USER;
     if (!get_config('mod_kanban', 'enablenotifications') || $recipientid <= 0 || (int)$recipientid === (int)$USER->id) {
@@ -215,7 +221,9 @@ function kanban_notify_member_work_assignee($card, $cm, $subtask, $recipientid) 
     ) > 0;
 }
 
-/** Send an event notification once, atomically recording its idempotency marker. */
+/**
+ * Send an event notification once and record its idempotency marker.
+ */
 function kanban_notify_event_once(
     $card,
     $cm,
@@ -301,7 +309,9 @@ function kanban_notify_event_once(
     return true;
 }
 
-/** Notify active enrolled teachers who can manage cards and access this group. */
+/**
+ * Notify active enrolled teachers who can manage cards and access this group.
+ */
 function kanban_notify_task_started($card, $cm): int {
     global $DB, $USER;
     if (!get_config('mod_kanban', 'enablenotifications')) {
@@ -337,7 +347,9 @@ function kanban_notify_task_started($card, $cm): int {
     return $sent;
 }
 
-/** Send a member work status update only to its current assignee. */
+/**
+ * Send a member work status update only to its current assignee.
+ */
 function kanban_notify_member_work_status($card, $cm, $subtask, string $event): bool {
     global $DB;
     if (!in_array($event, ['submitted', 'reviewed'], true)) {
@@ -381,7 +393,9 @@ function kanban_notify_member_work_status($card, $cm, $subtask, string $event): 
     );
 }
 
-/** Notify Moodle users after a successful common-work workflow transition. */
+/**
+ * Notify Moodle users after a successful common-work workflow transition.
+ */
 function kanban_notify_group_work_transition($card, $cm, string $state, int $eventid, int $commentid = 0): int {
     global $DB, $USER;
     if (!get_config('mod_kanban', 'enablenotifications') || empty($card->groupid) || $eventid <= 0) {
@@ -482,7 +496,9 @@ function kanban_notify_group_work_transition($card, $cm, string $state, int $eve
     return $sent;
 }
 
-/** Notify one eligible member after a saved contribution adjustment. */
+/**
+ * Notify one eligible member after a saved contribution adjustment.
+ */
 function kanban_notify_contribution_adjustment($card, $cm, int $userid, int $historyid): bool {
     global $DB, $USER;
     if (
