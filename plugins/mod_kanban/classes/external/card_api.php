@@ -145,9 +145,11 @@ class card_api extends \core_external\external_api {
 
         $transaction->allow_commit();
 
-        if ($workflowcolumns && $oldcolumnid !== (int)$targetcolumn->id &&
+        if (
+            $workflowcolumns && $oldcolumnid !== (int)$targetcolumn->id &&
                 (int)$targetcolumn->id === (int)$workflowcolumns['inprogress'] &&
-                $oldworkflowstate === 'notstarted') {
+                $oldworkflowstate === 'notstarted'
+        ) {
             $card->columnid = (int)$targetcolumn->id;
             $card->timemodified = time();
             kanban_notify_task_started($card, $cm);
@@ -957,8 +959,10 @@ class card_api extends \core_external\external_api {
         $DB->update_record('kanban_cards', $card);
         $transaction->allow_commit();
         $eventid = kanban_log_card_change($card->id, 'progress', get_string('history_progress_' . $params['workflowstate'], 'mod_kanban'));
-        if ($oldworkflowstate !== $params['workflowstate'] &&
-                in_array($params['workflowstate'], ['review', 'completed'], true)) {
+        if (
+            $oldworkflowstate !== $params['workflowstate'] &&
+                in_array($params['workflowstate'], ['review', 'completed'], true)
+        ) {
             kanban_notify_group_work_transition($card, $cm, $params['workflowstate'], (int)$eventid);
         }
         if ($wasnotstarted && $params['workflowstate'] === 'inprogress') {

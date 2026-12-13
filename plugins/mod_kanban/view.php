@@ -66,12 +66,16 @@ if ($requestedcardid) {
             (!$currentgroup || (int)$requestedcard->groupid === (int)$currentgroup)
     ) {
         $autopencardid = (int)$requestedcard->id;
-        if ($requestedsubtaskid && $DB->record_exists('kanban_card_subtasks', [
-                'id' => $requestedsubtaskid, 'cardid' => $autopencardid])) {
+        if (
+            $requestedsubtaskid && $DB->record_exists('kanban_card_subtasks', [
+                'id' => $requestedsubtaskid, 'cardid' => $autopencardid])
+        ) {
             $autopensubtaskid = $requestedsubtaskid;
         }
-        if ($requestedcommentid && $DB->record_exists('kanban_card_comments', [
-                'id' => $requestedcommentid, 'cardid' => $autopencardid])) {
+        if (
+            $requestedcommentid && $DB->record_exists('kanban_card_comments', [
+                'id' => $requestedcommentid, 'cardid' => $autopencardid])
+        ) {
             $autoopencommentid = $requestedcommentid;
         }
         if ($requestedtab === 'contribution') {

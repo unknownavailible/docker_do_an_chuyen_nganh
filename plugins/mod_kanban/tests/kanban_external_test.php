@@ -168,7 +168,7 @@ class kanban_external_test extends advanced_testcase {
         $sink = $this->redirectMessages();
         \mod_kanban\external\card_api::update_progress($cardid, $cm->id, 'inprogress', '');
         $messages = $sink->get_messages();
-        $teacherstarts = array_filter($messages, function($message) use ($teacher) {
+        $teacherstarts = array_filter($messages, function ($message) use ($teacher) {
             return (int)$message->useridto === (int)$teacher->id;
         });
         $this->assertCount(1, $teacherstarts);
@@ -176,7 +176,7 @@ class kanban_external_test extends advanced_testcase {
 
         \mod_kanban\external\card_api::update_progress($cardid, $cm->id, 'inprogress', '');
         $messages = $sink->get_messages();
-        $teacherstarts = array_filter($messages, function($message) use ($teacher) {
+        $teacherstarts = array_filter($messages, function ($message) use ($teacher) {
             return (int)$message->useridto === (int)$teacher->id;
         });
         $this->assertCount(1, $teacherstarts);
@@ -215,12 +215,18 @@ class kanban_external_test extends advanced_testcase {
         $this->assertStringNotContainsString('Submission body', $messages[1]->fullmessage);
         $submittedwork = $DB->get_record('kanban_card_subtasks', ['id' => $saved['id']], '*', MUST_EXIST);
         $eventkey = 'mw-submit:' . $saved['id'] . ':' . $submittedwork->submittedtime;
-        $this->assertTrue($DB->record_exists_select('kanban_card_history',
-            'cardid = :cardid AND action = :action AND ' . $DB->sql_compare_text('details') . ' = :details', [
+        $this->assertTrue($DB->record_exists_select(
+            'kanban_card_history',
+            'cardid = :cardid AND action = :action AND ' . $DB->sql_compare_text('details') . ' = :details',
+            [
                 'cardid' => $cardid, 'action' => 'notification_sent', 'details' => $eventkey,
-            ]));
+            ]
+        ));
         $this->assertFalse(kanban_notify_member_work_status(
-            $DB->get_record('kanban_cards', ['id' => $cardid], '*', MUST_EXIST), $cm, $submittedwork, 'submitted'
+            $DB->get_record('kanban_cards', ['id' => $cardid], '*', MUST_EXIST),
+            $cm,
+            $submittedwork,
+            'submitted'
         ));
         $this->assertCount(2, $sink->get_messages());
 
@@ -231,7 +237,7 @@ class kanban_external_test extends advanced_testcase {
         $this->assertCount(3, $messages);
         $this->assertSame((int)$assignee->id, (int)$messages[2]->useridto);
         $this->assertStringNotContainsString('Private review text', $messages[2]->fullmessage);
-        $this->assertSame(0, count(array_filter($messages, function($message) {
+        $this->assertSame(0, count(array_filter($messages, function ($message) {
             return $message->subject === get_string('message_groupwork_submitted_subject', 'mod_kanban');
         })));
     }
@@ -255,15 +261,23 @@ class kanban_external_test extends advanced_testcase {
 
         $this->setUser($teacher);
         \mod_kanban\external\card_api::update_card(
-            $cardid, $cm->id, 'Edited but not submitted', 'Draft edit', time() + DAYSECS, '', [$leader->id], $leader->id, ''
+            $cardid,
+            $cm->id,
+            'Edited but not submitted',
+            'Draft edit',
+            time() + DAYSECS,
+            '',
+            [$leader->id],
+            $leader->id,
+            ''
         );
-        $this->assertCount(0, array_filter($sink->get_messages(), function($message) {
+        $this->assertCount(0, array_filter($sink->get_messages(), function ($message) {
             return $message->subject === get_string('message_groupwork_submitted_subject', 'mod_kanban');
         }));
 
         $this->setUser($leader);
         \mod_kanban\external\card_api::transition_card($cardid, $cm->id, 'review', 0, '', 'https://example.com/group-work');
-        $teacherreviewmessages = array_values(array_filter($sink->get_messages(), function($message) {
+        $teacherreviewmessages = array_values(array_filter($sink->get_messages(), function ($message) {
             return $message->subject === get_string('message_groupwork_submitted_subject', 'mod_kanban');
         }));
         $this->assertCount(1, $teacherreviewmessages);
@@ -271,7 +285,7 @@ class kanban_external_test extends advanced_testcase {
 
         // Re-saving the already submitted state does not emit another submit event.
         \mod_kanban\external\card_api::update_progress($cardid, $cm->id, 'review', 'https://example.com/group-work');
-        $teacherreviewmessages = array_values(array_filter($sink->get_messages(), function($message) {
+        $teacherreviewmessages = array_values(array_filter($sink->get_messages(), function ($message) {
             return $message->subject === get_string('message_groupwork_submitted_subject', 'mod_kanban');
         }));
         $this->assertCount(1, $teacherreviewmessages);
@@ -279,7 +293,7 @@ class kanban_external_test extends advanced_testcase {
         $this->setUser($teacher);
         \mod_kanban\external\card_api::request_revision($cardid, $cm->id, 'Please update the shared report.');
         $reviewcomment = $DB->get_record('kanban_card_comments', ['cardid' => $cardid], 'id, comment', MUST_EXIST);
-        $revisionmessages = array_values(array_filter($sink->get_messages(), function($message) {
+        $revisionmessages = array_values(array_filter($sink->get_messages(), function ($message) {
             return $message->subject === get_string('message_groupwork_revision_subject', 'mod_kanban');
         }));
         $this->assertCount(1, $revisionmessages);
@@ -289,24 +303,26 @@ class kanban_external_test extends advanced_testcase {
 
         $this->setUser($leader);
         \mod_kanban\external\card_api::transition_card($cardid, $cm->id, 'review', 0, '', 'https://example.com/group-work-v2');
-        $teacherreviewmessages = array_values(array_filter($sink->get_messages(), function($message) {
+        $teacherreviewmessages = array_values(array_filter($sink->get_messages(), function ($message) {
             return $message->subject === get_string('message_groupwork_submitted_subject', 'mod_kanban');
         }));
         $this->assertCount(2, $teacherreviewmessages);
 
         $this->setUser($teacher);
         \mod_kanban\external\card_api::transition_card($cardid, $cm->id, 'completed');
-        $completionmessages = array_values(array_filter($sink->get_messages(), function($message) {
+        $completionmessages = array_values(array_filter($sink->get_messages(), function ($message) {
             return $message->subject === get_string('message_groupwork_completed_subject', 'mod_kanban');
         }));
         $this->assertCount(2, $completionmessages);
         $this->assertEqualsCanonicalizing(
             [(int)$leader->id, (int)$member->id],
-            array_map(function($message) { return (int)$message->useridto; }, $completionmessages)
+            array_map(function ($message) {
+                return (int)$message->useridto;
+            }, $completionmessages)
         );
 
         \mod_kanban\external\card_api::update_progress($cardid, $cm->id, 'completed', 'https://example.com/group-work-v2');
-        $completionmessages = array_values(array_filter($sink->get_messages(), function($message) {
+        $completionmessages = array_values(array_filter($sink->get_messages(), function ($message) {
             return $message->subject === get_string('message_groupwork_completed_subject', 'mod_kanban');
         }));
         $this->assertCount(2, $completionmessages);
@@ -470,9 +486,11 @@ class kanban_external_test extends advanced_testcase {
             'timecreated' => time(), 'timemodified' => time(),
         ]);
         kanban_set_card_assignees($cardid, [$leader->id]);
-        foreach ([
+        foreach (
+            [
             [$leader->id, 40], [$memberb->id, 40], [$memberc->id, 20],
-        ] as [$userid, $percent]) {
+            ] as [$userid, $percent]
+        ) {
             $DB->insert_record('kanban_contrib_adjust', (object)[
                 'cardid' => $cardid, 'userid' => $userid, 'percent' => $percent,
                 'note' => 'Previous allocation', 'setby' => $teacher->id, 'timemodified' => time() - 10,
@@ -493,7 +511,9 @@ class kanban_external_test extends advanced_testcase {
         $this->assertCount(2, $messages);
         $this->assertEqualsCanonicalizing(
             [(int)$leader->id, (int)$memberb->id],
-            array_map(function($message) { return (int)$message->useridto; }, $messages)
+            array_map(function ($message) {
+                return (int)$message->useridto;
+            }, $messages)
         );
         foreach ($messages as $message) {
             $this->assertSame(get_string('message_contribution_adjusted_subject', 'mod_kanban'), $message->subject);
