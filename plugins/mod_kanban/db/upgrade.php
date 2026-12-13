@@ -359,7 +359,7 @@ function xmldb_kanban_upgrade($oldversion) {
         $adjust->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE);
         $adjust->add_field('cardid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL);
         $adjust->add_field('userid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL);
-        $adjust->add_field('percent', XMLDB_TYPE_NUMBER, '5', '2', XMLDB_NOTNULL, null, 0);
+        $adjust->add_field('percent', XMLDB_TYPE_NUMBER, '5,2', null, XMLDB_NOTNULL, null, 0);
         $adjust->add_field('note', XMLDB_TYPE_TEXT, null, null, XMLDB_NOTNULL);
         $adjust->add_field('setby', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL);
         $adjust->add_field('timemodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, 0);
@@ -418,7 +418,7 @@ function xmldb_kanban_upgrade($oldversion) {
         $adjusthistory->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE);
         $adjusthistory->add_field('cardid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL);
         $adjusthistory->add_field('userid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL);
-        $adjusthistory->add_field('percent', XMLDB_TYPE_NUMBER, '5', '2', XMLDB_NOTNULL, null, 0);
+        $adjusthistory->add_field('percent', XMLDB_TYPE_NUMBER, '5,2', null, XMLDB_NOTNULL, null, 0);
         $adjusthistory->add_field('note', XMLDB_TYPE_TEXT, null, null, XMLDB_NOTNULL);
         $adjusthistory->add_field('setby', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL);
         $adjusthistory->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, 0);
