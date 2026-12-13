@@ -39,3 +39,9 @@ Feature: Kanban permissions and WIP enforcement
     And a submitted card is waiting for review in group "Group A"
     When I click the review action for that card
     Then the submitted card detail should open automatically
+
+  Scenario: Teacher dashboard shows the selected group's review queue and export action
+    Given I am logged in as a teacher
+    And a submitted card is waiting for review in group "Group A"
+    When I open the teacher dashboard for group "Group A"
+    Then the dashboard shows the submitted card and CSV export link

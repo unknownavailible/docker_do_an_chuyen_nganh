@@ -11,7 +11,7 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
     }
 
     return {
-        init: function(cmid, kanbanid, autoOpenCardId, currentGroupId) {
+        init: function(cmid, kanbanid, autoOpenCardId, currentGroupId, autoOpenSubtaskId, autoOpenCommentId, autoOpenTab) {
             var draggedCard = null;
             var isDragging = false;
 
@@ -319,10 +319,17 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                     args: {cardid: parseInt(cardId), cmid: parseInt(cmid)}
                 }])[0].done(function(activity) {
                     commentsEl.innerHTML = activity.comments.length ? activity.comments.map(function(item) {
-                        return '<div class="border-bottom py-2"><strong>' + escapeHtml(item.author) + '</strong>' +
+                        return '<div data-comment-id="' + parseInt(item.id, 10) + '" class="border-bottom py-2"><strong>' + escapeHtml(item.author) + '</strong>' +
                             '<small class="text-muted ms-2">' + escapeHtml(item.timecreated) + '</small><div>' +
                             escapeHtml(item.comment) + '</div></div>';
                     }).join('') : '<div class="text-muted">' + getString('nocomments') + '</div>';
+                    if (autoOpenCommentId) {
+                        var reviewComment = commentsEl.querySelector('[data-comment-id="' + parseInt(autoOpenCommentId, 10) + '"]');
+                        if (reviewComment) {
+                            reviewComment.scrollIntoView({behavior: 'smooth', block: 'center'});
+                            reviewComment.classList.add('border-primary', 'bg-light');
+                        }
+                    }
                     if (historyEl) {
                         historyEl.innerHTML = activity.history.length ? activity.history.map(function(item) {
                             return '<div class="border-bottom py-2"><strong>' + escapeHtml(item.author) + '</strong> ' +
@@ -502,7 +509,7 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                         }
                         subtasksEl.innerHTML = data.subtasks.length ? data.subtasks.map(function(s) {
                             var statusclass = s.status === 'accepted' ? 'bg-success' : (s.status === 'submitted' ? 'bg-primary' : (s.status === 'revision' ? 'bg-warning text-dark' : 'bg-secondary'));
-                            var html = '<article class="border rounded p-3 mb-2"><div class="d-flex flex-wrap align-items-center gap-2"><strong>' + escapeHtml(s.title) + '</strong>' +
+                            var html = '<article id="memberwork-' + s.id + '" class="border rounded p-3 mb-2"><div class="d-flex flex-wrap align-items-center gap-2"><strong>' + escapeHtml(s.title) + '</strong>' +
                                 '<span class="badge ' + statusclass + '">' + escapeHtml(s.statuslabel) + '</span><span class="small text-muted ms-auto">Phụ trách: ' + escapeHtml(s.assigneename) + '</span>';
                             if (s.duedate) { html += '<span class="small text-muted">Hạn: ' + new Date(s.duedate * 1000).toLocaleDateString() + '</span>'; }
                             if (s.canmanage) {
@@ -546,6 +553,13 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                             html += '</div>';
                             return html + '</article>';
                         }).join('') : '<div class="text-muted">Chưa có phần việc thành viên.</div>';
+                        if (autoOpenSubtaskId) {
+                            var targetWork = document.getElementById('memberwork-' + parseInt(autoOpenSubtaskId, 10));
+                            if (targetWork) {
+                                targetWork.scrollIntoView({behavior: 'smooth', block: 'center'});
+                                targetWork.classList.add('border-primary');
+                            }
+                        }
                         if (!data.hasdata) {
                             contributionEl.innerHTML = '<div class="text-muted">Chưa có bằng chứng đóng góp.</div>';
                         } else {
@@ -1503,6 +1517,12 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                 if (autoOpenCard) {
                     autoOpenCard.scrollIntoView({behavior: 'smooth', block: 'center'});
                     openDetailModal(autoOpenCard);
+                    if (autoOpenTab === 'contribution') {
+                        var contributionTab = document.querySelector('[data-contrib-tab="contribution"]');
+                        if (contributionTab) {
+                            contributionTab.click();
+                        }
+                    }
                 }
             }
         }

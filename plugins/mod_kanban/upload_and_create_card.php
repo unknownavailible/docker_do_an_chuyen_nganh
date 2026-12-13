@@ -139,7 +139,6 @@ kanban_set_card_assignees($cardid, $assigneeids);
 kanban_log_card_change($cardid, 'created', get_string('history_created', 'mod_kanban'));
 $card->id = $cardid;
 kanban_notify_card_assignees($card, $cm, 'assigned');
-kanban_notify_group_new_todo_card($card, $cm);
 
 $filesaved = kanban_save_card_attachments($cardid, $cm, $_FILES);
 

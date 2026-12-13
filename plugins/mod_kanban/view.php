@@ -27,6 +27,9 @@ require_once(__DIR__ . '/lib.php');
 
 $id = required_param('id', PARAM_INT);
 $requestedcardid = optional_param('cardid', 0, PARAM_INT);
+$requestedsubtaskid = optional_param('subtaskid', 0, PARAM_INT);
+$requestedcommentid = optional_param('commentid', 0, PARAM_INT);
+$requestedtab = optional_param('tab', '', PARAM_ALPHANUMEXT);
 $ignoregroup = optional_param('ignoregroup', 0, PARAM_BOOL);
 
 $cm = get_coursemodule_from_id('kanban', $id, 0, false, MUST_EXIST);
@@ -50,6 +53,9 @@ $canaccessallgroups = has_capability('moodle/site:accessallgroups', $context);
 // participant turn a group-scoped board into an unfiltered board via URL.
 $currentgroup = ($ignoregroup && $canaccessallgroups) ? 0 : groups_get_activity_group($cm, true);
 $autopencardid = 0;
+$autopensubtaskid = 0;
+$autoopencommentid = 0;
+$autoopentab = '';
 if ($requestedcardid) {
     $requestedcard = $DB->get_record('kanban_cards', [
         'id' => $requestedcardid,
@@ -60,6 +66,17 @@ if ($requestedcardid) {
             (!$currentgroup || (int)$requestedcard->groupid === (int)$currentgroup)
     ) {
         $autopencardid = (int)$requestedcard->id;
+        if ($requestedsubtaskid && $DB->record_exists('kanban_card_subtasks', [
+                'id' => $requestedsubtaskid, 'cardid' => $autopencardid])) {
+            $autopensubtaskid = $requestedsubtaskid;
+        }
+        if ($requestedcommentid && $DB->record_exists('kanban_card_comments', [
+                'id' => $requestedcommentid, 'cardid' => $autopencardid])) {
+            $autoopencommentid = $requestedcommentid;
+        }
+        if ($requestedtab === 'contribution') {
+            $autoopentab = 'contribution';
+        }
     }
 }
 kanban_ensure_default_columns($kanban->id);
@@ -183,7 +200,11 @@ $templatecontext = [
     'intro' => format_module_intro('kanban', $kanban, $cm->id),
     'can_manage' => has_capability('mod/kanban:managecards', $context),
     'can_update_progress' => has_capability('mod/kanban:updateprogress', $context),
-    'can_view_contribution' => has_capability('mod/kanban:viewcontribution', $context),
+    'can_view_contribution' => has_capability('mod/kanban:viewcontribution', $context) ||
+        (has_capability('mod/kanban:updateprogress', $context) &&
+            ((int)($kanban->contrib_show_students ?? 1) > 0 || $DB->record_exists('kanban_cards', [
+                'kanbanid' => (int)$kanban->id, 'group_leaderid' => (int)$USER->id,
+            ]))),
     'can_manage_columns' => has_capability('mod/kanban:managecolumns', $context) ||
         has_capability('mod/kanban:viewdashboard', $context),
     'can_view_dashboard' => has_capability('mod/kanban:viewdashboard', $context),
@@ -211,7 +232,9 @@ $PAGE->requires->strings_for_js([
     'contribution_save_error', 'memberwork_updated',
 ], 'mod_kanban');
 $PAGE->requires->strings_for_js(['loading', 'dashboard_unassigned'], 'mod_kanban');
-$PAGE->requires->js_call_amd('mod_kanban/board', 'init', [$cm->id, $kanban->id, $autopencardid, (int)$currentgroup]);
+$PAGE->requires->js_call_amd('mod_kanban/board', 'init', [
+    $cm->id, $kanban->id, $autopencardid, (int)$currentgroup, $autopensubtaskid, $autoopencommentid, $autoopentab,
+]);
 
 echo $OUTPUT->header();
 groups_print_activity_menu($cm, $CFG->wwwroot . '/mod/kanban/view.php?id=' . $cm->id);

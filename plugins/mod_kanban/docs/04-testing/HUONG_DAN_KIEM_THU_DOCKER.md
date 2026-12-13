@@ -42,13 +42,19 @@ docker compose --profile test up -d selenium
 docker compose exec -T moodle php admin/tool/behat/cli/init.php --disable-composer
 ```
 
-Chạy bốn kịch bản của Kanban:
+Để quan sát Chrome Selenium khi Behat chạy, mở noVNC trong trình duyệt trước khi bắt đầu test:
+
+```text
+http://localhost:7900/?autoconnect=1&resize=scale&password=secret
+```
+
+Chạy sáu kịch bản của Kanban:
 
 ```powershell
 docker compose exec -T moodle php admin/tool/behat/cli/run.php --profile=chrome --feature=/var/www/html/mod/kanban/tests/behat/mod_kanban.feature
 ```
 
-Các kịch bản kiểm tra quyền Group A/B, di chuyển card, giới hạn WIP và thao tác của giảng viên. Kết quả được xác nhận trên image Docker hiện tại: **4 scenarios, 22 steps, PASS**. Sau khi chạy xong, dừng Selenium để tiết kiệm tài nguyên:
+Các kịch bản kiểm tra quyền Group A/B, di chuyển card, giới hạn WIP, tạo activity, mở thẻ chờ duyệt và bảng Dashboard giảng viên cùng liên kết xuất CSV. Số scenario/step và kết quả chính xác được in ở lần chạy hiện tại. Sau khi chạy xong, dừng Selenium để tiết kiệm tài nguyên:
 
 ```powershell
 docker compose --profile test stop selenium
@@ -102,3 +108,29 @@ Ngoài cảnh báo 48 giờ cho người được giao, Kanban còn có nhắc *
 3. Kiểm tra `docker compose ps` và `docker compose logs --tail=50 cron`.
 4. Chạy thủ công tác vụ ở mục 4, tải lại Moodle rồi mở chuông.
 5. Nếu card đã từng nhận cảnh báo gần hạn, tạo card mới để thử lại.
+
+## 7. Làm mới môi trường test khi gặp lỗi dữ liệu cũ
+
+Site Behat và PHPUnit dùng tiền tố bảng/thư mục dữ liệu test riêng. Khi Moodle báo site test cũ hoặc khác phiên bản, chỉ khởi tạo lại môi trường tương ứng:
+
+```powershell
+# Behat: chỉ làm mới site browser test riêng (prefix behat_).
+docker compose exec -T moodle php admin/tool/behat/cli/init.php
+
+# PHPUnit: chỉ làm mới database test riêng (prefix phpu_).
+docker compose exec -T moodle php admin/tool/phpunit/cli/init.php
+```
+
+Sau đó chạy lại bộ kiểm thử:
+
+```powershell
+./scripts/test-kanban-all.ps1
+```
+
+Nếu PHPUnit báo `No tests executed`, thử chạy trực tiếp file test để kiểm tra discovery:
+
+```powershell
+docker compose exec -T moodle php vendor/bin/phpunit --testdox mod/kanban/tests/kanban_external_test.php
+```
+
+Nếu Docker báo `permission denied ... dockerDesktopLinuxEngine`, mở Docker Desktop, chờ Engine sẵn sàng rồi kiểm tra `docker compose ps`. Nếu Moodle ghi `No upgrade needed`, đó không phải lỗi; chỉ cần upgrade khi plugin có migration/version mới. Không dùng `docker compose down -v` để dọn test vì lệnh đó xóa volume của Moodle chính. Xem thêm bảng lỗi chi tiết tại [TEST_TOAN_BO_TU_DONG.md](TEST_TOAN_BO_TU_DONG.md).

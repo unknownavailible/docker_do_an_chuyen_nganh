@@ -88,6 +88,8 @@ class card_api extends \core_external\external_api {
         $targetcolumn = kanban_validate_and_get_column($params['targetcolumnid'], $kanban->id, $cm, 'mod/kanban:updateprogress');
 
         $oldcolumnid = (int)$card->columnid;
+        $workflowcolumns = kanban_get_workflow_column_ids($kanban->id);
+        $oldworkflowstate = $card->workflow_state ?? 'notstarted';
         if (
             $oldcolumnid !== (int)$targetcolumn->id &&
                 kanban_is_done_column($targetcolumn, $kanban->id) &&
@@ -142,6 +144,14 @@ class card_api extends \core_external\external_api {
         }
 
         $transaction->allow_commit();
+
+        if ($workflowcolumns && $oldcolumnid !== (int)$targetcolumn->id &&
+                (int)$targetcolumn->id === (int)$workflowcolumns['inprogress'] &&
+                $oldworkflowstate === 'notstarted') {
+            $card->columnid = (int)$targetcolumn->id;
+            $card->timemodified = time();
+            kanban_notify_task_started($card, $cm);
+        }
 
         \mod_kanban\event\card_moved::create([
             'objectid' => $card->id,
@@ -304,7 +314,6 @@ class card_api extends \core_external\external_api {
         kanban_log_card_change($cardid, 'created', get_string('history_created', 'mod_kanban'));
         $card->id = $cardid;
         kanban_notify_card_assignees($card, $cm, 'assigned');
-        kanban_notify_group_new_todo_card($card, $cm);
 
         return [
             'status' => true,
@@ -424,9 +433,10 @@ class card_api extends \core_external\external_api {
         ])->trigger();
         kanban_log_card_change($card->id, 'updated', get_string('history_updated', 'mod_kanban'));
         if ($oldassigneeids !== $assigneeids) {
-            kanban_notify_card_assignees($card, $cm, 'assigned');
-        } else {
-            kanban_notify_card_assignees($card, $cm, 'updated');
+            $newrecipients = array_values(array_diff($assigneeids, $oldassigneeids));
+            if ($newrecipients) {
+                kanban_notify_card_assignees($card, $cm, 'assigned', $newrecipients);
+            }
         }
 
         return ['status' => true, 'message' => get_string('msg_card_updated', 'mod_kanban')];
@@ -686,7 +696,7 @@ class card_api extends \core_external\external_api {
                     'id, firstname, lastname, firstnamephonetic, lastnamephonetic, middlename, alternatename'
                 );
                 $author = $user ? fullname($user) : get_string('unknownuser', 'moodle');
-                $comments[] = ['author' => $author, 'comment' => format_text($comment->comment, FORMAT_PLAIN),
+                $comments[] = ['id' => (int)$comment->id, 'author' => $author, 'comment' => format_text($comment->comment, FORMAT_PLAIN),
                     'timecreated' => userdate($comment->timecreated)];
             }
         }
@@ -694,6 +704,9 @@ class card_api extends \core_external\external_api {
         $history = [];
         if ($historyenabled && $canviewhistory) {
             foreach ($DB->get_records('kanban_card_history', ['cardid' => $card->id], 'timecreated DESC') as $entry) {
+                if ($entry->action === 'notification_sent') {
+                    continue;
+                }
                 $user = $DB->get_record(
                     'user',
                     ['id' => $entry->userid],
@@ -723,6 +736,7 @@ class card_api extends \core_external\external_api {
      */
     public static function get_card_activity_returns() {
         $comment = new \core_external\external_single_structure([
+            'id' => new \core_external\external_value(PARAM_INT),
             'author' => new \core_external\external_value(PARAM_TEXT), 'comment' => new \core_external\external_value(PARAM_TEXT),
             'timecreated' => new \core_external\external_value(PARAM_TEXT),
         ]);
@@ -935,13 +949,24 @@ class card_api extends \core_external\external_api {
             }
             $card->columnid = $targetcolumnid;
         }
+        $oldworkflowstate = $card->workflow_state ?? 'notstarted';
+        $wasnotstarted = $oldworkflowstate === 'notstarted';
         $card->workflow_state = $params['workflowstate'];
         $card->submission_url = $params['submissionurl'];
         $card->timemodified = time();
         $DB->update_record('kanban_cards', $card);
         $transaction->allow_commit();
-        kanban_log_card_change($card->id, 'progress', get_string('history_progress_' . $params['workflowstate'], 'mod_kanban'));
-        kanban_notify_card_assignees($card, $cm, 'updated');
+        $eventid = kanban_log_card_change($card->id, 'progress', get_string('history_progress_' . $params['workflowstate'], 'mod_kanban'));
+        if ($oldworkflowstate !== $params['workflowstate'] &&
+                in_array($params['workflowstate'], ['review', 'completed'], true)) {
+            kanban_notify_group_work_transition($card, $cm, $params['workflowstate'], (int)$eventid);
+        }
+        if ($wasnotstarted && $params['workflowstate'] === 'inprogress') {
+            kanban_notify_task_started($card, $cm);
+        }
+        if (!in_array($params['workflowstate'], ['review', 'completed'], true)) {
+            kanban_notify_card_assignees($card, $cm, 'updated');
+        }
         return ['status' => true, 'message' => get_string('msg_progress_updated', 'mod_kanban')];
     }
 
@@ -1136,8 +1161,8 @@ class card_api extends \core_external\external_api {
         if (empty($assignees) && !empty($card->assigned_to)) {
             $assignees = [(int)$card->assigned_to];
         }
-        $member = in_array((int)$USER->id, array_map('intval', $assignees), true);
         $groupmember = !empty($card->groupid) && groups_is_member((int)$card->groupid, (int)$USER->id);
+        $member = in_array((int)$USER->id, array_map('intval', $assignees), true) || $groupmember;
         $allgroupsviewer = has_capability('moodle/site:accessallgroups', $context);
         $canview = has_capability('mod/kanban:viewdashboard', $context) || $allgroupsviewer;
         if (!$teacher && !$reviewer && !$member && !$groupmember && !$canview) {
@@ -1208,7 +1233,7 @@ class card_api extends \core_external\external_api {
         }
         $activities = $DB->get_records('kanban_card_history', ['cardid' => $card->id], 'timecreated ASC');
         $activities = array_filter($activities, function ($activity) use ($isteacher) {
-            if ($activity->action === 'timelog') {
+            if ($activity->action === 'timelog' || $activity->action === 'notification_sent') {
                 return false;
             }
             return !$isteacher || strpos($activity->action, 'memberwork_') !== 0;
@@ -1258,7 +1283,13 @@ class card_api extends \core_external\external_api {
         $users = [];
         if ($userids) {
             [$insql, $params] = $DB->get_in_or_equal($userids, SQL_PARAMS_NAMED, 'u');
-            $users = $DB->get_records_select('user', "id $insql", $params, '', 'id, firstname, lastname');
+            $users = $DB->get_records_select(
+                'user',
+                "id $insql",
+                $params,
+                '',
+                'id, firstname, lastname, firstnamephonetic, lastnamephonetic, middlename, alternatename'
+            );
         }
         $activitybyuser = [];
         foreach ($activities as $activity) {
@@ -1487,9 +1518,11 @@ class card_api extends \core_external\external_api {
             'cardid' => $card->id, 'title' => $title, 'assigneeid' => (int)$assigneeid,
             'description' => trim($description), 'duedate' => max(0, (int)$duedate), 'weight' => 1,
         ];
+        $oldassigneeid = 0;
         if ((int)$subtaskid) {
             $existing = $DB->get_record('kanban_card_subtasks', ['id' => (int)$subtaskid, 'cardid' => $card->id], '*', MUST_EXIST);
             $record->id = (int)$subtaskid;
+            $oldassigneeid = (int)$existing->assigneeid;
             $record->status = $existing->status;
             $record->submissioncontent = $existing->submissioncontent;
             $record->submissionurl = $existing->submissionurl;
@@ -1512,6 +1545,9 @@ class card_api extends \core_external\external_api {
             $record->id = $DB->insert_record('kanban_card_subtasks', $record);
         }
         kanban_log_card_change($card->id, 'memberwork_assigned', $title . ' → ' . $assigneeid);
+        if (!$subtaskid || $oldassigneeid !== (int)$assigneeid) {
+            kanban_notify_member_work_assignee($card, $cm, $record, (int)$assigneeid);
+        }
         return ['status' => true, 'id' => (int)$record->id];
     }
 
@@ -1582,8 +1618,11 @@ class card_api extends \core_external\external_api {
         $subtask->done = 0;
         $subtask->donebyid = 0;
         $subtask->donetime = 0;
+        $transaction = $DB->start_delegated_transaction();
         $DB->update_record('kanban_card_subtasks', $subtask);
         kanban_log_card_change($card->id, 'memberwork_submitted', (string)$subtask->id . ':' . $subtask->title);
+        $transaction->allow_commit();
+        kanban_notify_member_work_status($card, $cm, $subtask, 'submitted');
         return ['status' => true, 'submittedtime' => $now];
     }
 
@@ -1658,6 +1697,7 @@ class card_api extends \core_external\external_api {
         }
         kanban_log_card_change($card->id, 'memberwork_' . $decision, (string)$subtask->id . ':' . $subtask->title . ':' . $comment);
         $transaction->allow_commit();
+        kanban_notify_member_work_status($card, $cm, $subtask, 'reviewed');
         return ['status' => true, 'reviewedtime' => (int)$subtask->reviewedtime];
     }
 
@@ -1898,9 +1938,15 @@ class card_api extends \core_external\external_api {
             throw new \invalid_parameter_exception('Adjustments must cover all assignees and sum to 100 with a note.');
         }
         $tx = $DB->start_delegated_transaction();
+        $previousvalues = [];
+        foreach ($DB->get_records('kanban_contrib_adjust', ['cardid' => $card->id]) as $adjustment) {
+            $previousvalues[(int)$adjustment->userid] = $adjustment;
+        }
         $now = time();
+        $changedhistoryids = [];
         foreach ($values as $uid => $percent) {
-            $existing = $DB->get_record('kanban_contrib_adjust', ['cardid' => $card->id, 'userid' => $uid]);
+            $existing = $previousvalues[(int)$uid] ?? false;
+            $changed = !$existing || round((float)$existing->percent, 2) !== round($percent, 2);
             $row = (object)[
                 'cardid' => $card->id,
                 'userid' => $uid,
@@ -1915,12 +1961,19 @@ class card_api extends \core_external\external_api {
             } else {
                 $DB->insert_record('kanban_contrib_adjust', $row);
             }
-            $DB->insert_record('kanban_contrib_adjust_history', (object)[
+            $historyid = $DB->insert_record('kanban_contrib_adjust_history', (object)[
                 'cardid' => $card->id, 'userid' => $uid, 'percent' => $percent, 'note' => trim($note),
                 'setby' => (int)$USER->id, 'timecreated' => $now,
             ]);
+            if ($changed) {
+                $changedhistoryids[(int)$uid] = (int)$historyid;
+            }
         }
         $tx->allow_commit();
+
+        foreach ($changedhistoryids as $userid => $historyid) {
+            kanban_notify_contribution_adjustment($card, $cm, (int)$userid, (int)$historyid);
+        }
         return ['status' => true];
     }
 

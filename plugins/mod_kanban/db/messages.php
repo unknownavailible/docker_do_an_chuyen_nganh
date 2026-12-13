@@ -25,6 +25,44 @@
 defined('MOODLE_INTERNAL') || die();
 
 $messageproviders = [
+    'groupsubmitted' => [
+        'capability' => 'mod/kanban:managecards',
+        'defaults' => ['popup' => MESSAGE_PERMITTED, 'email' => MESSAGE_PERMITTED],
+    ],
+    'groupworkrevision' => [
+        'capability' => 'mod/kanban:view',
+        'defaults' => ['popup' => MESSAGE_PERMITTED, 'email' => MESSAGE_PERMITTED],
+    ],
+    'groupworkcompleted' => [
+        'capability' => 'mod/kanban:view',
+        'defaults' => ['popup' => MESSAGE_PERMITTED, 'email' => MESSAGE_PERMITTED],
+    ],
+    'taskstarted' => [
+        'capability' => 'mod/kanban:managecards',
+        'defaults' => ['popup' => MESSAGE_PERMITTED, 'email' => MESSAGE_PERMITTED],
+    ],
+    'memberworksubmitted' => [
+        'capability' => 'mod/kanban:view',
+        'defaults' => ['popup' => MESSAGE_PERMITTED, 'email' => MESSAGE_PERMITTED],
+    ],
+    'memberworkreviewed' => [
+        'capability' => 'mod/kanban:view',
+        'defaults' => ['popup' => MESSAGE_PERMITTED, 'email' => MESSAGE_PERMITTED],
+    ],
+    'activitynew' => [
+        'capability' => 'mod/kanban:view',
+        'defaults' => [
+            'popup' => MESSAGE_PERMITTED,
+            'email' => MESSAGE_PERMITTED,
+        ],
+    ],
+    'memberworkassigned' => [
+        'capability' => 'mod/kanban:view',
+        'defaults' => [
+            'popup' => MESSAGE_PERMITTED,
+            'email' => MESSAGE_PERMITTED,
+        ],
+    ],
     'cardassigned' => [
         'capability' => 'mod/kanban:view',
         'defaults' => [

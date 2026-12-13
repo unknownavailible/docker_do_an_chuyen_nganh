@@ -496,5 +496,17 @@ function xmldb_kanban_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026121302, 'kanban');
     }
 
+    if ($oldversion < 2026121303) {
+        // Register the additional Phase 2 Moodle message providers.
+        message_update_providers('mod_kanban');
+        upgrade_mod_savepoint(true, 2026121303, 'kanban');
+    }
+
+    if ($oldversion < 2026121304) {
+        // Register common-work submission, revision, and completion providers.
+        message_update_providers('mod_kanban');
+        upgrade_mod_savepoint(true, 2026121304, 'kanban');
+    }
+
     return true;
 }

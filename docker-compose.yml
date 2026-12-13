@@ -63,6 +63,7 @@ services:
       SE_NODE_MAX_SESSIONS: 1
     ports:
       - "${SELENIUM_PORT}:4444"
+      - "127.0.0.1:${SELENIUM_VNC_PORT:-7900}:7900"
 
 volumes:
   dbdata:
