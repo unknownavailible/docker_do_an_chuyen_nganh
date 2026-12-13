@@ -87,8 +87,10 @@ define(['core/ajax', 'core/notification'], function(ajax, notification) {
                         visible++;
                     }
                 });
+                var hasActiveFilter = Boolean(taskQuery || groupQuery || studentQuery || activeFilter !== 'all');
                 document.querySelectorAll('.kanban-column').forEach(function(column) {
-                    column.classList.toggle('is-empty-filtered', !column.querySelector('.kanban-card:not([hidden])'));
+                    var hideEmpty = hasActiveFilter && !column.querySelector('.kanban-card:not([hidden])');
+                    column.classList.toggle('is-empty-filtered', hideEmpty);
                 });
                 if (filterStatus) {
                     filterStatus.textContent = getString('visiblecards', visible);
@@ -282,6 +284,7 @@ define(['core/ajax', 'core/notification'], function(ajax, notification) {
             // CARD DETAIL MODAL
             // ==========================================
             var detailModal = null;
+            var currentContribution = null;
 
             /**
              * Opens the detail modal and loads card activity.
@@ -300,6 +303,7 @@ define(['core/ajax', 'core/notification'], function(ajax, notification) {
 
                 var cardId = cardElement.dataset.cardid;
                 detailModal.dataset.cardid = cardId;
+                loadContribution(cardId);
                 var commentsEl = document.getElementById('detail-card-comments');
                 var historyEl = document.getElementById('detail-card-history');
                 var attachmentsEl = document.getElementById('detail-card-attachments');
@@ -397,6 +401,11 @@ define(['core/ajax', 'core/notification'], function(ajax, notification) {
                 var boardRoot = document.querySelector('.kanban-board-container');
                 var isGroupLeader = boardRoot && boardRoot.dataset.currentuserid === cardElement.dataset.groupleaderid;
                 var canManageCards = boardRoot && boardRoot.dataset.canmanage === '1';
+                var memberworkCreate = document.getElementById('detail-memberwork-create');
+                if (memberworkCreate) {
+                    // Only the group leader manages member deliverables; teachers are read-only.
+                    memberworkCreate.classList.toggle('d-none', !isGroupLeader);
+                }
                 document.querySelectorAll('#modalCardDetail .group-submission-control').forEach(function(control) {
                     control.classList.toggle('d-none', !canManageCards && !isGroupLeader);
                 });
@@ -463,6 +472,125 @@ define(['core/ajax', 'core/notification'], function(ajax, notification) {
                     backdrop.className = 'modal-backdrop fade show';
                     document.body.appendChild(backdrop);
                 }
+            }
+
+            function showContributionMessage(message, isError) {
+                var messageEl = document.getElementById('detail-contribution-message');
+                if (!messageEl) { return; }
+                messageEl.className = 'alert ' + (isError ? 'alert-danger' : 'alert-success') + ' mb-3';
+                messageEl.textContent = message || getString('contribution_save_error');
+            }
+
+            function loadContribution(cardId) {
+                var subtasksEl = document.getElementById('detail-subtasks');
+                var contributionEl = document.getElementById('detail-contribution');
+                if (!subtasksEl || !contributionEl) { return; }
+                subtasksEl.innerHTML = '<div class="text-muted">' + escapeHtml(getString('loading')) + '</div>';
+                contributionEl.innerHTML = '<div class="text-muted">' + escapeHtml(getString('loading')) + '</div>';
+                ajax.call([{methodname: 'mod_kanban_get_card_contribution', args: {cardid: parseInt(cardId, 10), cmid: parseInt(cmid, 10)}}])[0]
+                    .done(function(data) {
+                        currentContribution = data;
+                        var assigneeselect = document.getElementById('detail-subtask-assignee');
+                        if (assigneeselect) {
+                            assigneeselect.innerHTML = data.canmanagework ? data.members.map(function(m) {
+                                return '<option value="' + m.userid + '">' + escapeHtml(m.name) + '</option>';
+                            }).join('') : '<option value="">Chọn thành viên</option>';
+                        }
+                        var createform = document.getElementById('detail-memberwork-create');
+                        if (createform) { createform.classList.toggle('d-none', !data.canmanagework); }
+                        subtasksEl.innerHTML = data.subtasks.length ? data.subtasks.map(function(s) {
+                            var statusclass = s.status === 'accepted' ? 'bg-success' : (s.status === 'submitted' ? 'bg-primary' : (s.status === 'revision' ? 'bg-warning text-dark' : 'bg-secondary'));
+                            var html = '<article class="border rounded p-3 mb-2"><div class="d-flex flex-wrap align-items-center gap-2"><strong>' + escapeHtml(s.title) + '</strong>' +
+                                '<span class="badge ' + statusclass + '">' + escapeHtml(s.statuslabel) + '</span><span class="small text-muted ms-auto">Phụ trách: ' + escapeHtml(s.assigneename) + '</span>';
+                            if (s.duedate) { html += '<span class="small text-muted">Hạn: ' + new Date(s.duedate * 1000).toLocaleDateString() + '</span>'; }
+                            if (s.canmanage) {
+                                html += '<button type="button" class="btn btn-sm btn-outline-secondary" data-edit-memberwork="' + s.id + '">Sửa</button>' +
+                                    '<button type="button" class="btn btn-sm btn-outline-danger" data-subtask-delete="' + s.id + '">Xóa</button>';
+                            }
+                            html += '</div>';
+                            if (s.description) { html += '<div class="mt-2">' + escapeHtml(s.description).replace(/\n/g, '<br>') + '</div>'; }
+                            if (s.submittedtime) {
+                                html += '<div class="small text-muted mt-2">Nộp bởi ' + escapeHtml(s.submittedby) + ' · ' + new Date(s.submittedtime * 1000).toLocaleString() + '</div>';
+                            }
+                            if (s.submissioncontent) { html += '<div class="bg-light rounded p-2 mt-2" style="white-space:pre-wrap">' + escapeHtml(s.submissioncontent) + '</div>'; }
+                            if (s.submissionurl) { html += '<div class="mt-2"><a href="' + escapeHtml(s.submissionurl) + '" target="_blank" rel="noopener">Mở đường dẫn kết quả</a></div>'; }
+                            if (s.files.length) { html += '<ul class="small mt-2 mb-0">' + s.files.map(function(file) {
+                                return '<li><a href="' + escapeHtml(file.url) + '">' + escapeHtml(file.name) + '</a>' +
+                                    (file.canremove ? ' <button type="button" class="btn btn-link btn-sm text-danger p-0" data-memberwork-file-delete="' + s.id + '" data-filehash="' + escapeHtml(file.hash) + '">Xóa</button>' : '') + '</li>';
+                            }).join('') + '</ul>'; }
+                            if (s.reviewcomment) { html += '<div class="alert alert-warning mt-2 mb-0"><strong>Phản hồi:</strong> ' + escapeHtml(s.reviewcomment) +
+                                (s.reviewedby ? '<div class="small">' + escapeHtml(s.reviewedby) + (s.reviewedtime ? ' · ' + new Date(s.reviewedtime * 1000).toLocaleString() : '') + '</div>' : '') + '</div>'; }
+                            if (s.cansubmit) {
+                                html += '<div class="border-top mt-3 pt-3"><label class="form-label">Nội dung kết quả</label><textarea class="form-control mb-2" rows="3" data-memberwork-content="' + s.id + '" placeholder="Nhập kết quả phần việc của bạn">' + escapeHtml(s.submissioncontent) + '</textarea>' +
+                                    '<label class="form-label">Đường dẫn (nếu có)</label><input class="form-control mb-2" type="url" data-memberwork-url="' + s.id + '" value="' + escapeHtml(s.submissionurl) + '">' +
+                                    '<label class="form-label">Tệp kết quả (nếu có)</label><input class="form-control mb-2" type="file" multiple data-memberwork-files="' + s.id + '">' +
+                                    '<button type="button" class="btn btn-primary btn-sm" data-memberwork-submit="' + s.id + '">Nộp phần việc</button></div>';
+                            }
+                            if (s.canreview) {
+                                html += '<div class="border-top mt-3 pt-3"><label class="form-label">Nhận xét / yêu cầu bổ sung</label><textarea class="form-control mb-2" rows="2" data-memberwork-review-comment="' + s.id + '"></textarea>';
+                                if (s.status === 'submitted') {
+                                    html += '<button type="button" class="btn btn-outline-success btn-sm me-2" data-memberwork-decision="accepted" data-subtaskid="' + s.id + '">Chấp nhận</button>';
+                                }
+                                html += '<button type="button" class="btn btn-outline-warning btn-sm" data-memberwork-decision="revision" data-subtaskid="' + s.id + '">Yêu cầu bổ sung</button></div>';
+                            }
+                            html += '<div class="border-top mt-3 pt-3"><strong>Trò chuyện phần việc</strong>';
+                            html += s.messages.length ? '<div class="small mt-2">' + s.messages.map(function(message) {
+                                return '<div class="mb-2"><strong>' + escapeHtml(message.author) + '</strong> · ' + new Date(message.timecreated * 1000).toLocaleString() +
+                                    '<div class="rounded bg-light p-2" style="white-space:pre-wrap">' + escapeHtml(message.message) + '</div></div>';
+                            }).join('') + '</div>' : '<div class="small text-muted mt-2">Chưa có trao đổi.</div>';
+                            if (s.cancomment) {
+                                html += '<div class="input-group mt-2"><input type="text" class="form-control" data-memberwork-message="' + s.id + '" maxlength="2000" placeholder="Trao đổi hoặc yêu cầu bổ sung"><button type="button" class="btn btn-outline-primary" data-memberwork-message-send="' + s.id + '">Gửi</button></div>';
+                            }
+                            html += '</div>';
+                            return html + '</article>';
+                        }).join('') : '<div class="text-muted">Chưa có phần việc thành viên.</div>';
+                        if (!data.hasdata) {
+                            contributionEl.innerHTML = '<div class="text-muted">Chưa có bằng chứng đóng góp.</div>';
+                        } else {
+                            contributionEl.innerHTML = data.members.map(function(m) {
+                                var evidence = '<div class="mb-3 border-bottom pb-2"><div class="d-flex justify-content-between"><strong>' + escapeHtml(m.name) + '</strong>' +
+                                    (m.adjusted ? '<strong>' + m.percent.toFixed(1) + '% (GV điều chỉnh)</strong>' : '<span class="text-muted">Chưa có tỷ lệ GV điều chỉnh</span>') + '</div>' +
+                                    '<small class="text-muted">Phần việc: ' + m.accepted + '/' + m.deliverables + ' được chấp nhận · ' + m.submitted + ' đã nộp · ' + m.revision + ' cần bổ sung · ' +
+                                    m.events + ' hoạt động</small>' +
+                                    (m.adjusted ? '<div class="small text-muted">Lý do: ' + escapeHtml(m.adjustmentnote) +
+                                        ' · Người chỉnh: ' + escapeHtml(m.adjustedby) + (m.adjustedtime ? ' · ' + new Date(m.adjustedtime * 1000).toLocaleString() : '') + '</div>' : '') + '</div>';
+                                return evidence;
+                            }).join('');
+                        }
+                        if (data.canmanage && data.members.length) {
+                            var adjust = '<div class="border rounded p-3 mt-3"><strong>Điều chỉnh của giảng viên</strong><div class="small text-muted mb-2">Tỷ lệ chỉ do giảng viên nhập; tổng phải bằng 100%. Phút và hoạt động chỉ là bằng chứng tham khảo.</div>';
+                            data.members.forEach(function(m) {
+                                var value = m.adjusted ? m.percent.toFixed(2) : '';
+                                adjust += '<label class="form-label small mb-1">' + escapeHtml(m.name) + ' (%)</label><input class="form-control form-control-sm mb-2" type="number" min="0" max="100" step="0.01" data-adjust-user="' + m.userid + '" value="' + value + '">';
+                            });
+                            adjust += '<input class="form-control form-control-sm mb-2" id="detail-adjust-note" placeholder="Lý do điều chỉnh"><button type="button" class="btn btn-sm btn-outline-warning" id="detail-adjust-save">Lưu điều chỉnh</button></div>';
+                            contributionEl.insertAdjacentHTML('beforeend', adjust);
+                        }
+                        if (data.adjusthistory.length) {
+                            var historyhtml = '<div class="border rounded p-3 mt-3"><strong>Lịch sử điều chỉnh tỷ lệ</strong><ul class="small mt-2 mb-0">';
+                            data.adjusthistory.forEach(function(entry) {
+                                historyhtml += '<li>' + escapeHtml(entry.member) + ': ' + entry.percent.toFixed(2) + '% · ' +
+                                    escapeHtml(entry.setby) + ' · ' + new Date(entry.timecreated * 1000).toLocaleString() + ' · ' +
+                                    escapeHtml(entry.note) + '</li>';
+                            });
+                            contributionEl.insertAdjacentHTML('beforeend', historyhtml + '</ul></div>');
+                        }
+                        if (data.activities.length) {
+                            var activityhtml = '<div class="border rounded p-3 mt-3"><strong>Lịch sử hoạt động có liên quan</strong><ul class="small mt-2 mb-0">';
+                            data.activities.forEach(function(activity) {
+                                activityhtml += '<li>' + escapeHtml(activity.actor) + ' · ' + escapeHtml(activity.label) +
+                                    (activity.details ? ' · ' + escapeHtml(activity.details) : '') + ' · ' +
+                                    new Date(activity.timecreated * 1000).toLocaleString() + '</li>';
+                            });
+                            contributionEl.insertAdjacentHTML('beforeend', activityhtml + '</ul></div>');
+                        }
+                    }).fail(function(error) {
+                        var errorcode = error && (error.errorcode || error.exception || error.error);
+                        var detail = errorcode ? ' Mã lỗi: ' + errorcode + '.' : '';
+                        if (error) { console.error('Kanban member-work request failed', error); }
+                        subtasksEl.innerHTML = '<div class="text-danger">Không tải được phần việc thành viên.' + escapeHtml(detail) + ' Hãy kiểm tra cập nhật Moodle/cache.</div>';
+                        contributionEl.innerHTML = '<div class="text-danger">Không tải được dữ liệu đóng góp.' + escapeHtml(detail) + '</div>';
+                    });
             }
 
             /**
@@ -772,11 +900,11 @@ define(['core/ajax', 'core/notification'], function(ajax, notification) {
                 if (approveButton) {
                     approveButton.disabled = true;
                     ajax.call([{
-                        methodname: 'mod_kanban_update_progress',
+                        methodname: 'mod_kanban_transition_card',
                         args: {
                             cardid: parseInt(detailModal.dataset.cardid, 10),
                             cmid: parseInt(cmid, 10),
-                            workflowstate: 'completed',
+                            to: 'completed',
                             submissionurl: document.getElementById('detail-submission-url-input').value.trim()
                         }
                     }])[0].done(function() {
@@ -801,25 +929,15 @@ define(['core/ajax', 'core/notification'], function(ajax, notification) {
                     }
                     revisionButton.disabled = true;
                     ajax.call([{
-                        methodname: 'mod_kanban_add_comment',
+                        methodname: 'mod_kanban_request_revision',
                         args: {
                             cardid: parseInt(detailModal.dataset.cardid, 10),
                             cmid: parseInt(cmid, 10),
                             comment: feedback
                         }
                     }])[0].done(function() {
-                        ajax.call([{
-                            methodname: 'mod_kanban_update_progress',
-                            args: {
-                                cardid: parseInt(detailModal.dataset.cardid, 10),
-                                cmid: parseInt(cmid, 10),
-                                workflowstate: 'inprogress',
-                                submissionurl: document.getElementById('detail-submission-url-input').value.trim()
-                            }
-                        }])[0].done(function() {
-                            window.location.href = M.cfg.wwwroot + '/mod/kanban/dashboard.php?id=' +
-                                parseInt(cmid, 10) + '&group=' + parseInt(currentGroupId || 0, 10);
-                        }).fail(notification.exception);
+                        window.location.href = M.cfg.wwwroot + '/mod/kanban/dashboard.php?id=' +
+                            parseInt(cmid, 10) + '&group=' + parseInt(currentGroupId || 0, 10);
                     }).fail(function(error) {
                         document.getElementById('detail-action-message').textContent =
                             (error && error.message) ? error.message : getString('errorgeneric');
@@ -915,6 +1033,167 @@ define(['core/ajax', 'core/notification'], function(ajax, notification) {
 
             // Use event delegation so handlers work even if elements are added later
             document.addEventListener('click', function(e) {
+                var tab = e.target.closest && e.target.closest('[data-contrib-tab]');
+                if (tab) {
+                    var iscontribution = tab.dataset.contribTab === 'contribution';
+                    document.getElementById('detail-subtasks-pane').classList.toggle('d-none', iscontribution);
+                    document.getElementById('detail-contribution-pane').classList.toggle('d-none', !iscontribution);
+                    document.querySelectorAll('[data-contrib-tab]').forEach(function(button) {
+                        button.classList.toggle('active', button === tab);
+                    });
+                    return;
+                }
+                var editMemberWork = e.target.closest && e.target.closest('[data-edit-memberwork]');
+                if (editMemberWork && currentContribution) {
+                    var editId = parseInt(editMemberWork.dataset.editMemberwork, 10);
+                    var editItem = currentContribution.subtasks.find(function(item) { return item.id === editId; });
+                    if (editItem) {
+                        document.getElementById('detail-subtask-title').value = editItem.title;
+                        document.getElementById('detail-subtask-description').value = editItem.description;
+                        document.getElementById('detail-subtask-assignee').value = editItem.assigneeid;
+                        document.getElementById('detail-subtask-duedate').value = editItem.duedate ? new Date(editItem.duedate * 1000).toISOString().slice(0, 10) : '';
+                        document.getElementById('detail-subtask-add').dataset.editSubtaskid = editId;
+                        document.getElementById('detail-subtask-add').textContent = 'Lưu thay đổi';
+                        document.getElementById('detail-memberwork-create').scrollIntoView({behavior: 'smooth', block: 'center'});
+                    }
+                    return;
+                }
+                if (e.target.matches('#detail-subtask-add')) {
+                    var title = document.getElementById('detail-subtask-title').value.trim();
+                    var assignee = parseInt(document.getElementById('detail-subtask-assignee').value, 10) || 0;
+                    var description = document.getElementById('detail-subtask-description').value.trim();
+                    var duevalue = document.getElementById('detail-subtask-duedate').value;
+                    var duedate = duevalue ? Math.floor(new Date(duevalue + 'T23:59:59').getTime() / 1000) : 0;
+                    var saveButton = document.getElementById('detail-subtask-add');
+                    var editSubtaskId = parseInt(saveButton.dataset.editSubtaskid, 10) || 0;
+                    if (!title || !assignee) { showContributionMessage('Nhập tên và chọn người phụ trách phần việc.', true); return; }
+                    saveButton.disabled = true;
+                    ajax.call([{methodname: 'mod_kanban_save_subtask', args: {
+                        cardid: parseInt(detailModal.dataset.cardid, 10), cmid: parseInt(cmid, 10), subtaskid: editSubtaskId,
+                        title: title, assigneeid: assignee, description: description, duedate: duedate
+                    }}])[0]
+                        .done(function() {
+                            document.getElementById('detail-subtask-title').value = '';
+                            document.getElementById('detail-subtask-description').value = '';
+                            document.getElementById('detail-subtask-duedate').value = '';
+                            delete saveButton.dataset.editSubtaskid;
+                            saveButton.textContent = 'Giao phần việc';
+                            showContributionMessage(getString(editSubtaskId ? 'memberwork_updated' : 'subtask_saved'), false);
+                            loadContribution(detailModal.dataset.cardid);
+                        })
+                        .fail(function(error) { showContributionMessage(error && error.message, true); })
+                        .always(function() { saveButton.disabled = false; });
+                    return;
+                }
+                var submitMemberWork = e.target.closest && e.target.closest('[data-memberwork-submit]');
+                if (submitMemberWork) {
+                    var submitId = parseInt(submitMemberWork.dataset.memberworkSubmit, 10);
+                    var resultContent = document.querySelector('[data-memberwork-content="' + submitId + '"]').value.trim();
+                    var resultUrl = document.querySelector('[data-memberwork-url="' + submitId + '"]').value.trim();
+                    var resultFiles = document.querySelector('[data-memberwork-files="' + submitId + '"]').files;
+                    submitMemberWork.disabled = true;
+                    var uploadPromise = Promise.resolve();
+                    if (resultFiles.length) {
+                        var memberWorkForm = new FormData();
+                        memberWorkForm.append('cmid', cmid);
+                        memberWorkForm.append('subtaskid', submitId);
+                        memberWorkForm.append('sesskey', M.cfg.sesskey);
+                        Array.from(resultFiles).forEach(function(file) { memberWorkForm.append('attachments[]', file); });
+                        uploadPromise = fetch(M.cfg.wwwroot + '/mod/kanban/upload_member_work_file.php', {
+                            method: 'POST', body: memberWorkForm, credentials: 'same-origin'
+                        }).then(function(response) {
+                            return response.json().then(function(data) {
+                                if (!response.ok || !data.status) { throw new Error(data.message || getString('errorgeneric')); }
+                            });
+                        });
+                    }
+                    uploadPromise.then(function() {
+                        return ajax.call([{methodname: 'mod_kanban_submit_member_work', args: {
+                            subtaskid: submitId, cmid: parseInt(cmid, 10), content: resultContent, url: resultUrl
+                        }}])[0];
+                    }).then(function() {
+                        showContributionMessage('Đã nộp phần việc thành công.', false);
+                        loadContribution(detailModal.dataset.cardid);
+                    }).catch(function(error) {
+                        showContributionMessage(error && error.message, true);
+                    }).finally(function() { submitMemberWork.disabled = false; });
+                    return;
+                }
+                var reviewWork = e.target.closest && e.target.closest('[data-memberwork-decision]');
+                if (reviewWork) {
+                    var reviewId = parseInt(reviewWork.dataset.subtaskid, 10);
+                    var reviewNote = document.querySelector('[data-memberwork-review-comment="' + reviewId + '"]').value.trim();
+                    if (reviewWork.dataset.memberworkDecision === 'revision' && !reviewNote) {
+                        showContributionMessage('Nhập nội dung cần bổ sung trước khi trả phần việc.', true);
+                        return;
+                    }
+                    reviewWork.disabled = true;
+                    ajax.call([{methodname: 'mod_kanban_review_member_work', args: {
+                        subtaskid: reviewId, cmid: parseInt(cmid, 10), decision: reviewWork.dataset.memberworkDecision, comment: reviewNote
+                    }}])[0].done(function() {
+                        showContributionMessage(reviewWork.dataset.memberworkDecision === 'accepted' ? 'Đã chấp nhận phần việc.' : 'Đã yêu cầu bổ sung phần việc.', false);
+                        loadContribution(detailModal.dataset.cardid);
+                    }).fail(function(error) {
+                        showContributionMessage(error && error.message, true);
+                    }).always(function() { reviewWork.disabled = false; });
+                    return;
+                }
+                var sendWorkMessage = e.target.closest && e.target.closest('[data-memberwork-message-send]');
+                if (sendWorkMessage) {
+                    var messageWorkId = parseInt(sendWorkMessage.dataset.memberworkMessageSend, 10);
+                    var messageInput = document.querySelector('[data-memberwork-message="' + messageWorkId + '"]');
+                    var messageText = messageInput ? messageInput.value.trim() : '';
+                    if (!messageText) { showContributionMessage('Nhập nội dung trao đổi.', true); return; }
+                    sendWorkMessage.disabled = true;
+                    ajax.call([{methodname: 'mod_kanban_send_member_work_message', args: {
+                        subtaskid: messageWorkId, cmid: parseInt(cmid, 10), message: messageText
+                    }}])[0].done(function() {
+                        showContributionMessage('Đã lưu tin nhắn trao đổi.', false);
+                        loadContribution(detailModal.dataset.cardid);
+                    }).fail(function(error) {
+                        showContributionMessage(error && error.message, true);
+                    }).always(function() { sendWorkMessage.disabled = false; });
+                    return;
+                }
+                var deleteWorkFile = e.target.closest && e.target.closest('[data-memberwork-file-delete]');
+                if (deleteWorkFile) {
+                    deleteWorkFile.disabled = true;
+                    ajax.call([{methodname: 'mod_kanban_delete_member_work_file', args: {
+                        subtaskid: parseInt(deleteWorkFile.dataset.memberworkFileDelete, 10),
+                        cmid: parseInt(cmid, 10), filehash: deleteWorkFile.dataset.filehash
+                    }}])[0].done(function() {
+                        showContributionMessage('Đã xóa tệp khỏi kết quả đang chỉnh sửa.', false);
+                        loadContribution(detailModal.dataset.cardid);
+                    }).fail(function(error) {
+                        showContributionMessage(error && error.message, true);
+                    }).always(function() { deleteWorkFile.disabled = false; });
+                    return;
+                }
+                if (e.target.matches('#detail-adjust-save')) {
+                    var adjustments = Array.from(document.querySelectorAll('[data-adjust-user]')).map(function(input) {
+                        return {userid: parseInt(input.dataset.adjustUser, 10), percent: parseFloat(input.value) || 0};
+                    });
+                    var note = document.getElementById('detail-adjust-note').value.trim();
+                    var total = adjustments.reduce(function(sum, item) { return sum + item.percent; }, 0);
+                    if (!note || Math.abs(total - 100) > 0.01) { showContributionMessage('Cần ghi lý do và tổng tỷ lệ đúng 100%.', true); return; }
+                    ajax.call([{methodname: 'mod_kanban_set_contribution_adjust', args: {cardid: parseInt(detailModal.dataset.cardid, 10), cmid: parseInt(cmid, 10), adjustments: adjustments, note: note}}])[0]
+                        .done(function() {
+                            showContributionMessage(getString('contribution_adjustment_saved'), false);
+                            loadContribution(detailModal.dataset.cardid);
+                        })
+                        .fail(function(error) { showContributionMessage(error && error.message, true); });
+                    return;
+                }
+                var deleteSubtask = e.target.closest && e.target.closest('[data-subtask-delete]');
+                if (deleteSubtask) {
+                    ajax.call([{methodname: 'mod_kanban_delete_subtask', args: {subtaskid: parseInt(deleteSubtask.dataset.subtaskDelete, 10), cmid: parseInt(cmid, 10)}}])[0]
+                        .done(function() {
+                            showContributionMessage(getString('subtask_deleted'), false);
+                            loadContribution(detailModal.dataset.cardid);
+                        })
+                        .fail(function(error) { showContributionMessage(error && error.message, true); });
+                    return;
+                }
                 var btn = e.target.closest && e.target.closest('.btn-open-modal');
                 if (btn) {
                     e.preventDefault();
@@ -932,6 +1211,22 @@ define(['core/ajax', 'core/notification'], function(ajax, notification) {
                     return;
                 }
 
+            });
+
+            document.addEventListener('change', function(e) {
+                var checkbox = e.target.closest && e.target.closest('[data-subtask-toggle]');
+                if (!checkbox) { return; }
+                checkbox.disabled = true;
+                ajax.call([{methodname: 'mod_kanban_toggle_subtask', args: {subtaskid: parseInt(checkbox.dataset.subtaskToggle, 10), cmid: parseInt(cmid, 10)}}])[0]
+                    .done(function() {
+                        showContributionMessage(getString('subtask_updated'), false);
+                        loadContribution(detailModal.dataset.cardid);
+                    })
+                    .fail(function(error) {
+                        checkbox.checked = !checkbox.checked;
+                        checkbox.disabled = false;
+                        showContributionMessage(error && error.message, true);
+                    });
             });
 
             // ==========================================

@@ -222,5 +222,250 @@ function xmldb_kanban_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026120801, 'kanban');
     }
 
+    if ($oldversion < 2026121100) {
+        $table = new xmldb_table('kanban_cards');
+        $field = new xmldb_field('priority', XMLDB_TYPE_CHAR, '20', null, XMLDB_NOTNULL, null, 'medium', 'duedate');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+
+        $commentstable = new xmldb_table('kanban_card_comments');
+        $commentsidx = new xmldb_index('cardid_idx', XMLDB_INDEX_NOTUNIQUE, ['cardid']);
+        if (!$dbman->index_exists($commentstable, $commentsidx)) {
+            $dbman->add_index($commentstable, $commentsidx);
+        }
+
+        $historytable = new xmldb_table('kanban_card_history');
+        $historyidx = new xmldb_index('cardid_time_idx', XMLDB_INDEX_NOTUNIQUE, ['cardid', 'timecreated']);
+        if (!$dbman->index_exists($historytable, $historyidx)) {
+            $dbman->add_index($historytable, $historyidx);
+        }
+
+        $historyuseractionidx = new xmldb_index('card_user_action_idx', XMLDB_INDEX_NOTUNIQUE, ['cardid', 'userid', 'action']);
+        if (!$dbman->index_exists($historytable, $historyuseractionidx)) {
+            $dbman->add_index($historytable, $historyuseractionidx);
+        }
+
+        $kanbantable = new xmldb_table('kanban');
+        $kanbanfields = [
+            new xmldb_field('contrib_w_subtask', XMLDB_TYPE_INTEGER, '3', null, XMLDB_NOTNULL, null, 50, 'assignmentid'),
+            new xmldb_field('contrib_w_time', XMLDB_TYPE_INTEGER, '3', null, XMLDB_NOTNULL, null, 30, 'contrib_w_subtask'),
+            new xmldb_field('contrib_w_activity', XMLDB_TYPE_INTEGER, '3', null, XMLDB_NOTNULL, null, 20, 'contrib_w_time'),
+            new xmldb_field('contrib_show_students', XMLDB_TYPE_INTEGER, '1', null, XMLDB_NOTNULL, null, 1, 'contrib_w_activity'),
+            new xmldb_field('contrib_silent_days', XMLDB_TYPE_INTEGER, '3', null, XMLDB_NOTNULL, null, 7, 'contrib_show_students'),
+        ];
+        foreach ($kanbanfields as $kanbanfield) {
+            if (!$dbman->field_exists($kanbantable, $kanbanfield)) {
+                $dbman->add_field($kanbantable, $kanbanfield);
+            }
+        }
+
+        upgrade_mod_savepoint(true, 2026121100, 'kanban');
+    }
+
+    if ($oldversion < 2026121101) {
+        $coltable = new xmldb_table('kanban_columns');
+        $statekeyfield = new xmldb_field('statekey', XMLDB_TYPE_CHAR, '20', null, XMLDB_NOTNULL, null, '', 'wip_limit');
+        if (!$dbman->field_exists($coltable, $statekeyfield)) {
+            $dbman->add_field($coltable, $statekeyfield);
+        }
+
+        // Map existing columns to statekeys by sortorder.
+        foreach ($DB->get_records('kanban', null, '', 'id') as $kanban) {
+            $cols = array_values($DB->get_records('kanban_columns', ['kanbanid' => $kanban->id], 'sortorder ASC, id ASC'));
+            if (count($cols) >= 3) {
+                $DB->set_field('kanban_columns', 'statekey', 'notstarted', ['id' => $cols[0]->id]);
+                $DB->set_field('kanban_columns', 'statekey', 'inprogress', ['id' => $cols[1]->id]);
+                $DB->set_field('kanban_columns', 'statekey', 'completed', ['id' => $cols[count($cols) - 1]->id]);
+            }
+        }
+
+        $cardtable = new xmldb_table('kanban_cards');
+        $cardfields = [
+            new xmldb_field('submittedby', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, 0, 'workflow_state'),
+            new xmldb_field('submittedtime', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, 0, 'submittedby'),
+            new xmldb_field('reviewedby', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, 0, 'submittedtime'),
+            new xmldb_field('reviewedtime', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, 0, 'reviewedby'),
+            new xmldb_field('revisioncount', XMLDB_TYPE_INTEGER, '5', null, XMLDB_NOTNULL, null, 0, 'reviewedtime'),
+        ];
+        foreach ($cardfields as $field) {
+            if (!$dbman->field_exists($cardtable, $field)) {
+                $dbman->add_field($cardtable, $field);
+            }
+        }
+
+        $notifiedtable = new xmldb_table('kanban_notified');
+        $notifiedtable->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE);
+        $notifiedtable->add_field('cardid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL);
+        $notifiedtable->add_field('userid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL);
+        $notifiedtable->add_field('type', XMLDB_TYPE_CHAR, '30', null, XMLDB_NOTNULL);
+        $notifiedtable->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, 0);
+        $notifiedtable->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+        $notifiedtable->add_index('card_user_type_unique', XMLDB_INDEX_UNIQUE, ['cardid', 'userid', 'type']);
+        if (!$dbman->table_exists($notifiedtable)) {
+            $dbman->create_table($notifiedtable);
+        }
+
+        upgrade_mod_savepoint(true, 2026121101, 'kanban');
+    }
+
+
+    if ($oldversion < 2026121102) {
+        $tables = [];
+        $subtasks = new xmldb_table('kanban_card_subtasks');
+        $subtasks->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE);
+        $subtasks->add_field('cardid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL);
+        $subtasks->add_field('title', XMLDB_TYPE_CHAR, '255', null, XMLDB_NOTNULL);
+        $subtasks->add_field('assigneeid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, 0);
+        $subtasks->add_field('weight', XMLDB_TYPE_INTEGER, '2', null, XMLDB_NOTNULL, null, 1);
+        $subtasks->add_field('done', XMLDB_TYPE_INTEGER, '1', null, XMLDB_NOTNULL, null, 0);
+        $subtasks->add_field('donebyid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, 0);
+        $subtasks->add_field('donetime', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, 0);
+        $subtasks->add_field('sortorder', XMLDB_TYPE_INTEGER, '5', null, XMLDB_NOTNULL, null, 0);
+        $subtasks->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, 0);
+        $subtasks->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+        // An explicit index is sufficient for Moodle's query needs. Some supported
+        // MariaDB/MySQL versions reject this FK name when XMLDB creates card_idx.
+        $subtaskcardindex = new xmldb_index('card_idx', XMLDB_INDEX_NOTUNIQUE, ['cardid']);
+        $subtasks->add_index('card_idx', XMLDB_INDEX_NOTUNIQUE, ['cardid']);
+        $tables[] = $subtasks;
+
+        $timelog = new xmldb_table('kanban_time_log');
+        $timelog->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE);
+        $timelog->add_field('cardid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL);
+        $timelog->add_field('userid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL);
+        $timelog->add_field('minutes', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL);
+        $timelog->add_field('note', XMLDB_TYPE_CHAR, '255', null, null);
+        $timelog->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, 0);
+        $timelog->add_field('source', XMLDB_TYPE_CHAR, '10', null, XMLDB_NOTNULL, null, 'manual');
+        $timelog->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+        $timelog->add_key('fk_timelog_card', XMLDB_KEY_FOREIGN, ['cardid'], 'kanban_cards', ['id']);
+        $timelog->add_index('card_user_idx', XMLDB_INDEX_NOTUNIQUE, ['cardid', 'userid']);
+        $tables[] = $timelog;
+
+        $adjust = new xmldb_table('kanban_contrib_adjust');
+        $adjust->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE);
+        $adjust->add_field('cardid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL);
+        $adjust->add_field('userid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL);
+        $adjust->add_field('percent', XMLDB_TYPE_NUMBER, '5, 2', null, XMLDB_NOTNULL, null, 0);
+        $adjust->add_field('note', XMLDB_TYPE_TEXT, null, null, XMLDB_NOTNULL);
+        $adjust->add_field('setby', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL);
+        $adjust->add_field('timemodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, 0);
+        $adjust->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+        $adjust->add_key('fk_adjust_card', XMLDB_KEY_FOREIGN, ['cardid'], 'kanban_cards', ['id']);
+        $adjust->add_index('card_user_unique', XMLDB_INDEX_UNIQUE, ['cardid', 'userid']);
+        $tables[] = $adjust;
+
+        foreach ($tables as $newtable) {
+            if (!$dbman->table_exists($newtable)) {
+                $dbman->create_table($newtable);
+            }
+        }
+        // Remove the legacy FK declaration if a partially completed attempt left it behind.
+        $subtaskcardkey = new xmldb_key('fk_subtask_card', XMLDB_KEY_FOREIGN, ['cardid'], 'kanban_cards', ['id']);
+        if ($dbman->table_exists($subtasks) && $dbman->key_exists($subtasks, $subtaskcardkey)) {
+            $dbman->drop_key($subtasks, $subtaskcardkey);
+        }
+        // A failed earlier upgrade can leave the table present but without its index.
+        if ($dbman->table_exists($subtasks) && !$dbman->index_exists($subtasks, $subtaskcardindex)) {
+            $dbman->add_index($subtasks, $subtaskcardindex);
+        }
+        upgrade_mod_savepoint(true, 2026121102, 'kanban');
+    }
+
+    if ($oldversion < 2026121103) {
+        // Evolve legacy weighted subtasks into member-owned deliverables.
+        $deliverabletable = new xmldb_table('kanban_card_subtasks');
+        $deliverablefields = [
+            new xmldb_field('description', XMLDB_TYPE_TEXT, null, null, null, null, null, 'timecreated'),
+            new xmldb_field('duedate', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, 0, 'description'),
+            new xmldb_field('status', XMLDB_TYPE_CHAR, '20', null, XMLDB_NOTNULL, null, 'unassigned', 'duedate'),
+            new xmldb_field('submissioncontent', XMLDB_TYPE_TEXT, null, null, null, null, null, 'status'),
+            new xmldb_field('submissionurl', XMLDB_TYPE_CHAR, '255', null, XMLDB_NOTNULL, null, '', 'submissioncontent'),
+            new xmldb_field('submittedbyid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, 0, 'submissionurl'),
+            new xmldb_field('submittedtime', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, 0, 'submittedbyid'),
+            new xmldb_field('reviewedbyid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, 0, 'submittedtime'),
+            new xmldb_field('reviewedtime', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, 0, 'reviewedbyid'),
+            new xmldb_field('reviewcomment', XMLDB_TYPE_TEXT, null, null, null, null, null, 'reviewedtime'),
+        ];
+        foreach ($deliverablefields as $field) {
+            if (!$dbman->field_exists($deliverabletable, $field)) {
+                $dbman->add_field($deliverabletable, $field);
+            }
+        }
+
+        // Preserve old completed checkboxes as accepted legacy records.
+        $DB->set_field('kanban_card_subtasks', 'status', 'accepted', ['done' => 1]);
+        $DB->set_field('kanban_card_subtasks', 'status', 'unassigned', ['assigneeid' => 0, 'done' => 0]);
+        $DB->execute("UPDATE {kanban_card_subtasks}
+                         SET submittedbyid = donebyid, submittedtime = donetime,
+                             reviewedbyid = donebyid, reviewedtime = donetime
+                       WHERE done = 1");
+
+        $adjusthistory = new xmldb_table('kanban_contrib_adjust_history');
+        $adjusthistory->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE);
+        $adjusthistory->add_field('cardid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL);
+        $adjusthistory->add_field('userid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL);
+        $adjusthistory->add_field('percent', XMLDB_TYPE_NUMBER, '5, 2', null, XMLDB_NOTNULL, null, 0);
+        $adjusthistory->add_field('note', XMLDB_TYPE_TEXT, null, null, XMLDB_NOTNULL);
+        $adjusthistory->add_field('setby', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL);
+        $adjusthistory->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, 0);
+        $adjusthistory->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+        $adjusthistory->add_key('fk_adjusthist_card', XMLDB_KEY_FOREIGN, ['cardid'], 'kanban_cards', ['id']);
+        $adjusthistory->add_index('card_user_time_idx', XMLDB_INDEX_NOTUNIQUE, ['cardid', 'userid', 'timecreated']);
+        if (!$dbman->table_exists($adjusthistory)) {
+            $dbman->create_table($adjusthistory);
+        }
+
+        // Seed an auditable history row for current teacher overrides.
+        if ($DB->get_manager()->table_exists(new xmldb_table('kanban_contrib_adjust'))) {
+            foreach ($DB->get_records('kanban_contrib_adjust') as $adjustment) {
+                $exists = $DB->record_exists('kanban_contrib_adjust_history', [
+                    'cardid' => $adjustment->cardid,
+                    'userid' => $adjustment->userid,
+                    'setby' => $adjustment->setby,
+                    'timecreated' => $adjustment->timemodified,
+                ]);
+                if (!$exists) {
+                    $DB->insert_record('kanban_contrib_adjust_history', (object)[
+                        'cardid' => $adjustment->cardid,
+                        'userid' => $adjustment->userid,
+                        'percent' => $adjustment->percent,
+                        'note' => $adjustment->note,
+                        'setby' => $adjustment->setby,
+                        'timecreated' => $adjustment->timemodified,
+                    ]);
+                }
+            }
+        }
+
+        upgrade_mod_savepoint(true, 2026121103, 'kanban');
+    }
+
+    if ($oldversion < 2026121300) {
+        $messages = new xmldb_table('kanban_member_work_messages');
+        $messages->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE);
+        $messages->add_field('subtaskid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL);
+        $messages->add_field('userid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL);
+        $messages->add_field('message', XMLDB_TYPE_TEXT, null, null, XMLDB_NOTNULL);
+        $messages->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, 0);
+        $messages->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+        $messages->add_index('subtask_time_idx', XMLDB_INDEX_NOTUNIQUE, ['subtaskid', 'timecreated']);
+        if (!$dbman->table_exists($messages)) {
+            $dbman->create_table($messages);
+        } else {
+            $messageindex = new xmldb_index('subtask_time_idx', XMLDB_INDEX_NOTUNIQUE, ['subtaskid', 'timecreated']);
+            if (!$dbman->index_exists($messages, $messageindex)) {
+                $dbman->add_index($messages, $messageindex);
+            }
+        }
+        upgrade_mod_savepoint(true, 2026121300, 'kanban');
+    }
+
+    if ($oldversion < 2026121301) {
+        // Refresh capability labels and the external service registry after UI/API policy changes.
+        upgrade_mod_savepoint(true, 2026121301, 'kanban');
+    }
+
     return true;
 }

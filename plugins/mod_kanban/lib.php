@@ -34,9 +34,9 @@ function kanban_ensure_default_columns($kanbanid) {
     }
 
     $defaultcolumns = [
-        ['title' => get_string('column_todo', 'mod_kanban'), 'color' => '#f1f2f4'],
-        ['title' => get_string('column_inprogress', 'mod_kanban'), 'color' => '#e9f2ff'],
-        ['title' => get_string('column_done', 'mod_kanban'), 'color' => '#e3fcef'],
+        ['title' => get_string('column_todo', 'mod_kanban'), 'color' => '#f1f2f4', 'statekey' => 'notstarted'],
+        ['title' => get_string('column_inprogress', 'mod_kanban'), 'color' => '#e9f2ff', 'statekey' => 'inprogress'],
+        ['title' => get_string('column_done', 'mod_kanban'), 'color' => '#e3fcef', 'statekey' => 'completed'],
     ];
     foreach ($defaultcolumns as $position => $column) {
         $record = (object)[
@@ -45,6 +45,7 @@ function kanban_ensure_default_columns($kanbanid) {
             'color' => $column['color'],
             'sortorder' => $position,
             'wip_limit' => 0,
+            'statekey' => $column['statekey'],
         ];
         $DB->insert_record('kanban_columns', $record);
     }
@@ -324,6 +325,7 @@ function kanban_delete_instance($id) {
         $fs->delete_area_files($context->id, 'mod_kanban', 'intro', 0);
         $fs->delete_area_files($context->id, 'mod_kanban', 'card_attachments');
         $fs->delete_area_files($context->id, 'mod_kanban', 'submission_files');
+        $fs->delete_area_files($context->id, 'mod_kanban', 'member_work_submission');
     }
 
     $cardids = $DB->get_fieldset_select('kanban_cards', 'id', 'kanbanid = :kanbanid', ['kanbanid' => $id]);
@@ -332,6 +334,14 @@ function kanban_delete_instance($id) {
         $DB->delete_records_select('kanban_card_assignees', "cardid $insql", $inparams);
         $DB->delete_records_select('kanban_card_comments', "cardid $insql", $inparams);
         $DB->delete_records_select('kanban_card_history', "cardid $insql", $inparams);
+        $subtaskids = $DB->get_fieldset_select('kanban_card_subtasks', 'id', "cardid $insql", $inparams);
+        if ($subtaskids) {
+            [$workinsql, $workparams] = $DB->get_in_or_equal($subtaskids, SQL_PARAMS_NAMED, 'workmessages');
+            $DB->delete_records_select('kanban_member_work_messages', "subtaskid $workinsql", $workparams);
+        }
+        foreach (['kanban_card_subtasks', 'kanban_time_log', 'kanban_contrib_adjust', 'kanban_contrib_adjust_history'] as $table) {
+            $DB->delete_records_select($table, "cardid $insql", $inparams);
+        }
     }
 
     $DB->delete_records('kanban_members', ['kanbanid' => $id]);
@@ -615,7 +625,7 @@ function kanban_get_accessible_card_attachment($course, $cm, $context, $filearea
         return false;
     }
 
-    if (!in_array($filearea, ['card_attachments', 'submission_files'], true)) {
+    if (!in_array($filearea, ['card_attachments', 'submission_files', 'member_work_submission'], true)) {
         return false;
     }
 
@@ -623,7 +633,25 @@ function kanban_get_accessible_card_attachment($course, $cm, $context, $filearea
     kanban_require_single_group_membership($cm);
 
     $itemid = (int)array_shift($args);
-    $card = $DB->get_record('kanban_cards', ['id' => $itemid], '*', MUST_EXIST);
+    if ($filearea === 'member_work_submission') {
+        $work = $DB->get_record('kanban_card_subtasks', ['id' => $itemid], '*', MUST_EXIST);
+        $card = $DB->get_record('kanban_cards', ['id' => $work->cardid], '*', MUST_EXIST);
+        $isassignee = (int)$work->assigneeid === (int)$USER->id;
+        $isleader = !empty($card->group_leaderid) && (int)$card->group_leaderid === (int)$USER->id;
+        $isteacher = has_capability('mod/kanban:reviewmemberwork', $context) ||
+            has_capability('mod/kanban:viewcontribution', $context) ||
+            has_capability('mod/kanban:managecards', $context) ||
+            has_capability('mod/kanban:viewdashboard', $context) ||
+            has_capability('moodle/site:accessallgroups', $context);
+        if ($isteacher && $work->status !== 'accepted') {
+            return false;
+        }
+        if (!$isassignee && !$isleader && !$isteacher) {
+            return false;
+        }
+    } else {
+        $card = $DB->get_record('kanban_cards', ['id' => $itemid], '*', MUST_EXIST);
+    }
     if (!kanban_user_has_group_access($cm, $card->groupid, $context) && !has_capability('moodle/site:accessallgroups', $context)) {
         return false;
     }
@@ -668,6 +696,37 @@ function kanban_get_card_assignee_ids($cardid) {
     }
 
     return array_values(array_unique($assigneeids));
+}
+
+/**
+ * Return the member roster eligible for deliverables and contribution on a card.
+ * Group work belongs to every member of its Moodle group, even when the parent
+ * card itself is assigned to only one representative.
+ *
+ * @param stdClass $card Parent Kanban card.
+ * @return int[] User IDs.
+ */
+function kanban_get_card_member_ids($card) {
+    static $groupmembercache = [];
+
+    $groupid = (int)($card->groupid ?? 0);
+    if ($groupid > 0) {
+        if (!array_key_exists($groupid, $groupmembercache)) {
+            $groupmembercache[$groupid] = [];
+            foreach (groups_get_members($groupid, 'u.id', 'u.id ASC') as $member) {
+                $groupmembercache[$groupid][] = (int)$member->id;
+            }
+        }
+        if ($groupmembercache[$groupid]) {
+            return $groupmembercache[$groupid];
+        }
+    }
+
+    $memberids = kanban_get_card_assignee_ids((int)$card->id);
+    if (!$memberids && !empty($card->assigned_to)) {
+        $memberids[] = (int)$card->assigned_to;
+    }
+    return array_values(array_unique(array_map('intval', $memberids)));
 }
 
 /**
@@ -837,6 +896,25 @@ function kanban_get_workflow_column_ids($kanbanid) {
     global $DB;
 
     $columns = array_values($DB->get_records('kanban_columns', ['kanbanid' => (int)$kanbanid], 'sortorder ASC, id ASC'));
+    if (empty($columns)) {
+        return [];
+    }
+
+    $mapped = [];
+    foreach ($columns as $col) {
+        if (!empty($col->statekey)) {
+            $mapped[$col->statekey] = (int)$col->id;
+        }
+    }
+    if (!empty($mapped['notstarted']) && !empty($mapped['inprogress']) && !empty($mapped['completed'])) {
+        return [
+            'todo' => $mapped['notstarted'],
+            'inprogress' => $mapped['inprogress'],
+            'review' => $mapped['review'] ?? $mapped['inprogress'],
+            'done' => $mapped['completed'],
+        ];
+    }
+
     if (count($columns) < 3) {
         return [];
     }
@@ -844,6 +922,7 @@ function kanban_get_workflow_column_ids($kanbanid) {
     return [
         'todo' => (int)$columns[0]->id,
         'inprogress' => (int)$columns[1]->id,
+        'review' => (int)$columns[1]->id,
         'done' => (int)$columns[count($columns) - 1]->id,
     ];
 }
