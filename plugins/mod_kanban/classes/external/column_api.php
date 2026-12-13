@@ -83,6 +83,7 @@ class column_api extends external_api {
             'color' => $params['color'],
             'sortorder' => ((int)$maxorder) + 1,
             'wip_limit' => $params['wip_limit'],
+            'statekey' => '',
         ];
         return ['status' => true, 'columnid' => $DB->insert_record('kanban_columns', $column)];
     }

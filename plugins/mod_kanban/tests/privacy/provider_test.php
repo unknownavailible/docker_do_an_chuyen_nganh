@@ -69,7 +69,7 @@ final class provider_test extends \core_privacy\tests\provider_testcase {
     public function test_get_metadata(): void {
         $collection = provider::get_metadata(new collection('mod_kanban'));
         $tables = $collection->get_collection();
-        $this->assertCount(7, $tables);
+        $this->assertCount(12, $tables);
         $fieldsbytable = [];
         foreach ($tables as $table) {
             $fieldsbytable[$table->get_name()] = $table->get_privacy_fields();
@@ -79,6 +79,12 @@ final class provider_test extends \core_privacy\tests\provider_testcase {
         $this->assertArrayHasKey('assigned_to', $fieldsbytable['kanban_cards']);
         $this->assertArrayHasKey('comment', $fieldsbytable['kanban_card_comments']);
         $this->assertArrayHasKey('details', $fieldsbytable['kanban_card_history']);
+        $this->assertArrayHasKey('assigneeid', $fieldsbytable['kanban_card_subtasks']);
+        $this->assertArrayHasKey('submissioncontent', $fieldsbytable['kanban_card_subtasks']);
+        $this->assertArrayHasKey('message', $fieldsbytable['kanban_member_work_messages']);
+        $this->assertArrayHasKey('minutes', $fieldsbytable['kanban_time_log']);
+        $this->assertArrayHasKey('percent', $fieldsbytable['kanban_contrib_adjust']);
+        $this->assertArrayHasKey('setby', $fieldsbytable['kanban_contrib_adjust_history']);
     }
 
     /**

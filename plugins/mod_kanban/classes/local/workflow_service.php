@@ -1,0 +1,207 @@
+<?php
+// This file is part of Moodle - https://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+namespace mod_kanban\local;
+
+/**
+ * Central workflow state machine and transition service for Kanban cards.
+ *
+ * @package    mod_kanban
+ * @copyright  2026 Huynh Thanh
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+class workflow_service {
+    /** @var string[] Valid workflow states. */
+    public const STATES = ['notstarted', 'inprogress', 'review', 'revision', 'completed'];
+
+    /**
+     * Return allowed target states for the current user on a card.
+     *
+     * @param \stdClass $card Card record.
+     * @param \stdClass $cm Course module.
+     * @param \context_module $context Module context.
+     * @return string[]
+     */
+    public static function get_allowed_transitions(\stdClass $card, \stdClass $cm, \context_module $context): array {
+        $current = $card->workflow_state ?? 'notstarted';
+        $canmanage = has_capability('mod/kanban:managecards', $context);
+        $canupdate = \kanban_can_update_card_progress($card, $cm, $context);
+        $cansubmit = \kanban_can_submit_group_work($card, $cm, $context);
+
+        $allowed = [];
+        switch ($current) {
+            case 'notstarted':
+                if ($canupdate || $canmanage) {
+                    $allowed[] = 'inprogress';
+                }
+                break;
+            case 'inprogress':
+            case 'revision':
+                if ($cansubmit || $canmanage) {
+                    $allowed[] = 'review';
+                }
+                if ($canmanage) {
+                    $allowed[] = 'completed';
+                }
+                break;
+            case 'review':
+                if ($canmanage) {
+                    $allowed[] = 'completed';
+                    $allowed[] = 'revision';
+                }
+                if ($cansubmit || $canmanage) {
+                    $allowed[] = 'inprogress';
+                }
+                break;
+            case 'completed':
+                if ($canmanage) {
+                    $allowed[] = 'inprogress';
+                }
+                break;
+        }
+
+        return array_values(array_unique($allowed));
+    }
+
+    /**
+     * Apply a workflow state transition atomically with WIP, optimistic locking, and audit logging.
+     *
+     * @param \stdClass $card Card record.
+     * @param \stdClass $kanban Kanban record.
+     * @param \stdClass $cm Course module.
+     * @param \context_module $context Module context.
+     * @param string $tostate Target workflow state.
+     * @param int $expectedmodified Expected timemodified for optimistic locking (0 to skip).
+     * @param string $comment Optional/required comment (required for revision).
+     * @param string|null $submissionurl Optional submission URL.
+     * @return \stdClass Updated card record.
+     */
+    public static function apply_transition(
+        \stdClass $card,
+        \stdClass $kanban,
+        \stdClass $cm,
+        \context_module $context,
+        string $tostate,
+        int $expectedmodified = 0,
+        string $comment = '',
+        ?string $submissionurl = null
+    ): \stdClass {
+        global $DB, $USER;
+
+        if (!in_array($tostate, self::STATES, true)) {
+            throw new \invalid_parameter_exception('Invalid workflow state');
+        }
+
+        if ($expectedmodified > 0 && (int)$card->timemodified !== $expectedmodified) {
+            throw new \moodle_exception('error_conflict', 'mod_kanban');
+        }
+
+        $allowed = self::get_allowed_transitions($card, $cm, $context);
+        if (!in_array($tostate, $allowed, true)) {
+            throw new \required_capability_exception($context, 'mod/kanban:updateprogress', 'nopermissions', '');
+        }
+
+        $trimmedcomment = trim($comment);
+        if ($tostate === 'revision' && $trimmedcomment === '') {
+            throw new \moodle_exception('revisioncommentrequired', 'mod_kanban');
+        }
+
+        if ($tostate === 'review') {
+            $effectiveurl = $submissionurl !== null ? trim($submissionurl) : trim((string)($card->submission_url ?? ''));
+            $hasfiles = count(get_file_storage()->get_area_files(
+                $context->id,
+                'mod_kanban',
+                'submission_files',
+                $card->id,
+                'id',
+                false
+            )) > 0;
+            if ($effectiveurl === '' && !$hasfiles) {
+                throw new \moodle_exception('error_submission_required', 'mod_kanban');
+            }
+        }
+
+        $transaction = $DB->start_delegated_transaction();
+
+        $workflowcolumns = \kanban_get_workflow_column_ids($kanban->id);
+        $targetcolumnid = (int)$card->columnid;
+        if ($workflowcolumns) {
+            if ($tostate === 'notstarted') {
+                $targetcolumnid = $workflowcolumns['todo'];
+            } else if ($tostate === 'inprogress' || $tostate === 'revision') {
+                $targetcolumnid = $workflowcolumns['inprogress'];
+            } else if ($tostate === 'review') {
+                $targetcolumnid = $workflowcolumns['review'] ?? $workflowcolumns['inprogress'];
+            } else if ($tostate === 'completed') {
+                $targetcolumnid = $workflowcolumns['done'];
+            }
+        }
+
+        if ($targetcolumnid !== (int)$card->columnid) {
+            $targetcolumn = $DB->get_record('kanban_columns', [
+                'id' => $targetcolumnid,
+                'kanbanid' => $kanban->id,
+            ], '*', MUST_EXIST);
+            if (!\kanban_check_wip_limit($targetcolumn, $kanban->id, $card->groupid)) {
+                throw new \moodle_exception('errorwiplimit', 'mod_kanban', '', (object)[
+                    'column' => format_string($targetcolumn->title),
+                    'limit' => (int)$targetcolumn->wip_limit,
+                ]);
+            }
+            $card->columnid = $targetcolumnid;
+        }
+
+        $now = time();
+        $card->workflow_state = $tostate;
+        if ($submissionurl !== null) {
+            $card->submission_url = trim($submissionurl);
+        }
+        if ($tostate === 'review') {
+            $card->submittedby = (int)$USER->id;
+            $card->submittedtime = $now;
+        } else if ($tostate === 'completed' || $tostate === 'revision') {
+            $card->reviewedby = (int)$USER->id;
+            $card->reviewedtime = $now;
+            if ($tostate === 'revision') {
+                $card->revisioncount = (int)($card->revisioncount ?? 0) + 1;
+            }
+        }
+        $card->timemodified = $now;
+        $DB->update_record('kanban_cards', $card);
+
+        if ($trimmedcomment !== '' && $DB->get_manager()->table_exists('kanban_card_comments')) {
+            $commentrecord = (object)[
+                'cardid' => $card->id,
+                'userid' => (int)$USER->id,
+                'comment' => $trimmedcomment,
+                'timecreated' => $now,
+            ];
+            $commentid = $DB->insert_record('kanban_card_comments', $commentrecord);
+            \mod_kanban\event\comment_created::create([
+                'objectid' => $commentid,
+                'context' => $context,
+                'other' => ['cardid' => $card->id, 'kanbanid' => $kanban->id],
+            ])->trigger();
+        }
+
+        \kanban_log_card_change($card->id, $tostate === 'revision' ? 'revision' : 'progress', $tostate);
+        $transaction->allow_commit();
+
+        \kanban_notify_card_assignees($card, $cm, 'updated');
+
+        return $card;
+    }
+}

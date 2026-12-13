@@ -1,4 +1,7 @@
 <div class="container-fluid px-0 mt-3">
+    {{#contributiontablesmissing}}
+    <div class="alert alert-warning" role="alert">{{#str}}dbtablesmissing, mod_kanban{{/str}}</div>
+    {{/contributiontablesmissing}}
     {{#assignmentprogress}}
     <div class="card shadow-sm border-0 mb-4">
         <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
@@ -147,6 +150,31 @@
         </div>
     </div>
     {{/showcharts}}
+
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-header bg-white py-3"><h5 class="mb-0 fw-bold">{{strings.healthtitle}}</h5></div>
+        <div class="card-body"><div class="row g-3">
+            {{#hasgrouphealth}}{{#grouphealth}}
+            <div class="col-md-6 col-xl-4"><div class="border rounded p-3 h-100">
+                <div class="d-flex justify-content-between"><strong>{{name}}</strong><span class="badge {{healthclass}}">{{healthlabel}}</span></div>
+                <div class="progress my-2"><div class="progress-bar" style="width:{{progress}}%" role="progressbar" aria-valuenow="{{progress}}"></div></div>
+                <small class="text-muted">{{progress}}% · {{done}}/{{cards}} thẻ hoàn thành · {{review}} chờ duyệt · {{overdue}} quá hạn</small>
+            </div></div>
+            {{/grouphealth}}{{/hasgrouphealth}}
+            {{^hasgrouphealth}}<div class="col text-muted">{{strings.nodata}}</div>{{/hasgrouphealth}}
+        </div></div>
+    </div>
+
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+            <h5 class="mb-0 fw-bold">{{strings.contributiontitle}}</h5><a class="btn btn-sm btn-outline-primary" href="{{csvurl}}">{{strings.exportcsv}}</a>
+        </div>
+        <div class="card-body p-0"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
+            <thead class="table-light"><tr><th>{{strings.group}}</th><th>{{strings.thmember}}</th><th>Tỷ lệ GV điều chỉnh</th><th>{{strings.thtasks}}</th><th>Được chấp nhận/tổng phần việc</th><th>Đã nộp (gồm đã duyệt)</th><th>Cần bổ sung</th><th>{{strings.thlastactive}}</th></tr></thead>
+            <tbody>{{^hascontributionrows}}<tr><td colspan="8" class="text-center text-muted py-4">{{strings.nodata}}</td></tr>{{/hascontributionrows}}
+            {{#contributionrows}}<tr><td>{{group}}</td><td class="fw-semibold">{{name}} {{#warning}}<span class="badge bg-warning text-dark">{{warning}}</span>{{/warning}}</td><td>{{#hasadjusted}}{{percent}}%{{/hasadjusted}}{{^hasadjusted}}—{{/hasadjusted}}</td><td>{{cards}}</td><td>{{subtasks}}</td><td>{{submitted}}</td><td>{{needsrevision}}</td><td>{{lastactive}}</td></tr>{{/contributionrows}}</tbody>
+        </table></div></div>
+    </div>
 
     <!-- Danh sách bài học viên đã gửi để giáo viên duyệt -->
     <div class="card shadow-sm border-0 mb-4">

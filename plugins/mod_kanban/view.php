@@ -27,6 +27,7 @@ require_once(__DIR__ . '/lib.php');
 
 $id = required_param('id', PARAM_INT);
 $requestedcardid = optional_param('cardid', 0, PARAM_INT);
+$ignoregroup = optional_param('ignoregroup', 0, PARAM_BOOL);
 
 $cm = get_coursemodule_from_id('kanban', $id, 0, false, MUST_EXIST);
 $course = $DB->get_record('course', ['id' => $cm->course], '*', MUST_EXIST);
@@ -44,7 +45,7 @@ $PAGE->set_heading(format_string($course->fullname));
 $PAGE->set_context($context);
 $PAGE->requires->css(new moodle_url('/mod/kanban/styles.css', ['v' => '2026120802']));
 
-$currentgroup = groups_get_activity_group($cm, true);
+$currentgroup = $ignoregroup ? 0 : groups_get_activity_group($cm, true);
 $autopencardid = 0;
 if ($requestedcardid) {
     $requestedcard = $DB->get_record('kanban_cards', [
@@ -65,30 +66,37 @@ $columns = $DB->get_records('kanban_columns', ['kanbanid' => $kanban->id], 'sort
 $donecol = end($columns);
 $donecolid = $donecol ? $donecol->id : 0;
 
+$batch = \mod_kanban\local\board_repository::load_board_batch((int)$kanban->id, $context, (int)$currentgroup);
+$cardsbycolumn = [];
+foreach ($batch['cards'] as $card) {
+    $cardsbycolumn[(int)$card->columnid][] = $card;
+}
+
 $columndata = [];
 foreach ($columns as $col) {
-    $params = ['kanbanid' => $kanban->id, 'columnid' => $col->id];
-    if ($currentgroup) {
-        $params['groupid'] = $currentgroup;
+    if (($col->statekey ?? '') === 'review') {
+        continue;
     }
-
-    $cards = $DB->get_records('kanban_cards', $params, 'sortorder ASC');
-    $commenttableexists = $DB->get_manager()->table_exists('kanban_card_comments');
+    $cards = $cardsbycolumn[(int)$col->id] ?? [];
     $cardlist = [];
     foreach ($cards as $card) {
         // Kiểm tra trễ hạn và sắp đến hạn.
         $isdone = ($card->columnid == $donecolid);
         $isoverdue = (!$isdone && $card->duedate > 0 && $card->duedate < time());
         $isduesoon = (!$isdone && !$isoverdue && $card->duedate > 0 && $card->duedate <= (time() + 86400 * 2)); // Trong 48h.
-        $hasfeedback = $commenttableexists && $DB->count_records('kanban_card_comments', ['cardid' => $card->id]) > 0;
-        $commentcount = $commenttableexists ? $DB->count_records('kanban_card_comments', ['cardid' => $card->id]) : 0;
-        $fs = get_file_storage();
-        $attachmentcount = count($fs->get_area_files($context->id, 'mod_kanban', 'card_attachments', $card->id, 'id', false)) +
-            count($fs->get_area_files($context->id, 'mod_kanban', 'submission_files', $card->id, 'id', false));
-        $assigneenames = kanban_get_card_assignee_names($card->id);
-        $assigneeids = kanban_get_card_assignee_ids($card->id);
-        $groupname = $card->groupid ? groups_get_group_name($card->groupid) : '';
-        $cardcreator = !empty($card->creatorid) ? $DB->get_record('user', ['id' => $card->creatorid]) : false;
+        $commentcount = $batch['commentcounts'][(int)$card->id] ?? 0;
+        $hasfeedback = $commentcount > 0;
+        $attachmentcount = $batch['attachmentcounts'][(int)$card->id] ?? 0;
+        $assigneeids = $batch['assignees'][(int)$card->id] ?? [];
+        $assigneenames = implode(', ', array_filter(array_map(function ($uid) use ($batch) {
+            return isset($batch['users'][$uid]) ? fullname($batch['users'][$uid]) : '';
+        }, $assigneeids)));
+        $groupname = !empty($card->groupid) && isset($batch['groups'][(int)$card->groupid])
+            ? $batch['groups'][(int)$card->groupid]->name : '';
+        $cardcreator = !empty($card->creatorid) && isset($batch['users'][(int)$card->creatorid])
+            ? $batch['users'][(int)$card->creatorid] : false;
+        $leader = !empty($card->group_leaderid) && isset($batch['users'][(int)$card->group_leaderid])
+            ? $batch['users'][(int)$card->group_leaderid] : false;
 
         $cardlist[] = [
             'id' => $card->id,
@@ -101,8 +109,7 @@ foreach ($columns as $col) {
             'assignee_names' => $assigneenames,
             'assignee_ids' => implode(',', $assigneeids),
             'group_leaderid' => (int)($card->group_leaderid ?? 0),
-            'group_leader_name' => !empty($card->group_leaderid) &&
-                ($leader = $DB->get_record('user', ['id' => $card->group_leaderid])) ? fullname($leader) : '',
+            'group_leader_name' => $leader ? fullname($leader) : '',
             'duedate_raw' => (int)($card->duedate ?? 0),
             'duedate_formatted' => $card->duedate ? userdate($card->duedate, '%d/%m/%Y %H:%M') : null,
             'is_overdue' => $isoverdue,
@@ -121,6 +128,9 @@ foreach ($columns as $col) {
             'taskurl' => $card->task_url ?? '',
             'submissionurl' => $card->submission_url ?? '',
             'workflow_state' => $card->workflow_state ?? 'notstarted',
+            'is_workflow_review' => ($card->workflow_state ?? '') === 'review',
+            'revision_count' => (int)($card->revisioncount ?? 0),
+            'timemodified_raw' => (int)$card->timemodified,
             'creator_name' => $cardcreator ? fullname($cardcreator) : get_string('unknowncreator', 'mod_kanban'),
             'timecreated_formatted' => userdate($card->timecreated),
             'timemodified_formatted' => userdate($card->timemodified),
@@ -161,6 +171,7 @@ $templatecontext = [
     'intro' => format_module_intro('kanban', $kanban, $cm->id),
     'can_manage' => has_capability('mod/kanban:managecards', $context),
     'can_update_progress' => has_capability('mod/kanban:updateprogress', $context),
+    'can_view_contribution' => has_capability('mod/kanban:viewcontribution', $context),
     'can_manage_columns' => has_capability('mod/kanban:managecolumns', $context) ||
         has_capability('mod/kanban:viewdashboard', $context),
     'can_view_dashboard' => has_capability('mod/kanban:viewdashboard', $context),
@@ -184,7 +195,10 @@ $PAGE->requires->strings_for_js([
     'visiblecards',
     'group_leader_display',
     'group_leader_must_be_assignee',
+    'subtask_saved', 'contribution_adjustment_saved', 'subtask_deleted', 'subtask_updated',
+    'contribution_save_error', 'memberwork_updated',
 ], 'mod_kanban');
+$PAGE->requires->strings_for_js(['loading', 'dashboard_unassigned'], 'mod_kanban');
 $PAGE->requires->js_call_amd('mod_kanban/board', 'init', [$cm->id, $kanban->id, $autopencardid, (int)$currentgroup]);
 
 echo $OUTPUT->header();

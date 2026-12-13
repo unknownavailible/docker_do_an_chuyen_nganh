@@ -81,6 +81,46 @@ class provider implements
             'details' => 'privacy:metadata:kanban_card_history:details',
             'timecreated' => 'privacy:metadata:kanban_card_history:timecreated',
         ], 'privacy:metadata:kanban_card_history');
+        $items->add_database_table('kanban_card_subtasks', [
+            'assigneeid' => 'privacy:metadata:kanban_card_subtasks:assigneeid',
+            'donebyid' => 'privacy:metadata:kanban_card_subtasks:donebyid',
+            'title' => 'privacy:metadata:kanban_card_subtasks:title',
+            'donetime' => 'privacy:metadata:kanban_card_subtasks:donetime',
+            'description' => 'privacy:metadata:kanban_card_subtasks:description',
+            'duedate' => 'privacy:metadata:kanban_card_subtasks:duedate',
+            'status' => 'privacy:metadata:kanban_card_subtasks:status',
+            'submissioncontent' => 'privacy:metadata:kanban_card_subtasks:submissioncontent',
+            'submissionurl' => 'privacy:metadata:kanban_card_subtasks:submissionurl',
+            'submittedbyid' => 'privacy:metadata:kanban_card_subtasks:submittedbyid',
+            'submittedtime' => 'privacy:metadata:kanban_card_subtasks:submittedtime',
+            'reviewedbyid' => 'privacy:metadata:kanban_card_subtasks:reviewedbyid',
+            'reviewedtime' => 'privacy:metadata:kanban_card_subtasks:reviewedtime',
+            'reviewcomment' => 'privacy:metadata:kanban_card_subtasks:reviewcomment',
+        ], 'privacy:metadata:kanban_card_subtasks');
+        $items->add_database_table('kanban_member_work_messages', [
+            'userid' => 'privacy:metadata:kanban_member_work_messages:userid',
+            'message' => 'privacy:metadata:kanban_member_work_messages:message',
+            'timecreated' => 'privacy:metadata:kanban_member_work_messages:timecreated',
+        ], 'privacy:metadata:kanban_member_work_messages');
+        $items->add_database_table('kanban_time_log', [
+            'userid' => 'privacy:metadata:kanban_time_log:userid',
+            'minutes' => 'privacy:metadata:kanban_time_log:minutes',
+            'note' => 'privacy:metadata:kanban_time_log:note',
+            'timecreated' => 'privacy:metadata:kanban_time_log:timecreated',
+        ], 'privacy:metadata:kanban_time_log');
+        $items->add_database_table('kanban_contrib_adjust', [
+            'userid' => 'privacy:metadata:kanban_contrib_adjust:userid',
+            'percent' => 'privacy:metadata:kanban_contrib_adjust:percent',
+            'note' => 'privacy:metadata:kanban_contrib_adjust:note',
+            'setby' => 'privacy:metadata:kanban_contrib_adjust:setby',
+        ], 'privacy:metadata:kanban_contrib_adjust');
+        $items->add_database_table('kanban_contrib_adjust_history', [
+            'userid' => 'privacy:metadata:kanban_contrib_adjust_history:userid',
+            'percent' => 'privacy:metadata:kanban_contrib_adjust_history:percent',
+            'note' => 'privacy:metadata:kanban_contrib_adjust_history:note',
+            'setby' => 'privacy:metadata:kanban_contrib_adjust_history:setby',
+            'timecreated' => 'privacy:metadata:kanban_contrib_adjust_history:timecreated',
+        ], 'privacy:metadata:kanban_contrib_adjust_history');
         $items->add_subsystem_link('core_files', [], 'privacy:metadata:files');
 
         return $items;
@@ -113,6 +153,19 @@ class provider implements
                     OR EXISTS (SELECT 1 FROM {kanban_card_history} kh
                                 JOIN {kanban_cards} card ON card.id = kh.cardid
                                 WHERE card.kanbanid = k.id AND kh.userid = :historyuserid)
+                    OR EXISTS (SELECT 1 FROM {kanban_card_subtasks} ks
+                                JOIN {kanban_cards} card ON card.id = ks.cardid
+                                WHERE card.kanbanid = k.id AND (ks.assigneeid = :subtaskuser OR ks.donebyid = :donebyuser))
+                    OR EXISTS (SELECT 1 FROM {kanban_member_work_messages} kwm
+                                JOIN {kanban_card_subtasks} ks ON ks.id = kwm.subtaskid
+                                JOIN {kanban_cards} card ON card.id = ks.cardid
+                                WHERE card.kanbanid = k.id AND kwm.userid = :workmessageuser)
+                    OR EXISTS (SELECT 1 FROM {kanban_time_log} kt
+                                JOIN {kanban_cards} card ON card.id = kt.cardid
+                                WHERE card.kanbanid = k.id AND kt.userid = :timeuserid)
+                    OR EXISTS (SELECT 1 FROM {kanban_contrib_adjust} ka
+                                JOIN {kanban_cards} card ON card.id = ka.cardid
+                                WHERE card.kanbanid = k.id AND (ka.userid = :adjustuser OR ka.setby = :adjusteruser))
                     OR EXISTS (SELECT 1 FROM {files} f
                                 WHERE f.contextid = c.id AND f.component = :filecomponent
                                   AND (f.filearea = :filearea OR f.filearea = :submissionfilearea)
@@ -127,6 +180,12 @@ class provider implements
             'assigneeid' => $userid,
             'commentuserid' => $userid,
             'historyuserid' => $userid,
+            'subtaskuser' => $userid,
+            'donebyuser' => $userid,
+            'workmessageuser' => $userid,
+            'timeuserid' => $userid,
+            'adjustuser' => $userid,
+            'adjusteruser' => $userid,
             'filecomponent' => 'mod_kanban',
             'filearea' => 'card_attachments',
             'submissionfilearea' => 'submission_files',
@@ -167,9 +226,34 @@ class provider implements
                 UNION SELECT kh.userid FROM {kanban_card_history} kh
                        JOIN {kanban_cards} card ON card.id = kh.cardid
                        WHERE card.kanbanid = :historykanbanid
+                UNION SELECT ks.assigneeid AS userid FROM {kanban_card_subtasks} ks
+                       JOIN {kanban_cards} card ON card.id = ks.cardid
+                       WHERE card.kanbanid = :subtaskkanbanid AND ks.assigneeid > 0
+                UNION SELECT ks.donebyid AS userid FROM {kanban_card_subtasks} ks
+                       JOIN {kanban_cards} card ON card.id = ks.cardid
+                       WHERE card.kanbanid = :donebykanbanid AND ks.donebyid > 0
+                UNION SELECT ks.submittedbyid AS userid FROM {kanban_card_subtasks} ks
+                       JOIN {kanban_cards} card ON card.id = ks.cardid
+                       WHERE card.kanbanid = :submittedbykanbanid AND ks.submittedbyid > 0
+                UNION SELECT ks.reviewedbyid AS userid FROM {kanban_card_subtasks} ks
+                       JOIN {kanban_cards} card ON card.id = ks.cardid
+                       WHERE card.kanbanid = :reviewedbykanbanid AND ks.reviewedbyid > 0
+                UNION SELECT kwm.userid FROM {kanban_member_work_messages} kwm
+                       JOIN {kanban_card_subtasks} ks ON ks.id = kwm.subtaskid
+                       JOIN {kanban_cards} card ON card.id = ks.cardid WHERE card.kanbanid = :workmessagekanbanid
+                UNION SELECT kt.userid FROM {kanban_time_log} kt
+                       JOIN {kanban_cards} card ON card.id = kt.cardid WHERE card.kanbanid = :timekanbanid
+                UNION SELECT ka.userid FROM {kanban_contrib_adjust} ka
+                       JOIN {kanban_cards} card ON card.id = ka.cardid WHERE card.kanbanid = :adjustkanbanid
+                UNION SELECT ka.setby AS userid FROM {kanban_contrib_adjust} ka
+                       JOIN {kanban_cards} card ON card.id = ka.cardid WHERE card.kanbanid = :adjusterkanbanid
+                UNION SELECT kah.userid FROM {kanban_contrib_adjust_history} kah
+                       JOIN {kanban_cards} card ON card.id = kah.cardid WHERE card.kanbanid = :adjusthistoryuserkanbanid
+                UNION SELECT kah.setby AS userid FROM {kanban_contrib_adjust_history} kah
+                       JOIN {kanban_cards} card ON card.id = kah.cardid WHERE card.kanbanid = :adjusthistorysetbykanbanid
                 UNION SELECT userid FROM {files}
                        WHERE contextid = :filecontextid AND component = :filecomponent
-                         AND (filearea = :filearea OR filearea = :submissionfilearea)
+                         AND (filearea = :filearea OR filearea = :submissionfilearea OR filearea = :memberworkfilearea)
                          AND filename <> :directoryfilename AND userid > 0";
         $params = [
             'kanbanid' => $cm->instance,
@@ -178,10 +262,21 @@ class provider implements
             'assigneekanbanid' => $cm->instance,
             'commentkanbanid' => $cm->instance,
             'historykanbanid' => $cm->instance,
+            'subtaskkanbanid' => $cm->instance,
+            'donebykanbanid' => $cm->instance,
+            'submittedbykanbanid' => $cm->instance,
+            'reviewedbykanbanid' => $cm->instance,
+            'workmessagekanbanid' => $cm->instance,
+            'timekanbanid' => $cm->instance,
+            'adjustkanbanid' => $cm->instance,
+            'adjusterkanbanid' => $cm->instance,
+            'adjusthistoryuserkanbanid' => $cm->instance,
+            'adjusthistorysetbykanbanid' => $cm->instance,
             'filecontextid' => $context->id,
             'filecomponent' => 'mod_kanban',
             'filearea' => 'card_attachments',
             'submissionfilearea' => 'submission_files',
+            'memberworkfilearea' => 'member_work_submission',
             'directoryfilename' => '.',
         ];
         $userlist->add_from_sql('userid', $sql, $params);
@@ -246,6 +341,90 @@ class provider implements
                 $carddata->timecreated = \core_privacy\local\request\transform::datetime($card->timecreated);
                 $carddata->timemodified = \core_privacy\local\request\transform::datetime($card->timemodified);
                 writer::with_context($context)->export_data(['Assigned cards', (string)$card->id], $carddata);
+            }
+
+            $subtasks = $DB->get_records_sql(
+                "SELECT ks.*, card.title AS cardtitle FROM {kanban_card_subtasks} ks
+                JOIN {kanban_cards} card ON card.id = ks.cardid WHERE card.kanbanid = :kanbanid
+                AND (ks.assigneeid = :userid OR ks.donebyid = :donebyid
+                    OR ks.submittedbyid = :submittedbyid OR ks.reviewedbyid = :reviewedbyid)",
+                [
+                    'kanbanid' => $kanban->id,
+                    'userid' => $user->id,
+                    'donebyid' => $user->id,
+                    'submittedbyid' => $user->id,
+                    'reviewedbyid' => $user->id,
+                ]
+            );
+            foreach ($subtasks as $subtask) {
+                writer::with_context($context)->export_data(['Subtasks', (string)$subtask->id], (object)[
+                    'card' => $subtask->cardtitle, 'title' => $subtask->title, 'description' => $subtask->description,
+                    'duedate' => $subtask->duedate
+                        ? \core_privacy\local\request\transform::datetime($subtask->duedate) : null,
+                    'status' => $subtask->status, 'submissioncontent' => $subtask->submissioncontent,
+                    'submissionurl' => $subtask->submissionurl,
+                    'submittedby' => (int)$subtask->submittedbyid === (int)$user->id,
+                    'submittedtime' => $subtask->submittedtime
+                        ? \core_privacy\local\request\transform::datetime($subtask->submittedtime) : null,
+                    'reviewedby' => (int)$subtask->reviewedbyid === (int)$user->id,
+                    'reviewedtime' => $subtask->reviewedtime
+                        ? \core_privacy\local\request\transform::datetime($subtask->reviewedtime) : null,
+                    'reviewcomment' => $subtask->reviewcomment,
+                ]);
+            }
+            $messages = $DB->get_records_sql(
+                "SELECT kwm.*, work.title AS worktitle, card.title AS cardtitle
+                FROM {kanban_member_work_messages} kwm
+                JOIN {kanban_card_subtasks} work ON work.id = kwm.subtaskid
+                JOIN {kanban_cards} card ON card.id = work.cardid
+                WHERE card.kanbanid = :kanbanid AND kwm.userid = :userid",
+                ['kanbanid' => $kanban->id, 'userid' => $user->id]
+            );
+            foreach ($messages as $message) {
+                writer::with_context($context)->export_data(['Member work conversations', (string)$message->id], (object)[
+                    'card' => $message->cardtitle, 'deliverable' => $message->worktitle,
+                    'message' => $message->message,
+                    'timecreated' => \core_privacy\local\request\transform::datetime($message->timecreated),
+                ]);
+            }
+            $timelogs = $DB->get_records_sql(
+                "SELECT kt.*, card.title AS cardtitle FROM {kanban_time_log} kt
+                JOIN {kanban_cards} card ON card.id = kt.cardid WHERE card.kanbanid = :kanbanid AND kt.userid = :userid",
+                ['kanbanid' => $kanban->id, 'userid' => $user->id]
+            );
+            foreach ($timelogs as $log) {
+                writer::with_context($context)->export_data(['Time logs', (string)$log->id], (object)[
+                    'card' => $log->cardtitle, 'minutes' => (int)$log->minutes, 'note' => $log->note,
+                    'timecreated' => \core_privacy\local\request\transform::datetime($log->timecreated),
+                ]);
+            }
+            $adjustments = $DB->get_records_sql(
+                "SELECT ka.*, card.title AS cardtitle FROM {kanban_contrib_adjust} ka
+                JOIN {kanban_cards} card ON card.id = ka.cardid WHERE card.kanbanid = :kanbanid
+                AND (ka.userid = :userid OR ka.setby = :setbyid)",
+                ['kanbanid' => $kanban->id, 'userid' => $user->id, 'setbyid' => $user->id]
+            );
+            foreach ($adjustments as $adjustment) {
+                writer::with_context($context)->export_data(['Contribution adjustments', (string)$adjustment->id], (object)[
+                    'card' => $adjustment->cardtitle, 'percent' => (float)$adjustment->percent, 'note' => $adjustment->note,
+                    'setby' => (int)$adjustment->setby === (int)$user->id,
+                    'timemodified' => \core_privacy\local\request\transform::datetime(
+                        $adjustment->timemodified
+                    ),
+                ]);
+            }
+            $adjustmenthistory = $DB->get_records_sql(
+                "SELECT kah.*, card.title AS cardtitle FROM {kanban_contrib_adjust_history} kah
+                JOIN {kanban_cards} card ON card.id = kah.cardid WHERE card.kanbanid = :kanbanid
+                AND (kah.userid = :userid OR kah.setby = :setbyid)",
+                ['kanbanid' => $kanban->id, 'userid' => $user->id, 'setbyid' => $user->id]
+            );
+            foreach ($adjustmenthistory as $entry) {
+                writer::with_context($context)->export_data(['Contribution adjustment history', (string)$entry->id], (object)[
+                    'card' => $entry->cardtitle, 'percent' => (float)$entry->percent, 'note' => $entry->note,
+                    'setby' => (int)$entry->setby === (int)$user->id,
+                    'timecreated' => \core_privacy\local\request\transform::datetime($entry->timecreated),
+                ]);
             }
 
             $comments = $DB->get_records_sql(
@@ -387,6 +566,16 @@ class provider implements
             (SELECT id FROM {kanban_cards} WHERE kanbanid = :kanbanid)', ['kanbanid' => $kanbanid]);
         $DB->delete_records_select('kanban_card_history', 'cardid IN
             (SELECT id FROM {kanban_cards} WHERE kanbanid = :historykanbanid)', ['historykanbanid' => $kanbanid]);
+        $DB->delete_records_select('kanban_member_work_messages', 'subtaskid IN
+            (SELECT id FROM {kanban_card_subtasks} WHERE cardid IN
+                (SELECT id FROM {kanban_cards} WHERE kanbanid = :messagekanbanid))', ['messagekanbanid' => $kanbanid]);
+        foreach (['kanban_card_subtasks', 'kanban_time_log', 'kanban_contrib_adjust', 'kanban_contrib_adjust_history'] as $table) {
+            $DB->delete_records_select(
+                $table,
+                'cardid IN (SELECT id FROM {kanban_cards} WHERE kanbanid = :kanbanid)',
+                ['kanbanid' => $kanbanid]
+            );
+        }
         $DB->delete_records_select('kanban_card_assignees', 'cardid IN
             (SELECT id FROM {kanban_cards} WHERE kanbanid = :assigneekanbanid)', ['assigneekanbanid' => $kanbanid]);
         $DB->set_field('kanban_cards', 'assigned_to', 0, ['kanbanid' => $kanbanid]);
@@ -425,16 +614,74 @@ class provider implements
                 'kanbanid' => $kanbanid,
             ]);
 
+        $cardids = $DB->get_fieldset_select('kanban_cards', 'id', 'kanbanid = :kanbanid', ['kanbanid' => $kanbanid]);
+        if ($cardids) {
+            [$insql, $inparams] = $DB->get_in_or_equal($cardids, SQL_PARAMS_NAMED, 'privacycard');
+            $DB->delete_records_select(
+                'kanban_time_log',
+                "userid = :userid AND cardid $insql",
+                array_merge(['userid' => $userid], $inparams)
+            );
+            $removedworks = $DB->get_records_select(
+                'kanban_card_subtasks',
+                "(assigneeid = :assignee OR donebyid = :doneby) AND cardid $insql",
+                array_merge(['assignee' => $userid, 'doneby' => $userid], $inparams),
+                '',
+                'id'
+            );
+            foreach ($removedworks as $work) {
+                get_file_storage()->delete_area_files($context->id, 'mod_kanban', 'member_work_submission', (int)$work->id);
+                $DB->delete_records('kanban_member_work_messages', ['subtaskid' => $work->id]);
+            }
+            $DB->delete_records_select('kanban_member_work_messages', "userid = :messageauthor AND subtaskid IN
+                (SELECT id FROM {kanban_card_subtasks} WHERE cardid $insql)", array_merge(['messageauthor' => $userid], $inparams));
+            $DB->set_field_select(
+                'kanban_card_subtasks',
+                'submittedbyid',
+                0,
+                "submittedbyid = :submittedby AND cardid $insql",
+                array_merge(['submittedby' => $userid], $inparams)
+            );
+            $DB->set_field_select(
+                'kanban_card_subtasks',
+                'reviewedbyid',
+                0,
+                "reviewedbyid = :reviewedby AND cardid $insql",
+                array_merge(['reviewedby' => $userid], $inparams)
+            );
+            $DB->delete_records_select(
+                'kanban_card_subtasks',
+                "(assigneeid = :assignee OR donebyid = :doneby) AND cardid $insql",
+                array_merge(['assignee' => $userid, 'doneby' => $userid], $inparams)
+            );
+            $DB->delete_records_select(
+                'kanban_contrib_adjust',
+                "(userid = :userid OR setby = :setby) AND cardid $insql",
+                array_merge(['userid' => $userid, 'setby' => $userid], $inparams)
+            );
+            $DB->delete_records_select(
+                'kanban_contrib_adjust_history',
+                "(userid = :userid OR setby = :setby) AND cardid $insql",
+                array_merge(['userid' => $userid, 'setby' => $userid], $inparams)
+            );
+            $DB->delete_records_select(
+                'kanban_card_assignees',
+                "userid = :assigneeid AND cardid $insql",
+                array_merge(['assigneeid' => $userid], $inparams)
+            );
+        }
+
         $files = $DB->get_records_select(
             'files',
             'contextid = :contextid AND component = :component
-                AND (filearea = :filearea OR filearea = :submissionfilearea)
+                AND (filearea = :filearea OR filearea = :submissionfilearea OR filearea = :memberworkfilearea)
                 AND userid = :userid AND filename <> :directoryfilename',
             [
                 'contextid' => $context->id,
                 'component' => 'mod_kanban',
                 'filearea' => 'card_attachments',
                 'submissionfilearea' => 'submission_files',
+                'memberworkfilearea' => 'member_work_submission',
                 'userid' => $userid,
                 'directoryfilename' => '.',
             ],
@@ -453,13 +700,14 @@ class provider implements
             'userid',
             null,
             'contextid = :contextid AND component = :component
-                AND (filearea = :filearea OR filearea = :submissionfilearea)
+                AND (filearea = :filearea OR filearea = :submissionfilearea OR filearea = :memberworkfilearea)
                 AND userid = :userid AND filename = :directoryfilename',
             [
                 'contextid' => $context->id,
                 'component' => 'mod_kanban',
                 'filearea' => 'card_attachments',
                 'submissionfilearea' => 'submission_files',
+                'memberworkfilearea' => 'member_work_submission',
                 'userid' => $userid,
                 'directoryfilename' => '.',
             ]

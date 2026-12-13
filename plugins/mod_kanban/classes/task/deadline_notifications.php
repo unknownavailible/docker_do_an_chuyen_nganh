@@ -85,7 +85,12 @@ class deadline_notifications extends \core\task\scheduled_task {
 
             $overdue = $card->duedate < $now;
             $action = $overdue ? 'deadline_overdue' : 'deadline_warning';
-            if (
+            $usenotified = $DB->get_manager()->table_exists('kanban_notified');
+            if ($usenotified) {
+                if ($DB->record_exists('kanban_notified', ['cardid' => $card->id, 'type' => $action])) {
+                    continue;
+                }
+            } else if (
                 $DB->record_exists('kanban_card_history', [
                 'cardid' => $card->id,
                 'action' => $action,
@@ -110,6 +115,18 @@ class deadline_notifications extends \core\task\scheduled_task {
             );
             if (!$sent) {
                 continue;
+            }
+            if ($usenotified) {
+                foreach (\kanban_get_card_assignee_ids($card->id) as $uid) {
+                    if (!$DB->record_exists('kanban_notified', ['cardid' => $card->id, 'userid' => $uid, 'type' => $action])) {
+                        $DB->insert_record('kanban_notified', (object)[
+                            'cardid' => $card->id,
+                            'userid' => $uid,
+                            'type' => $action,
+                            'timecreated' => $now,
+                        ]);
+                    }
+                }
             }
             kanban_log_card_change(
                 $card->id,

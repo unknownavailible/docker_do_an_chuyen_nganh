@@ -42,6 +42,14 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
         $paths[] = new restore_path_element('member', '/activity/kanban/members/member');
         $paths[] = new restore_path_element('comment', '/activity/kanban/cards/card/comments/comment');
         $paths[] = new restore_path_element('history', '/activity/kanban/cards/card/history/entry');
+        $paths[] = new restore_path_element('subtask', '/activity/kanban/cards/card/subtasks/subtask');
+        $paths[] = new restore_path_element('workmessage', '/activity/kanban/cards/card/subtasks/subtask/messages/message');
+        $paths[] = new restore_path_element('timelog', '/activity/kanban/cards/card/timelogs/timelog');
+        $paths[] = new restore_path_element('adjustment', '/activity/kanban/cards/card/adjustments/adjustment');
+        $paths[] = new restore_path_element(
+            'adjustmenthistory',
+            '/activity/kanban/cards/card/adjustmenthistories/adjustmenthistory'
+        );
         return $this->prepare_activity_structure($paths);
     }
 
@@ -74,6 +82,7 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
         $data = (object)$data;
         $oldid = $data->id;
         $data->kanbanid = $this->get_new_parentid('kanban');
+        $data->statekey = $data->statekey ?? '';
         $newid = $DB->insert_record('kanban_columns', $data);
         $this->set_mapping('kanban_column', $oldid, $newid);
     }
@@ -150,6 +159,75 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
         $data->userid = $this->map_userid($data->userid);
         if ($data->cardid && $data->userid) {
             $DB->insert_record('kanban_card_history', $data);
+        }
+    }
+
+    /**
+     * Restore a subtask and remap assigned/completing users.
+     */
+    protected function process_subtask($data) {
+        global $DB;
+        $data = (object)$data;
+        $data->cardid = $this->get_mappingid('kanban_card', $data->cardid);
+        $data->assigneeid = $this->map_userid($data->assigneeid);
+        $data->donebyid = $this->map_userid($data->donebyid);
+        $data->submittedbyid = $this->map_userid($data->submittedbyid ?? 0);
+        $data->reviewedbyid = $this->map_userid($data->reviewedbyid ?? 0);
+        if ($data->cardid) {
+            $oldid = $data->id;
+            $newid = $DB->insert_record('kanban_card_subtasks', $data);
+            $this->set_mapping('kanban_subtask', $oldid, $newid, true);
+        }
+    }
+    /**
+     * Restore one conversation entry and remap its owner and deliverable.
+     */
+    protected function process_workmessage($data) {
+        global $DB;
+        $data = (object)$data;
+        $data->subtaskid = $this->get_mappingid('kanban_subtask', $data->subtaskid);
+        $data->userid = $this->map_userid($data->userid);
+        if ($data->subtaskid && $data->userid) {
+            $DB->insert_record('kanban_member_work_messages', $data);
+        }
+    }
+    /**
+     * Restore a time log and remap its user.
+     */
+    protected function process_timelog($data) {
+        global $DB;
+        $data = (object)$data;
+        $data->cardid = $this->get_mappingid('kanban_card', $data->cardid);
+        $data->userid = $this->map_userid($data->userid);
+        if ($data->cardid && $data->userid) {
+            $DB->insert_record('kanban_time_log', $data);
+        }
+    }
+    /**
+     * Restore an adjustment and remap target and setter.
+     */
+    protected function process_adjustment($data) {
+        global $DB;
+        $data = (object)$data;
+        $data->cardid = $this->get_mappingid('kanban_card', $data->cardid);
+        $data->userid = $this->map_userid($data->userid);
+        $data->setby = $this->map_userid($data->setby);
+        if ($data->cardid && $data->userid && $data->setby) {
+            $DB->insert_record('kanban_contrib_adjust', $data);
+        }
+    }
+
+    /**
+     * Restore an adjustment audit entry and remap its users.
+     */
+    protected function process_adjustmenthistory($data) {
+        global $DB;
+        $data = (object)$data;
+        $data->cardid = $this->get_mappingid('kanban_card', $data->cardid);
+        $data->userid = $this->map_userid($data->userid);
+        $data->setby = $this->map_userid($data->setby);
+        if ($data->cardid && $data->userid && $data->setby) {
+            $DB->insert_record('kanban_contrib_adjust_history', $data);
         }
     }
 

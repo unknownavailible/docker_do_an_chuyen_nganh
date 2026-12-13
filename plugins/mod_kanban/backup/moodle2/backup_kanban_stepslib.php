@@ -35,19 +35,22 @@ class backup_kanban_activity_structure_step extends backup_activity_structure_st
      */
     protected function define_structure() {
         $kanban = new backup_nested_element('kanban', ['id'], [
-            'course', 'assignmentid', 'creatorid', 'name', 'intro', 'introformat', 'timecreated', 'timemodified',
+            'course', 'assignmentid', 'contrib_w_subtask', 'contrib_w_time', 'contrib_w_activity',
+            'contrib_show_students', 'contrib_silent_days', 'creatorid', 'name', 'intro', 'introformat',
+            'timecreated', 'timemodified',
         ]);
 
         $columns = new backup_nested_element('columns');
         $column = new backup_nested_element('column', ['id'], [
-            'kanbanid', 'title', 'description', 'color', 'sortorder', 'wip_limit',
+            'kanbanid', 'title', 'description', 'color', 'sortorder', 'wip_limit', 'statekey',
         ]);
 
         $cards = new backup_nested_element('cards');
         $card = new backup_nested_element('card', ['id'], [
             'kanbanid', 'columnid', 'groupid', 'creatorid', 'title', 'description', 'assigned_to', 'group_leaderid',
             'duedate', 'sortorder', 'time_allocated', 'time_spent', 'task_url',
-            'submission_url', 'workflow_state', 'timecreated', 'timemodified',
+            'submission_url', 'workflow_state', 'submittedby', 'submittedtime', 'reviewedby',
+            'reviewedtime', 'revisioncount', 'priority', 'timecreated', 'timemodified',
         ]);
 
         $assignees = new backup_nested_element('assignees');
@@ -68,6 +71,25 @@ class backup_kanban_activity_structure_step extends backup_activity_structure_st
             'cardid', 'userid', 'action', 'details', 'timecreated',
         ]);
 
+        $subtasks = new backup_nested_element('subtasks');
+        $subtask = new backup_nested_element('subtask', ['id'], [
+            'cardid', 'title', 'assigneeid', 'weight', 'done', 'donebyid', 'donetime', 'sortorder', 'timecreated',
+            'description', 'duedate', 'status', 'submissioncontent', 'submissionurl', 'submittedbyid', 'submittedtime',
+            'reviewedbyid', 'reviewedtime', 'reviewcomment',
+        ]);
+        $workmessages = new backup_nested_element('messages');
+        $workmessage = new backup_nested_element('message', ['id'], ['subtaskid', 'userid', 'message', 'timecreated']);
+        $timelogs = new backup_nested_element('timelogs');
+        $timelog = new backup_nested_element('timelog', ['id'], ['cardid', 'userid', 'minutes', 'note', 'timecreated', 'source']);
+        $adjustments = new backup_nested_element('adjustments');
+        $adjustment = new backup_nested_element('adjustment', ['id'], [
+            'cardid', 'userid', 'percent', 'note', 'setby', 'timemodified',
+        ]);
+        $adjustmenthistory = new backup_nested_element('adjustmenthistories');
+        $adjustmenthistoryentry = new backup_nested_element('adjustmenthistory', ['id'], [
+            'cardid', 'userid', 'percent', 'note', 'setby', 'timecreated',
+        ]);
+
         $kanban->add_child($columns);
         $columns->add_child($column);
         $kanban->add_child($cards);
@@ -80,6 +102,16 @@ class backup_kanban_activity_structure_step extends backup_activity_structure_st
         $comments->add_child($comment);
         $card->add_child($history);
         $history->add_child($historyentry);
+        $card->add_child($subtasks);
+        $subtasks->add_child($subtask);
+        $subtask->add_child($workmessages);
+        $workmessages->add_child($workmessage);
+        $card->add_child($timelogs);
+        $timelogs->add_child($timelog);
+        $card->add_child($adjustments);
+        $adjustments->add_child($adjustment);
+        $card->add_child($adjustmenthistory);
+        $adjustmenthistory->add_child($adjustmenthistoryentry);
 
         $column->set_source_table('kanban_columns', ['kanbanid' => backup::VAR_PARENTID]);
         $card->set_source_table('kanban_cards', ['kanbanid' => backup::VAR_PARENTID]);
@@ -87,11 +119,17 @@ class backup_kanban_activity_structure_step extends backup_activity_structure_st
         $member->set_source_table('kanban_members', ['kanbanid' => backup::VAR_PARENTID]);
         $comment->set_source_table('kanban_card_comments', ['cardid' => backup::VAR_PARENTID]);
         $historyentry->set_source_table('kanban_card_history', ['cardid' => backup::VAR_PARENTID]);
+        $subtask->set_source_table('kanban_card_subtasks', ['cardid' => backup::VAR_PARENTID]);
+        $workmessage->set_source_table('kanban_member_work_messages', ['subtaskid' => backup::VAR_PARENTID]);
+        $timelog->set_source_table('kanban_time_log', ['cardid' => backup::VAR_PARENTID]);
+        $adjustment->set_source_table('kanban_contrib_adjust', ['cardid' => backup::VAR_PARENTID]);
+        $adjustmenthistoryentry->set_source_table('kanban_contrib_adjust_history', ['cardid' => backup::VAR_PARENTID]);
         $kanban->set_source_table('kanban', ['id' => backup::VAR_ACTIVITYID]);
 
         $kanban->annotate_files('mod_kanban', 'intro', null);
         $card->annotate_files('mod_kanban', 'card_attachments', 'id');
         $card->annotate_files('mod_kanban', 'submission_files', 'id');
+        $subtask->annotate_files('mod_kanban', 'member_work_submission', 'id');
 
         return $this->prepare_activity_structure($kanban);
     }

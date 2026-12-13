@@ -126,4 +126,64 @@ $functions = [
         'type' => 'write',
         'ajax' => true,
     ],
+    'mod_kanban_transition_card' => [
+        'classname' => 'mod_kanban\\external\\card_api',
+        'methodname' => 'transition_card',
+        'description' => 'Chuyển trạng thái workflow của thẻ qua cổng tập trung',
+        'type' => 'write',
+        'ajax' => true,
+    ],
+    'mod_kanban_request_revision' => [
+        'classname' => 'mod_kanban\\external\\card_api',
+        'methodname' => 'request_revision',
+        'description' => 'Giảng viên yêu cầu sửa lại thẻ kèm nhận xét bắt buộc',
+        'type' => 'write',
+        'ajax' => true,
+    ],
+    'mod_kanban_get_card_contribution' => [
+        'classname' => 'mod_kanban\\external\\card_api',
+        'methodname' => 'get_card_contribution',
+        'description' => 'Lấy phần việc thành viên và bằng chứng đóng góp của thẻ',
+        'type' => 'read', 'ajax' => true,
+    ],
+    'mod_kanban_save_subtask' => [
+        'classname' => 'mod_kanban\\external\\card_api',
+        'methodname' => 'save_subtask',
+        'description' => 'Giao hoặc cập nhật phần việc thành viên', 'type' => 'write', 'ajax' => true,
+    ],
+    'mod_kanban_submit_member_work' => [
+        'classname' => 'mod_kanban\\external\\card_api',
+        'methodname' => 'submit_member_work',
+        'description' => 'Nộp kết quả phần việc thành viên', 'type' => 'write', 'ajax' => true,
+    ],
+    'mod_kanban_review_member_work' => [
+        'classname' => 'mod_kanban\\external\\card_api',
+        'methodname' => 'review_member_work',
+        'description' => 'Chấp nhận hoặc yêu cầu bổ sung phần việc thành viên', 'type' => 'write', 'ajax' => true,
+    ],
+    'mod_kanban_send_member_work_message' => [
+        'classname' => 'mod_kanban\\external\\card_api',
+        'methodname' => 'send_member_work_message',
+        'description' => 'Lưu tin nhắn trao đổi của một phần việc thành viên', 'type' => 'write', 'ajax' => true,
+    ],
+    'mod_kanban_delete_member_work_file' => [
+        'classname' => 'mod_kanban\\external\\card_api',
+        'methodname' => 'delete_member_work_file',
+        'description' => 'Xóa tệp kết quả phần việc của chính thành viên đang phụ trách', 'type' => 'write', 'ajax' => true,
+    ],
+    'mod_kanban_toggle_subtask' => [
+        'classname' => 'mod_kanban\\external\\card_api',
+        'methodname' => 'toggle_subtask',
+        'description' => 'Endpoint tương thích cũ, không dùng thay cho nộp kết quả', 'type' => 'write', 'ajax' => true,
+    ],
+    'mod_kanban_delete_subtask' => [
+        'classname' => 'mod_kanban\\external\\card_api',
+        'methodname' => 'delete_subtask',
+        'description' => 'Xóa phần việc thành viên', 'type' => 'write', 'ajax' => true,
+    ],
+    'mod_kanban_set_contribution_adjust' => [
+        'classname' => 'mod_kanban\\external\\card_api',
+        'methodname' => 'set_contribution_adjust',
+        'description' => 'Điều chỉnh tỷ lệ đóng góp của thẻ', 'type' => 'write', 'ajax' => true,
+    ],
 ];
