@@ -95,7 +95,9 @@ class kanban_external_test extends advanced_testcase {
         return [$course, $teacher, $studenta, $studentb, $groupa, $groupb, $cm, $column1, $column2];
     }
 
-    /** Updating only task content does not generate a duplicate assignment notice. */
+    /**
+     * Updating only task content does not generate a duplicate assignment notice.
+     */
     public function test_update_card_content_does_not_send_assignment_notification(): void {
         global $DB;
         [$course, $teacher, $studenta, $studentb, $groupa, $groupb, $cm, $column1] = $this->create_kanban_data();
@@ -117,11 +119,23 @@ class kanban_external_test extends advanced_testcase {
         $DB->insert_record('kanban_card_assignees', (object)['cardid' => $cardid, 'userid' => $studenta->id]);
         $this->setUser($teacher);
         $sink = $this->redirectMessages();
-        \mod_kanban\external\card_api::update_card($cardid, $cm->id, 'Assigned card', 'After', time() + DAYSECS, '', [$studenta->id], $studenta->id, '');
+        \mod_kanban\external\card_api::update_card(
+            $cardid,
+            $cm->id,
+            'Assigned card',
+            'After',
+            time() + DAYSECS,
+            '',
+            [$studenta->id],
+            $studenta->id,
+            ''
+        );
         $this->assertCount(0, $sink->get_messages());
     }
 
-    /** A newly assigned member receives one notification after the card is saved. */
+    /**
+     * A newly assigned member receives one notification after the card is saved.
+     */
     public function test_update_card_notifies_only_new_assignee(): void {
         global $DB;
         [$course, $teacher, $studenta, $studentb, $groupa, $groupb, $cm, $column1] = $this->create_kanban_data();
@@ -144,13 +158,25 @@ class kanban_external_test extends advanced_testcase {
         groups_add_member($groupa->id, $studentb->id);
         $this->setUser($teacher);
         $sink = $this->redirectMessages();
-        \mod_kanban\external\card_api::update_card($cardid, $cm->id, 'Group assignment', '', time() + DAYSECS, '', [$studenta->id, $studentb->id], $studenta->id, '');
+        \mod_kanban\external\card_api::update_card(
+            $cardid,
+            $cm->id,
+            'Group assignment',
+            '',
+            time() + DAYSECS,
+            '',
+            [$studenta->id, $studentb->id],
+            $studenta->id,
+            ''
+        );
         $messages = $sink->get_messages();
         $this->assertCount(1, $messages);
         $this->assertSame((int)$studentb->id, (int)$messages[0]->useridto);
     }
 
-    /** Starting a common card notifies its enrolled teacher and avoids start duplicates. */
+    /**
+     * Starting a common card notifies its enrolled teacher and avoids start duplicates.
+     */
     public function test_starting_card_notifies_teacher_once(): void {
         global $DB, $SESSION;
         [$course, $teacher, $studenta, $studentb, $groupa, $groupb, $cm, $column1, $column2] = $this->create_kanban_data();
@@ -182,7 +208,9 @@ class kanban_external_test extends advanced_testcase {
         $this->assertCount(1, $teacherstarts);
     }
 
-    /** Assignment, submission and review messages target students only and exclude review text. */
+    /**
+     * Assignment, submission and review messages target students only and exclude review text.
+     */
     public function test_member_work_lifecycle_notifies_only_assignee_and_leader(): void {
         global $DB, $SESSION;
         [$course, $teacher, $leader, $assignee, $groupa, $groupb, $cm, $column1] = $this->create_kanban_data();
@@ -242,7 +270,9 @@ class kanban_external_test extends advanced_testcase {
         })));
     }
 
-    /** Common work review transitions notify teachers, leader, and current group members once. */
+    /**
+     * Common work review transitions notify teachers, leader, and current group members once.
+     */
     public function test_common_work_review_revision_and_completion_notifications(): void {
         global $DB, $SESSION;
         [$course, $teacher, $leader, $member, $groupa, $groupb, $cm, $column1, $column2] = $this->create_kanban_data();
@@ -465,7 +495,9 @@ class kanban_external_test extends advanced_testcase {
         $this->assertSame([$studenta->id, $studenta->id], array_column($history, 'userid'));
     }
 
-    /** Only members with a changed saved share receive one message and can open their own contribution tab. */
+    /**
+     * Only members with a changed share receive a message and can open their contribution tab.
+     */
     public function test_contribution_adjustment_notifies_only_changed_group_members(): void {
         global $DB, $SESSION;
         [$course, $teacher, $leader, $memberb, $groupa, $groupb, $cm, $column1] = $this->create_kanban_data();
@@ -549,7 +581,9 @@ class kanban_external_test extends advanced_testcase {
         $this->assertSame('Student name', kanban_csv_safe_cell('Student name'));
     }
 
-    /** The full contribution CSV includes its headers, data rows, UTF-8 BOM and formula protection. */
+    /**
+     * The contribution CSV includes headers, data rows, a UTF-8 BOM and formula protection.
+     */
     public function test_contribution_csv_export_builds_expected_document(): void {
         $csv = kanban_build_contribution_csv([[
             'group' => '=HYPERLINK("https://bad.example")',
@@ -1221,7 +1255,9 @@ class kanban_external_test extends advanced_testcase {
         \mod_kanban\external\card_api::update_progress($cardid, $cm->id, 'completed', $card->submission_url);
     }
 
-    /** Card create/update/delete and comments/history work across teacher and student roles. */
+    /**
+     * Card CRUD, comments and history work across teacher and student roles.
+     */
     public function test_card_crud_comments_and_activity_history(): void {
         global $DB, $SESSION;
         [$course, $teacher, $student, $otherstudent, $groupa, $groupb, $cm, $column1] = $this->create_kanban_data();
@@ -1278,7 +1314,9 @@ class kanban_external_test extends advanced_testcase {
         $this->assertFalse($DB->record_exists('kanban_card_assignees', ['cardid' => $cardid]));
     }
 
-    /** Member-work conversations/files are private to the workflow and cleaned up with the work item. */
+    /**
+     * Member-work conversations and files are private and cleaned up with the work item.
+     */
     public function test_member_work_conversation_file_delete_and_cleanup(): void {
         global $DB, $SESSION;
         [$course, $teacher, $leader, $assignee, $groupa, $groupb, $cm, $column1] = $this->create_kanban_data();
