@@ -42,12 +42,6 @@ class board_repository {
         global $DB;
 
         $params = ['kanbanid' => $kanbanid];
-        if (
-            $groupid > 0 && $allowedgroupids !== null &&
-                !in_array($groupid, array_map('intval', $allowedgroupids), true)
-        ) {
-            $groupid = 0;
-        }
         if ($groupid > 0) {
             $params['groupid'] = $groupid;
         } else if ($allowedgroupids !== null) {

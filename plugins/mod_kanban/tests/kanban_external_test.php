@@ -170,11 +170,18 @@ class kanban_external_test extends advanced_testcase {
         $batch = \mod_kanban\local\board_repository::load_board_batch(
             $cm->instance,
             $context,
-            0,
+            (int)$groupa->id,
             [$groupa->id]
         );
         $this->assertSame([(int)$carda], array_map('intval', array_keys($batch['cards'])));
         $this->assertArrayNotHasKey($cardb, $batch['cards']);
+        $fallbackbatch = \mod_kanban\local\board_repository::load_board_batch(
+            $cm->instance,
+            $context,
+            0,
+            [$groupa->id]
+        );
+        $this->assertSame([(int)$carda], array_map('intval', array_keys($fallbackbatch['cards'])));
     }
 
     /**
