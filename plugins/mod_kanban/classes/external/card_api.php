@@ -698,7 +698,10 @@ class card_api extends \core_external\external_api {
                     'id, firstname, lastname, firstnamephonetic, lastnamephonetic, middlename, alternatename'
                 );
                 $author = $user ? fullname($user) : get_string('unknownuser', 'moodle');
-                $comments[] = ['id' => (int)$comment->id, 'author' => $author, 'comment' => format_text($comment->comment, FORMAT_PLAIN),
+                $comments[] = [
+                    'id' => (int)$comment->id,
+                    'author' => $author,
+                    'comment' => format_text($comment->comment, FORMAT_PLAIN),
                     'timecreated' => userdate($comment->timecreated)];
             }
         }
@@ -958,7 +961,11 @@ class card_api extends \core_external\external_api {
         $card->timemodified = time();
         $DB->update_record('kanban_cards', $card);
         $transaction->allow_commit();
-        $eventid = kanban_log_card_change($card->id, 'progress', get_string('history_progress_' . $params['workflowstate'], 'mod_kanban'));
+        $eventid = kanban_log_card_change(
+            $card->id,
+            'progress',
+            get_string('history_progress_' . $params['workflowstate'], 'mod_kanban')
+        );
         if (
             $oldworkflowstate !== $params['workflowstate'] &&
                 in_array($params['workflowstate'], ['review', 'completed'], true)
