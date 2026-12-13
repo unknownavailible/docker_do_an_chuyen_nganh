@@ -8,7 +8,7 @@ Tài liệu này cung cấp ngữ cảnh kỹ thuật, những thay đổi đã 
 
 * **Nền tảng**: Moodle `4.3.12` (`stable403`), PHP `8.2` (`php:8.2-apache`), MariaDB `10.11`.
 * **Hai plugin**:
-  * `plugins/mod_kanban/` → `/var/www/html/mod/kanban/` (Activity module chính, version hiện tại `2026121301`).
+  * `plugins/mod_kanban/` → `/var/www/html/mod/kanban/` (Activity module chính, version hiện tại `2026121302`).
   * `plugins/block_buttonkb/` → `/var/www/html/blocks/buttonkb/` (Block widget nổi trên Site Home & Dashboard, phụ thuộc `mod_kanban`).
 * **Hạ tầng Docker**: `Dockerfile`, `docker-compose.yml`, `.env.example`, `docker/config.php`, `docker/php.ini`.
 
@@ -40,6 +40,7 @@ Tài liệu này cung cấp ngữ cảnh kỹ thuật, những thay đổi đã 
 * Migration 2026121103 nâng kanban_card_subtasks thành phần việc có mô tả, hạn, status, nội dung/URL/file nộp, người nộp/thời điểm, người xem xét/thời điểm và phản hồi.
 * Migration 2026121300 thêm `kanban_member_work_messages` để lưu hội thoại theo từng phần việc. Version 2026121301 cập nhật quyền/luồng AJAX theo chính sách mới. Khi nâng cấp, chỉ mục `card_idx` được khai báo tách biệt; bỏ khai báo FK tên `fk_subtask_card` vì MariaDB báo va chạm tên key/index trên một số DB.
 * XMLDB cài mới khai báo kiểu NUMBER bằng `LENGTH` và `DECIMALS` riêng (ví dụ `LENGTH="5" DECIMALS="2"`); đồng bộ độ chính xác `percent` với migration trong `upgrade.php` để Behat/Moodle cài mới nạp schema được.
+* Version 2026121302 loại bỏ default chuỗi rỗng không hợp lệ của CHAR `statekey`, chuyển URL nộp phần việc thành nullable không có default, và chuẩn hóa hai cột phần trăm NUMBER trong migration. Luồng tạo/restore cột và tạo phần việc truyền giá trị tường minh khi cần.
 * Dữ liệu legacy được bảo toàn; done=1 chuyển thành accepted. weight và các trường trọng số cũ chỉ còn để tương thích, không còn UI/tính điểm.
 * Thêm API giao/sửa, nộp, chấp nhận/yêu cầu bổ sung; sinh viên chỉ nộp phần việc của mình, trưởng nhóm quản lý và xem xét. Giáo viên chỉ xem phần việc đã chấp thuận, không sửa/duyệt phần việc thành viên và không xem hội thoại. Roster lấy thành viên nhóm Moodle kể cả khi bài chung chỉ assigned_to một đại diện.
 * Modal chi tiết hiển thị form giao việc cho trưởng nhóm; lỗi tải nêu mã lỗi thay vì chỉ báo chung. API vẫn kiểm tra quyền khi lưu.
@@ -56,7 +57,7 @@ Tài liệu này cung cấp ngữ cảnh kỹ thuật, những thay đổi đã 
 
 ## 4. Phần cần làm tiếp / cách nghiệm thu
 
-1. Rebuild image để chép mã plugin mới vào `/var/www/html/mod/kanban/`, chạy Moodle upgrade để áp dụng version 2026121301, rồi purge caches để cập nhật capabilities, ngôn ngữ, Mustache và AMD.
+1. Rebuild image để chép mã plugin mới vào `/var/www/html/mod/kanban/`, chạy Moodle upgrade để áp dụng version 2026121302, rồi purge caches để cập nhật capabilities, ngôn ngữ, Mustache và AMD.
 2. Chạy PHPUnit/Behat, backup/restore/privacy tests; kiểm tra giao phần việc → nộp nội dung/tệp → yêu cầu bổ sung → nộp lại → chấp nhận.
 3. Xác nhận workflow bài chung vẫn riêng, giữ đúng ba cột mặc định, và kiểm tra dashboard/CSV không tự tạo phần trăm.
 4. Xác nhận trên Docker/Moodle thật trước khi ghi nhận nghiệm thu. Lượt hiện tại chưa xác nhận runtime; lỗi cũ trong upgrade liên quan đến tên khóa `fk_subtask_card`/index `card_idx` đã được sửa ở định nghĩa install và migration. Cần chạy upgrade lại để xác nhận site.

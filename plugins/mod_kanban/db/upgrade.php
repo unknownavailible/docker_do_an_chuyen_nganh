@@ -265,7 +265,8 @@ function xmldb_kanban_upgrade($oldversion) {
 
     if ($oldversion < 2026121101) {
         $coltable = new xmldb_table('kanban_columns');
-        $statekeyfield = new xmldb_field('statekey', XMLDB_TYPE_CHAR, '20', null, XMLDB_NOTNULL, null, '', 'wip_limit');
+        // Add as nullable first so existing rows can be safely populated without an empty-string default.
+        $statekeyfield = new xmldb_field('statekey', XMLDB_TYPE_CHAR, '20', null, null, null, null, 'wip_limit');
         if (!$dbman->field_exists($coltable, $statekeyfield)) {
             $dbman->add_field($coltable, $statekeyfield);
         }
@@ -279,6 +280,8 @@ function xmldb_kanban_upgrade($oldversion) {
                 $DB->set_field('kanban_columns', 'statekey', 'completed', ['id' => $cols[count($cols) - 1]->id]);
             }
         }
+        $DB->set_field_select('kanban_columns', 'statekey', '', 'statekey IS NULL');
+        $dbman->change_field_notnull($coltable, new xmldb_field('statekey', XMLDB_TYPE_CHAR, '20', null, XMLDB_NOTNULL, null, null, 'wip_limit'));
 
         $cardtable = new xmldb_table('kanban_cards');
         $cardfields = [
@@ -347,7 +350,7 @@ function xmldb_kanban_upgrade($oldversion) {
         $adjust->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE);
         $adjust->add_field('cardid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL);
         $adjust->add_field('userid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL);
-        $adjust->add_field('percent', XMLDB_TYPE_NUMBER, '5, 2', null, XMLDB_NOTNULL, null, 0);
+        $adjust->add_field('percent', XMLDB_TYPE_NUMBER, '5', '2', XMLDB_NOTNULL, null, 0);
         $adjust->add_field('note', XMLDB_TYPE_TEXT, null, null, XMLDB_NOTNULL);
         $adjust->add_field('setby', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL);
         $adjust->add_field('timemodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, 0);
@@ -381,7 +384,7 @@ function xmldb_kanban_upgrade($oldversion) {
             new xmldb_field('duedate', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, 0, 'description'),
             new xmldb_field('status', XMLDB_TYPE_CHAR, '20', null, XMLDB_NOTNULL, null, 'unassigned', 'duedate'),
             new xmldb_field('submissioncontent', XMLDB_TYPE_TEXT, null, null, null, null, null, 'status'),
-            new xmldb_field('submissionurl', XMLDB_TYPE_CHAR, '255', null, XMLDB_NOTNULL, null, '', 'submissioncontent'),
+            new xmldb_field('submissionurl', XMLDB_TYPE_CHAR, '255', null, null, null, null, 'submissioncontent'),
             new xmldb_field('submittedbyid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, 0, 'submissionurl'),
             new xmldb_field('submittedtime', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, 0, 'submittedbyid'),
             new xmldb_field('reviewedbyid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, 0, 'submittedtime'),
@@ -406,7 +409,7 @@ function xmldb_kanban_upgrade($oldversion) {
         $adjusthistory->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE);
         $adjusthistory->add_field('cardid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL);
         $adjusthistory->add_field('userid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL);
-        $adjusthistory->add_field('percent', XMLDB_TYPE_NUMBER, '5, 2', null, XMLDB_NOTNULL, null, 0);
+        $adjusthistory->add_field('percent', XMLDB_TYPE_NUMBER, '5', '2', XMLDB_NOTNULL, null, 0);
         $adjusthistory->add_field('note', XMLDB_TYPE_TEXT, null, null, XMLDB_NOTNULL);
         $adjusthistory->add_field('setby', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL);
         $adjusthistory->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, 0);
@@ -465,6 +468,23 @@ function xmldb_kanban_upgrade($oldversion) {
     if ($oldversion < 2026121301) {
         // Refresh capability labels and the external service registry after UI/API policy changes.
         upgrade_mod_savepoint(true, 2026121301, 'kanban');
+    }
+
+    if ($oldversion < 2026121302) {
+        // Remove invalid empty-string CHAR defaults and make optional submission URLs nullable.
+        $coltable = new xmldb_table('kanban_columns');
+        $statekeyfield = new xmldb_field('statekey', XMLDB_TYPE_CHAR, '20', null, XMLDB_NOTNULL, null, null, 'wip_limit');
+        if ($dbman->field_exists($coltable, $statekeyfield)) {
+            $dbman->change_field_default($coltable, $statekeyfield);
+        }
+
+        $subtasktable = new xmldb_table('kanban_card_subtasks');
+        $submissionurlfield = new xmldb_field('submissionurl', XMLDB_TYPE_CHAR, '255', null, null, null, null, 'submissioncontent');
+        if ($dbman->field_exists($subtasktable, $submissionurlfield)) {
+            $dbman->change_field_notnull($subtasktable, $submissionurlfield);
+            $dbman->change_field_default($subtasktable, $submissionurlfield);
+        }
+        upgrade_mod_savepoint(true, 2026121302, 'kanban');
     }
 
     return true;

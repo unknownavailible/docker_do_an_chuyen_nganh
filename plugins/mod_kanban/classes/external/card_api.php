@@ -1390,6 +1390,7 @@ class card_api extends \core_external\external_api {
             $record->timecreated = time();
             $record->sortorder = $DB->count_records('kanban_card_subtasks', ['cardid' => $card->id]);
             $record->status = 'inprogress';
+            $record->submissionurl = '';
             $record->id = $DB->insert_record('kanban_card_subtasks', $record);
         }
         kanban_log_card_change($card->id, 'memberwork_assigned', $title . ' → ' . $assigneeid);

@@ -79,6 +79,7 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
         $data = (object)$data;
         $oldid = $data->id;
         $data->kanbanid = $this->get_new_parentid('kanban');
+        $data->statekey = $data->statekey ?? '';
         $newid = $DB->insert_record('kanban_columns', $data);
         $this->set_mapping('kanban_column', $oldid, $newid);
     }
