@@ -46,7 +46,10 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
         $paths[] = new restore_path_element('workmessage', '/activity/kanban/cards/card/subtasks/subtask/messages/message');
         $paths[] = new restore_path_element('timelog', '/activity/kanban/cards/card/timelogs/timelog');
         $paths[] = new restore_path_element('adjustment', '/activity/kanban/cards/card/adjustments/adjustment');
-        $paths[] = new restore_path_element('adjustmenthistory', '/activity/kanban/cards/card/adjustmenthistories/adjustmenthistory');
+        $paths[] = new restore_path_element(
+            'adjustmenthistory',
+            '/activity/kanban/cards/card/adjustmenthistories/adjustmenthistory'
+        );
         return $this->prepare_activity_structure($paths);
     }
 
@@ -159,7 +162,9 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
         }
     }
 
-    /** Restore a subtask and remap assigned/completing users. */
+    /**
+     * Restore a subtask and remap assigned/completing users.
+     */
     protected function process_subtask($data) {
         global $DB;
         $data = (object)$data;
@@ -174,7 +179,9 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
             $this->set_mapping('kanban_subtask', $oldid, $newid, true);
         }
     }
-    /** Restore one conversation entry and remap its owner and deliverable. */
+    /**
+     * Restore one conversation entry and remap its owner and deliverable.
+     */
     protected function process_workmessage($data) {
         global $DB;
         $data = (object)$data;
@@ -184,7 +191,9 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
             $DB->insert_record('kanban_member_work_messages', $data);
         }
     }
-    /** Restore a time log and remap its user. */
+    /**
+     * Restore a time log and remap its user.
+     */
     protected function process_timelog($data) {
         global $DB;
         $data = (object)$data;
@@ -194,7 +203,9 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
             $DB->insert_record('kanban_time_log', $data);
         }
     }
-    /** Restore an adjustment and remap target and setter. */
+    /**
+     * Restore an adjustment and remap target and setter.
+     */
     protected function process_adjustment($data) {
         global $DB;
         $data = (object)$data;
@@ -206,7 +217,9 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
         }
     }
 
-    /** Restore an adjustment audit entry and remap its users. */
+    /**
+     * Restore an adjustment audit entry and remap its users.
+     */
     protected function process_adjustmenthistory($data) {
         global $DB;
         $data = (object)$data;

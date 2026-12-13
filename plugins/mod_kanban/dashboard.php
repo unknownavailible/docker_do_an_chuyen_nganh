@@ -256,7 +256,10 @@ if ($cardids && $hascontributiontables) {
                 if ($event->action === 'revision' || $event->action === 'memberwork_revision') {
                     $membercontrib[$card->groupid][$event->userid]['revisions']++;
                 }
-                $membercontrib[$card->groupid][$event->userid]['lastactive'] = max($membercontrib[$card->groupid][$event->userid]['lastactive'], (int)$event->timecreated);
+                $membercontrib[$card->groupid][$event->userid]['lastactive'] = max(
+                    $membercontrib[$card->groupid][$event->userid]['lastactive'],
+                    (int)$event->timecreated
+                );
             }
         }
     }
@@ -288,7 +291,8 @@ foreach ($groupcards as $gid => $groupcardslist) {
         }
     }
     $progress = $grouptotal ? (int)round(100 * $groupdone / $grouptotal) : 0;
-    $elapsed = ($earliest && $latest > $earliest) ? max(0, min(100, (int)round(100 * ($now - $earliest) / ($latest - $earliest)))) : 0;
+    $elapsed = ($earliest && $latest > $earliest)
+        ? max(0, min(100, (int)round(100 * ($now - $earliest) / ($latest - $earliest)))) : 0;
     $delta = $elapsed - $progress;
     $state = ($groupoverdue || $delta > 25) ? 'late' : ($delta > 10 ? 'risk' : 'ok');
     if (!empty($membercontrib[$gid])) {
@@ -297,10 +301,13 @@ foreach ($groupcards as $gid => $groupcardslist) {
         }
         unset($memberstat);
     }
-    $grouphealth[] = ['name' => $groupsrecords[$gid]->name ?? get_string('dashboard_unassigned', 'mod_kanban'), 'progress' => $progress,
+    $grouphealth[] = [
+        'name' => $groupsrecords[$gid]->name ?? get_string('dashboard_unassigned', 'mod_kanban'),
+        'progress' => $progress,
         'cards' => $grouptotal, 'done' => $groupdone, 'review' => $groupreview, 'overdue' => $groupoverdue, 'state' => $state,
         'healthclass' => $state === 'late' ? 'bg-danger' : ($state === 'risk' ? 'bg-warning text-dark' : 'bg-success'),
-        'healthlabel' => $state === 'late' ? 'Trễ' : ($state === 'risk' ? 'Có rủi ro' : 'Đúng tiến độ')];
+        'healthlabel' => $state === 'late' ? 'Trễ' : ($state === 'risk' ? 'Có rủi ro' : 'Đúng tiến độ'),
+    ];
 }
 
 // Tính tỷ lệ hoàn thành (%).
@@ -423,7 +430,14 @@ if ($reviewlist) {
         return (int)$c->id;
     }, $reviewlist);
     [$reviewinsql, $reviewparams] = $DB->get_in_or_equal($reviewids, SQL_PARAMS_NAMED, 'reviewcard');
-    $reviewfiles = get_file_storage()->get_area_files($context->id, 'mod_kanban', 'submission_files', false, 'itemid, filename', false);
+    $reviewfiles = get_file_storage()->get_area_files(
+        $context->id,
+        'mod_kanban',
+        'submission_files',
+        false,
+        'itemid, filename',
+        false
+    );
 }
 foreach ($reviewlist as $card) {
     $filecontexts = [];
@@ -512,7 +526,17 @@ if (optional_param('export', '', PARAM_ALPHA) === 'csv') {
     header('Content-Disposition: attachment; filename="' . $filename . '"');
     $out = fopen('php://output', 'w');
     fwrite($out, "\xEF\xBB\xBF");
-    fputcsv($out, ['Nhóm', 'Thành viên', 'Tỷ lệ điều chỉnh GV (%)', 'Thẻ được giao', 'Phần việc được chấp nhận/tổng', 'Đã nộp (gồm đã duyệt)', 'Cần bổ sung', 'Số thẻ đã điều chỉnh', 'Hoạt động cuối']);
+    fputcsv($out, [
+        'Nhóm',
+        'Thành viên',
+        'Tỷ lệ điều chỉnh GV (%)',
+        'Thẻ được giao',
+        'Phần việc được chấp nhận/tổng',
+        'Đã nộp (gồm đã duyệt)',
+        'Cần bổ sung',
+        'Số thẻ đã điều chỉnh',
+        'Hoạt động cuối',
+    ]);
     foreach ($contributionrows as $row) {
         fputcsv($out, [$row['group'], $row['name'], $row['hasadjusted'] ? $row['percent'] : '', $row['cards'],
             $row['subtasks'], $row['submitted'], $row['needsrevision'], $row['manualcards'], $row['lastactive']]);
@@ -526,7 +550,12 @@ $templatecontext = [
     'grouphealth' => $grouphealth, 'hasgrouphealth' => !empty($grouphealth),
     'contributiontablesmissing' => !$hascontributiontables,
     'contributionrows' => $contributionrows, 'hascontributionrows' => !empty($contributionrows),
-    'csvurl' => (new moodle_url('/mod/kanban/dashboard.php', ['id' => $cm->id, 'group' => $groupfilter, 'export' => 'csv', 'sesskey' => sesskey()]))->out(false),
+    'csvurl' => (new moodle_url('/mod/kanban/dashboard.php', [
+        'id' => $cm->id,
+        'group' => $groupfilter,
+        'export' => 'csv',
+        'sesskey' => sesskey(),
+    ]))->out(false),
     'assignment' => $assignmentcontext,
     'assignmentready' => !empty($assignmentprogress) && $assignmentprogress['state'] === 'ready',
     'assignmentselectgroup' => !empty($assignmentcontext['selectgroup']),
@@ -548,7 +577,17 @@ $templatecontext = [
     'haswarningrows' => !empty($warningrows),
     'warningrows' => $warningrows,
     'strings' => [
-        'healthtitle' => 'Sức khỏe nhóm', 'contributiontitle' => 'Đóng góp thành viên theo nhóm', 'exportcsv' => 'Xuất CSV', 'group' => 'Nhóm', 'thhours' => 'Giờ', 'thsubtasks' => 'Phần việc thành viên', 'threvisions' => 'Cần bổ sung', 'thlastactive' => 'Hoạt động cuối', 'health_ok' => 'Đúng tiến độ', 'health_risk' => 'Có rủi ro', 'health_late' => 'Trễ',
+        'healthtitle' => 'Sức khỏe nhóm',
+        'contributiontitle' => 'Đóng góp thành viên theo nhóm',
+        'exportcsv' => 'Xuất CSV',
+        'group' => 'Nhóm',
+        'thhours' => 'Giờ',
+        'thsubtasks' => 'Phần việc thành viên',
+        'threvisions' => 'Cần bổ sung',
+        'thlastactive' => 'Hoạt động cuối',
+        'health_ok' => 'Đúng tiến độ',
+        'health_risk' => 'Có rủi ro',
+        'health_late' => 'Trễ',
         'assignmenttitle' => get_string('assignment_progress_title', 'mod_kanban'),
         'assignmentview' => get_string('assignment_view_feedback', 'mod_kanban'),
         'linkedassignment' => get_string('linkedassignment', 'mod_kanban'),

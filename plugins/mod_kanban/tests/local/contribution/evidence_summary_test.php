@@ -16,9 +16,17 @@
 
 namespace mod_kanban\local\contribution;
 
-/** @package mod_kanban */
+/**
+ * Tests for contribution evidence summaries.
+ *
+ * @package mod_kanban
+ * @copyright 2026 Huynh Thanh
+ * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
 final class evidence_summary_test extends \basic_testcase {
-    /** Legacy weights and time logs do not produce a contribution percentage or display value. */
+    /**
+     * Legacy weights and time logs do not produce a contribution percentage or display value.
+     */
     public function test_summarizes_deliverables_without_minutes_or_percentages(): void {
         $summary = evidence_summary::summarize_card(
             [10, 20],
@@ -37,7 +45,9 @@ final class evidence_summary_test extends \basic_testcase {
         $this->assertArrayNotHasKey('percent', $summary['members'][10]);
     }
 
-    /** Legacy completed checkbox records remain readable as accepted evidence. */
+    /**
+     * Legacy completed checkbox records remain readable as accepted evidence.
+     */
     public function test_reads_legacy_done_flag_without_using_weight(): void {
         $summary = evidence_summary::summarize_card([7], [['assigneeid' => 7, 'done' => 1, 'weight' => 99]], [], []);
         $this->assertSame(1, $summary['members'][7]['accepted']);

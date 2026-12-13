@@ -16,8 +16,6 @@
 
 namespace mod_kanban\local;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Batch repository for Kanban board and dashboard data (eliminates N+1 queries).
  *

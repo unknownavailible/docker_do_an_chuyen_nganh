@@ -1086,7 +1086,12 @@ class card_api extends \core_external\external_api {
         ]);
     }
 
-    /** Return whether the current user has a teacher/reviewer role on this activity. */
+    /**
+     * Return whether the current user has a teacher/reviewer role on this activity.
+     *
+     * @param \context_module $context The activity context.
+     * @return bool Whether the user has a teacher/reviewer role.
+     */
     private static function is_teacher_viewer($context): bool {
         return has_capability('mod/kanban:managecards', $context) ||
             has_capability('mod/kanban:reviewmemberwork', $context) ||
@@ -1095,14 +1100,26 @@ class card_api extends \core_external\external_api {
             has_capability('moodle/site:accessallgroups', $context);
     }
 
-    /** Group-leader controls do not override teacher read-only access. */
+    /**
+     * Check whether the current user is the group leader without teacher access.
+     *
+     * @param stdClass $card The Kanban card.
+     * @param \context_module $context The activity context.
+     * @return bool Whether the user is the group leader.
+     */
     private static function is_group_leader($card, $context): bool {
         global $USER;
         return !self::is_teacher_viewer($context) && !empty($card->group_leaderid) &&
             (int)$card->group_leaderid === (int)$USER->id;
     }
 
-    /** Shared authorization for contribution-related card operations. */
+    /**
+     * Validate access and return the card context used by contribution operations.
+     *
+     * @param int $cardid The Kanban card ID.
+     * @param int $cmid The course module ID.
+     * @return array The course module, context, activity, card, and access flags.
+     */
     private static function contribution_context(int $cardid, int $cmid): array {
         global $DB, $USER;
         $cm = get_coursemodule_from_id('kanban', $cmid, 0, false, MUST_EXIST);
@@ -1129,12 +1146,24 @@ class card_api extends \core_external\external_api {
         return [$cm, $context, $kanban, $card, $teacher, $member, $canview];
     }
 
-    /** Get member deliverables, manually adjusted shares and evidence for a card. */
+    /**
+     * Define parameters for retrieving member contribution evidence.
+     *
+     * @return \core_external\external_function_parameters The parameter definition.
+     */
     public static function get_card_contribution_parameters() {
         return new \core_external\external_function_parameters([
             'cardid' => new external_value(PARAM_INT), 'cmid' => new external_value(PARAM_INT),
         ]);
     }
+
+    /**
+     * Return member contribution evidence and deliverables for a card.
+     *
+     * @param int $cardid The Kanban card ID.
+     * @param int $cmid The course module ID.
+     * @return array Contribution summary data.
+     */
     public static function get_card_contribution($cardid, $cmid) {
         global $DB, $USER;
         [$cm, $context, $kanban, $card, $teacher, $member, $canview] = self::contribution_context((int)$cardid, (int)$cmid);
@@ -1146,9 +1175,8 @@ class card_api extends \core_external\external_api {
             if (!has_capability('mod/kanban:viewcontribution', $context)) {
                 throw new \required_capability_exception($context, 'mod/kanban:viewcontribution', 'nopermissions', '');
             }
-        } else if ($isteacher) {
-            // Delegated teachers can view accepted work without seeing the work conversation.
-        } else if (!$leader && ($studentmode === 0 || ($studentmode === 1 && !$member))) {
+        }
+        if (!$isteacher && !$leader && ($studentmode === 0 || ($studentmode === 1 && !$member))) {
             throw new \required_capability_exception($context, 'mod/kanban:viewcontribution', 'nopermissions', '');
         }
         $subtasks = array_values($DB->get_records('kanban_card_subtasks', ['cardid' => $card->id], 'sortorder, id'));
@@ -1168,7 +1196,13 @@ class card_api extends \core_external\external_api {
         $messagesbywork = [];
         if ($subtaskids && !$isteacher) {
             [$workinsql, $workparams] = $DB->get_in_or_equal($subtaskids, SQL_PARAMS_NAMED, 'workmsg');
-            foreach ($DB->get_records_select('kanban_member_work_messages', "subtaskid $workinsql", $workparams, 'timecreated ASC, id ASC') as $message) {
+            $messages = $DB->get_records_select(
+                'kanban_member_work_messages',
+                "subtaskid $workinsql",
+                $workparams,
+                'timecreated ASC, id ASC'
+            );
+            foreach ($messages as $message) {
                 $messagesbywork[(int)$message->subtaskid][] = $message;
             }
         }
@@ -1185,8 +1219,20 @@ class card_api extends \core_external\external_api {
             });
         }
         $assigneeids = $canviewallwork ? kanban_get_card_member_ids($card) : [(int)$USER->id];
-        $adjustments = $DB->get_records('kanban_contrib_adjust', ['cardid' => $card->id], '', 'userid, id, percent, note, setby, timemodified');
-        $adjusthistory = array_values($DB->get_records('kanban_contrib_adjust_history', ['cardid' => $card->id], 'timecreated DESC, id DESC', '*', 0, 20));
+        $adjustments = $DB->get_records(
+            'kanban_contrib_adjust',
+            ['cardid' => $card->id],
+            '',
+            'userid, id, percent, note, setby, timemodified'
+        );
+        $adjusthistory = array_values($DB->get_records(
+            'kanban_contrib_adjust_history',
+            ['cardid' => $card->id],
+            'timecreated DESC, id DESC',
+            '*',
+            0,
+            20
+        ));
         if (!$canviewallwork) {
             $adjustments = array_intersect_key($adjustments, [(int)$USER->id => true]);
             $adjusthistory = array_values(array_filter($adjusthistory, function ($entry) use ($USER) {
@@ -1210,7 +1256,12 @@ class card_api extends \core_external\external_api {
         $activityuserids = array_map(function ($row) {
             return (int)$row->userid;
         }, $activities);
-        $userids = array_values(array_unique(array_filter(array_merge($assigneeids, $subtaskuserids, $adjusterids, $activityuserids))));
+        $userids = array_values(array_unique(array_filter(array_merge(
+            $assigneeids,
+            $subtaskuserids,
+            $adjusterids,
+            $activityuserids
+        ))));
         $users = [];
         if ($userids) {
             [$insql, $params] = $DB->get_in_or_equal($userids, SQL_PARAMS_NAMED, 'u');
@@ -1223,7 +1274,12 @@ class card_api extends \core_external\external_api {
         $deliverablesbyuser = [];
         foreach ($subtasks as $subtask) {
             $uid = (int)$subtask->assigneeid;
-            $deliverablesbyuser[$uid] = $deliverablesbyuser[$uid] ?? ['total' => 0, 'accepted' => 0, 'submitted' => 0, 'revision' => 0];
+            $deliverablesbyuser[$uid] = $deliverablesbyuser[$uid] ?? [
+                'total' => 0,
+                'accepted' => 0,
+                'submitted' => 0,
+                'revision' => 0,
+            ];
             $deliverablesbyuser[$uid]['total']++;
             if ($subtask->status === 'accepted') {
                 $deliverablesbyuser[$uid]['accepted']++;
@@ -1245,7 +1301,8 @@ class card_api extends \core_external\external_api {
                 'percent' => $adjusted ? (float)$adjustments[$uid]->percent : 0.0,
                 'events' => (int)($activitybyuser[$uid] ?? 0), 'adjusted' => $adjusted,
                 'adjustmentnote' => $adjusted ? $adjustments[$uid]->note : '',
-                'adjustedby' => $adjusted && isset($users[(int)$adjustments[$uid]->setby]) ? fullname($users[(int)$adjustments[$uid]->setby]) : '',
+                'adjustedby' => $adjusted && isset($users[(int)$adjustments[$uid]->setby])
+                    ? fullname($users[(int)$adjustments[$uid]->setby]) : '',
                 'adjustedtime' => $adjusted ? (int)$adjustments[$uid]->timemodified : 0,
                 'deliverables' => (int)$deliverables['total'], 'accepted' => (int)$deliverables['accepted'],
                 'submitted' => (int)$deliverables['submitted'], 'revision' => (int)$deliverables['revision'],
@@ -1257,9 +1314,18 @@ class card_api extends \core_external\external_api {
         foreach ($subtasks as $subtask) {
             $assignedtoyou = (int)$subtask->assigneeid === (int)$USER->id;
             $files = [];
-            foreach (get_file_storage()->get_area_files($context->id, 'mod_kanban', 'member_work_submission', (int)$subtask->id, 'filename', false) as $file) {
+            $workfiles = get_file_storage()->get_area_files(
+                $context->id,
+                'mod_kanban',
+                'member_work_submission',
+                (int)$subtask->id,
+                'filename',
+                false
+            );
+            foreach ($workfiles as $file) {
                 $files[] = ['name' => $file->get_filename(), 'hash' => $file->get_pathnamehash(),
-                    'canremove' => $assignedtoyou && in_array($subtask->status, ['inprogress', 'revision'], true), 'url' => \moodle_url::make_pluginfile_url(
+                    'canremove' => $assignedtoyou && in_array($subtask->status, ['inprogress', 'revision'], true),
+                    'url' => \moodle_url::make_pluginfile_url(
                         $context->id,
                         'mod_kanban',
                         'member_work_submission',
@@ -1276,7 +1342,8 @@ class card_api extends \core_external\external_api {
                 'id' => (int)$subtask->id, 'title' => $subtask->title, 'description' => $subtask->description ?? '',
                 'duedate' => (int)$subtask->duedate, 'status' => $subtask->status,
                 'statuslabel' => get_string('memberwork_' . $subtask->status, 'mod_kanban'),
-                'assigneeid' => (int)$subtask->assigneeid, 'assigneename' => $assignee ? fullname($assignee) : get_string('deleteduser'),
+                'assigneeid' => (int)$subtask->assigneeid,
+                'assigneename' => $assignee ? fullname($assignee) : get_string('deleteduser'),
                 'submissioncontent' => $subtask->submissioncontent ?? '', 'submissionurl' => $subtask->submissionurl ?? '',
                 'submittedby' => $submitter ? fullname($submitter) : '', 'submittedtime' => (int)$subtask->submittedtime,
                 'reviewedby' => $reviewer ? fullname($reviewer) : '', 'reviewedtime' => (int)$subtask->reviewedtime,
@@ -1319,12 +1386,20 @@ class card_api extends \core_external\external_api {
                 'details' => (string)$event->details, 'timecreated' => (int)$event->timecreated,
             ];
         }
-        return ['hasdata' => (bool)($subtasks || $activities || $adjustments || $adjusthistory), 'members' => $members, 'subtasks' => $subtaskdata,
+        return [
+            'hasdata' => (bool)($subtasks || $activities || $adjustments || $adjusthistory),
+            'members' => $members,
+            'subtasks' => $subtaskdata,
             'activities' => $activitydata,
             'adjusthistory' => $adjusthistorydata,
             'canmanage' => has_capability('mod/kanban:adjustcontribution', $context),
             'canmanagework' => $canmanagework];
     }
+    /**
+     * Define the return structure for member contribution evidence.
+     *
+     * @return external_single_structure The response definition.
+     */
     public static function get_card_contribution_returns() {
         $member = new external_single_structure([
             'userid' => new external_value(PARAM_INT), 'name' => new external_value(PARAM_TEXT),
@@ -1375,7 +1450,11 @@ class card_api extends \core_external\external_api {
         ]);
     }
 
-    /** Add or edit a member deliverable. */
+    /**
+     * Define parameters for creating or updating a member deliverable.
+     *
+     * @return \core_external\external_function_parameters The parameter definition.
+     */
     public static function save_subtask_parameters() {
         return new \core_external\external_function_parameters([
             'cardid' => new external_value(PARAM_INT), 'cmid' => new external_value(PARAM_INT),
@@ -1385,6 +1464,19 @@ class card_api extends \core_external\external_api {
             'duedate' => new external_value(PARAM_INT, '', VALUE_DEFAULT, 0),
         ]);
     }
+
+    /**
+     * Create or update a member deliverable assigned by the group leader.
+     *
+     * @param int $cardid The Kanban card ID.
+     * @param int $cmid The course module ID.
+     * @param int $subtaskid Existing deliverable ID, or zero to create one.
+     * @param string $title Deliverable title.
+     * @param int $assigneeid Assigned member ID.
+     * @param string $description Deliverable description.
+     * @param int $duedate Due date timestamp.
+     * @return array Save result and deliverable ID.
+     */
     public static function save_subtask($cardid, $cmid, $subtaskid, $title, $assigneeid, $description = '', $duedate = 0) {
         global $DB, $USER;
         [$cm, $context, $kanban, $card, $teacher] = self::contribution_context((int)$cardid, (int)$cmid);
@@ -1429,11 +1521,21 @@ class card_api extends \core_external\external_api {
         kanban_log_card_change($card->id, 'memberwork_assigned', $title . ' → ' . $assigneeid);
         return ['status' => true, 'id' => (int)$record->id];
     }
+
+    /**
+     * Return the save result structure.
+     *
+     * @return external_single_structure The return definition.
+     */
     public static function save_subtask_returns() {
         return new external_single_structure(['status' => new external_value(PARAM_BOOL), 'id' => new external_value(PARAM_INT)]);
     }
 
-    /** A member submits the result of their own assigned deliverable. */
+    /**
+     * Define parameters for submitting a member deliverable.
+     *
+     * @return \core_external\external_function_parameters The parameter definition.
+     */
     public static function submit_member_work_parameters() {
         return new \core_external\external_function_parameters([
             'subtaskid' => new external_value(PARAM_INT), 'cmid' => new external_value(PARAM_INT),
@@ -1441,6 +1543,16 @@ class card_api extends \core_external\external_api {
             'url' => new external_value(PARAM_URL, '', VALUE_DEFAULT, ''),
         ]);
     }
+
+    /**
+     * Submit the result of the current member's assigned deliverable.
+     *
+     * @param int $subtaskid The deliverable ID.
+     * @param int $cmid The course module ID.
+     * @param string $content Submission text.
+     * @param string $url Optional result URL.
+     * @return array Submission status and time.
+     */
     public static function submit_member_work($subtaskid, $cmid, $content = '', $url = '') {
         global $DB, $USER;
         $subtask = $DB->get_record('kanban_card_subtasks', ['id' => (int)$subtaskid], '*', MUST_EXIST);
@@ -1454,7 +1566,14 @@ class card_api extends \core_external\external_api {
         }
         $content = trim($content);
         $url = trim($url);
-        $hasfiles = get_file_storage()->get_area_files($context->id, 'mod_kanban', 'member_work_submission', (int)$subtask->id, 'id', false);
+        $hasfiles = get_file_storage()->get_area_files(
+            $context->id,
+            'mod_kanban',
+            'member_work_submission',
+            (int)$subtask->id,
+            'id',
+            false
+        );
         if ($content === '' && $url === '' && !$hasfiles) {
             throw new \moodle_exception('memberwork_submission_required', 'mod_kanban');
         }
@@ -1474,19 +1593,39 @@ class card_api extends \core_external\external_api {
         kanban_log_card_change($card->id, 'memberwork_submitted', (string)$subtask->id . ':' . $subtask->title);
         return ['status' => true, 'submittedtime' => $now];
     }
+
+    /**
+     * Return the member submission result structure.
+     *
+     * @return external_single_structure The return definition.
+     */
     public static function submit_member_work_returns() {
         return new external_single_structure([
             'status' => new external_value(PARAM_BOOL), 'submittedtime' => new external_value(PARAM_INT),
         ]);
     }
 
-    /** Group leader or teacher accepts a member deliverable or asks for more work. */
+    /**
+     * Define parameters for reviewing a member deliverable.
+     *
+     * @return \core_external\external_function_parameters The parameter definition.
+     */
     public static function review_member_work_parameters() {
         return new \core_external\external_function_parameters([
             'subtaskid' => new external_value(PARAM_INT), 'cmid' => new external_value(PARAM_INT),
             'decision' => new external_value(PARAM_ALPHA), 'comment' => new external_value(PARAM_RAW, '', VALUE_DEFAULT, ''),
         ]);
     }
+
+    /**
+     * Accept a deliverable or request a revision from its member.
+     *
+     * @param int $subtaskid The deliverable ID.
+     * @param int $cmid The course module ID.
+     * @param string $decision Review decision.
+     * @param string $comment Review feedback or revision request.
+     * @return array Review status and time.
+     */
     public static function review_member_work($subtaskid, $cmid, $decision, $comment = '') {
         global $DB, $USER;
         $subtask = $DB->get_record('kanban_card_subtasks', ['id' => (int)$subtaskid], '*', MUST_EXIST);
@@ -1501,7 +1640,9 @@ class card_api extends \core_external\external_api {
                 ($subtask->status !== 'submitted' && !$isreopen) ||
                 ($decision === 'accepted' && $subtask->status !== 'submitted')
         ) {
-            throw new \invalid_parameter_exception('Only submitted work can be accepted; accepted work can be reopened for revision.');
+            throw new \invalid_parameter_exception(
+                'Only submitted work can be accepted; accepted work can be reopened for revision.'
+            );
         }
         $comment = trim($comment);
         if ($decision === 'revision' && $comment === '') {
@@ -1526,19 +1667,38 @@ class card_api extends \core_external\external_api {
         $transaction->allow_commit();
         return ['status' => true, 'reviewedtime' => (int)$subtask->reviewedtime];
     }
+
+    /**
+     * Return the review result structure.
+     *
+     * @return external_single_structure The return definition.
+     */
     public static function review_member_work_returns() {
         return new external_single_structure([
             'status' => new external_value(PARAM_BOOL), 'reviewedtime' => new external_value(PARAM_INT),
         ]);
     }
 
-    /** Store a message in the persistent conversation attached to one deliverable. */
+    /**
+     * Define parameters for a member deliverable conversation message.
+     *
+     * @return \core_external\external_function_parameters The parameter definition.
+     */
     public static function send_member_work_message_parameters() {
         return new external_function_parameters([
             'subtaskid' => new external_value(PARAM_INT), 'cmid' => new external_value(PARAM_INT),
             'message' => new external_value(PARAM_RAW),
         ]);
     }
+
+    /**
+     * Store a message in the conversation attached to a deliverable.
+     *
+     * @param int $subtaskid The deliverable ID.
+     * @param int $cmid The course module ID.
+     * @param string $message Message text.
+     * @return array Message ID and creation time.
+     */
     public static function send_member_work_message($subtaskid, $cmid, $message) {
         global $DB, $USER;
         $subtask = $DB->get_record('kanban_card_subtasks', ['id' => (int)$subtaskid], '*', MUST_EXIST);
@@ -1562,6 +1722,12 @@ class card_api extends \core_external\external_api {
         kanban_log_card_change($card->id, 'memberwork_message', (string)$subtask->id . ':' . $message);
         return ['status' => true, 'id' => (int)$id, 'timecreated' => $now];
     }
+
+    /**
+     * Return the saved message result structure.
+     *
+     * @return external_single_structure The return definition.
+     */
     public static function send_member_work_message_returns() {
         return new external_single_structure([
             'status' => new external_value(PARAM_BOOL), 'id' => new external_value(PARAM_INT),
@@ -1569,13 +1735,26 @@ class card_api extends \core_external\external_api {
         ]);
     }
 
-    /** Remove one of the current assignee's files while work is editable. */
+    /**
+     * Define parameters for deleting a member submission file.
+     *
+     * @return \core_external\external_function_parameters The parameter definition.
+     */
     public static function delete_member_work_file_parameters() {
         return new external_function_parameters([
             'subtaskid' => new external_value(PARAM_INT), 'cmid' => new external_value(PARAM_INT),
             'filehash' => new external_value(PARAM_ALPHANUMEXT),
         ]);
     }
+
+    /**
+     * Remove one of the current assignee's files while work is editable.
+     *
+     * @param int $subtaskid The deliverable ID.
+     * @param int $cmid The course module ID.
+     * @param string $filehash The stored file hash.
+     * @return array Deletion status.
+     */
     public static function delete_member_work_file($subtaskid, $cmid, $filehash) {
         global $DB, $USER;
         $subtask = $DB->get_record('kanban_card_subtasks', ['id' => (int)$subtaskid], '*', MUST_EXIST);
@@ -1600,25 +1779,67 @@ class card_api extends \core_external\external_api {
         kanban_log_card_change($card->id, 'memberwork_file_deleted', (string)$subtask->id . ':' . $filename);
         return ['status' => true];
     }
+
+    /**
+     * Return the file deletion result structure.
+     *
+     * @return external_single_structure The return definition.
+     */
     public static function delete_member_work_file_returns() {
         return new external_single_structure(['status' => new external_value(PARAM_BOOL)]);
     }
 
-    /** Toggle completion for a subtask assigned to the current user or by a teacher. */
+    /**
+     * Define parameters for the deprecated subtask completion endpoint.
+     *
+     * @return \core_external\external_function_parameters The parameter definition.
+     */
     public static function toggle_subtask_parameters() {
-        return new \core_external\external_function_parameters(['subtaskid' => new external_value(PARAM_INT), 'cmid' => new external_value(PARAM_INT)]);
+        return new \core_external\external_function_parameters([
+            'subtaskid' => new external_value(PARAM_INT),
+            'cmid' => new external_value(PARAM_INT),
+        ]);
     }
+
+    /**
+     * Reject use of the deprecated completion endpoint.
+     *
+     * @param int $subtaskid The deliverable ID.
+     * @param int $cmid The course module ID.
+     * @return never This method always throws an exception.
+     */
     public static function toggle_subtask($subtaskid, $cmid) {
         throw new \moodle_exception('memberwork_use_submit', 'mod_kanban');
     }
+
+    /**
+     * Return the deprecated endpoint result structure.
+     *
+     * @return external_single_structure The return definition.
+     */
     public static function toggle_subtask_returns() {
         return new external_single_structure(['status' => new external_value(PARAM_BOOL)]);
     }
 
-    /** Delete a subtask. */
+    /**
+     * Define parameters for deleting a member deliverable.
+     *
+     * @return \core_external\external_function_parameters The parameter definition.
+     */
     public static function delete_subtask_parameters() {
-        return new \core_external\external_function_parameters(['subtaskid' => new external_value(PARAM_INT), 'cmid' => new external_value(PARAM_INT)]);
+        return new \core_external\external_function_parameters([
+            'subtaskid' => new external_value(PARAM_INT),
+            'cmid' => new external_value(PARAM_INT),
+        ]);
     }
+
+    /**
+     * Delete a member deliverable and its files and conversation.
+     *
+     * @param int $subtaskid The deliverable ID.
+     * @param int $cmid The course module ID.
+     * @return array Deletion status.
+     */
     public static function delete_subtask($subtaskid, $cmid) {
         global $DB, $USER;
         $subtask = $DB->get_record('kanban_card_subtasks', ['id' => $subtaskid], '*', MUST_EXIST);
@@ -1633,11 +1854,21 @@ class card_api extends \core_external\external_api {
         kanban_log_card_change($card->id, 'memberwork_deleted', (string)$subtask->id . ':' . $subtask->title);
         return ['status' => true];
     }
+
+    /**
+     * Return the deliverable deletion result structure.
+     *
+     * @return external_single_structure The return definition.
+     */
     public static function delete_subtask_returns() {
         return new external_single_structure(['status' => new external_value(PARAM_BOOL)]);
     }
 
-    /** Save a teacher override. The percentages must sum to 100. */
+    /**
+     * Define parameters for a teacher contribution adjustment.
+     *
+     * @return \core_external\external_function_parameters The parameter definition.
+     */
     public static function set_contribution_adjust_parameters() {
         return new \core_external\external_function_parameters([
             'cardid' => new external_value(PARAM_INT), 'cmid' => new external_value(PARAM_INT),
@@ -1646,6 +1877,16 @@ class card_api extends \core_external\external_api {
             ])), 'note' => new external_value(PARAM_TEXT),
         ]);
     }
+
+    /**
+     * Save teacher-adjusted contribution percentages and their audit history.
+     *
+     * @param int $cardid The Kanban card ID.
+     * @param int $cmid The course module ID.
+     * @param array $adjustments Member percentage adjustments.
+     * @param string $note Required reason for the adjustment.
+     * @return array Save status.
+     */
     public static function set_contribution_adjust($cardid, $cmid, $adjustments, $note) {
         global $DB, $USER;
         [$cm, $context, $kanban, $card] = self::contribution_context((int)$cardid, (int)$cmid);
@@ -1667,7 +1908,14 @@ class card_api extends \core_external\external_api {
         $now = time();
         foreach ($values as $uid => $percent) {
             $existing = $DB->get_record('kanban_contrib_adjust', ['cardid' => $card->id, 'userid' => $uid]);
-            $row = (object)['cardid' => $card->id, 'userid' => $uid, 'percent' => $percent, 'note' => trim($note), 'setby' => (int)$USER->id, 'timemodified' => $now];
+            $row = (object)[
+                'cardid' => $card->id,
+                'userid' => $uid,
+                'percent' => $percent,
+                'note' => trim($note),
+                'setby' => (int)$USER->id,
+                'timemodified' => $now,
+            ];
             if ($existing) {
                 $row->id = $existing->id;
                 $DB->update_record('kanban_contrib_adjust', $row);
@@ -1682,6 +1930,12 @@ class card_api extends \core_external\external_api {
         $tx->allow_commit();
         return ['status' => true];
     }
+
+    /**
+     * Return the contribution adjustment result structure.
+     *
+     * @return external_single_structure The return definition.
+     */
     public static function set_contribution_adjust_returns() {
         return new external_single_structure(['status' => new external_value(PARAM_BOOL)]);
     }

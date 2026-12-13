@@ -16,8 +16,6 @@
 
 namespace mod_kanban\local;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Central workflow state machine and transition service for Kanban cards.
  *

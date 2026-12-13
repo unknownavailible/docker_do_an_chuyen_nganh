@@ -16,14 +16,17 @@
 
 namespace mod_kanban\local\contribution;
 
-defined('MOODLE_INTERNAL') || die();
-
-/** Summarize contribution evidence without deriving a grade or percentage.
+/**
+ * Summarize contribution evidence without deriving a grade or percentage.
+ *
  * @package mod_kanban
+ * @copyright 2026 Huynh Thanh
+ * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class evidence_summary {
     /**
      * Build per-member evidence totals. Legacy time logs are retained for privacy/export only and are not shown.
+     *
      * @param int[] $assigneeids Members assigned to the parent card.
      * @param array $subtasks Member deliverables (legacy done field is supported for old rows).
      * @param array $timelogs Legacy time records, ignored for contribution summaries.

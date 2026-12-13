@@ -35,7 +35,9 @@ class backup_kanban_activity_structure_step extends backup_activity_structure_st
      */
     protected function define_structure() {
         $kanban = new backup_nested_element('kanban', ['id'], [
-            'course', 'assignmentid', 'contrib_w_subtask', 'contrib_w_time', 'contrib_w_activity', 'contrib_show_students', 'contrib_silent_days', 'creatorid', 'name', 'intro', 'introformat', 'timecreated', 'timemodified',
+            'course', 'assignmentid', 'contrib_w_subtask', 'contrib_w_time', 'contrib_w_activity',
+            'contrib_show_students', 'contrib_silent_days', 'creatorid', 'name', 'intro', 'introformat',
+            'timecreated', 'timemodified',
         ]);
 
         $columns = new backup_nested_element('columns');
@@ -47,7 +49,8 @@ class backup_kanban_activity_structure_step extends backup_activity_structure_st
         $card = new backup_nested_element('card', ['id'], [
             'kanbanid', 'columnid', 'groupid', 'creatorid', 'title', 'description', 'assigned_to', 'group_leaderid',
             'duedate', 'sortorder', 'time_allocated', 'time_spent', 'task_url',
-            'submission_url', 'workflow_state', 'submittedby', 'submittedtime', 'reviewedby', 'reviewedtime', 'revisioncount', 'priority', 'timecreated', 'timemodified',
+            'submission_url', 'workflow_state', 'submittedby', 'submittedtime', 'reviewedby',
+            'reviewedtime', 'revisioncount', 'priority', 'timecreated', 'timemodified',
         ]);
 
         $assignees = new backup_nested_element('assignees');
@@ -79,7 +82,9 @@ class backup_kanban_activity_structure_step extends backup_activity_structure_st
         $timelogs = new backup_nested_element('timelogs');
         $timelog = new backup_nested_element('timelog', ['id'], ['cardid', 'userid', 'minutes', 'note', 'timecreated', 'source']);
         $adjustments = new backup_nested_element('adjustments');
-        $adjustment = new backup_nested_element('adjustment', ['id'], ['cardid', 'userid', 'percent', 'note', 'setby', 'timemodified']);
+        $adjustment = new backup_nested_element('adjustment', ['id'], [
+            'cardid', 'userid', 'percent', 'note', 'setby', 'timemodified',
+        ]);
         $adjustmenthistory = new backup_nested_element('adjustmenthistories');
         $adjustmenthistoryentry = new backup_nested_element('adjustmenthistory', ['id'], [
             'cardid', 'userid', 'percent', 'note', 'setby', 'timecreated',
