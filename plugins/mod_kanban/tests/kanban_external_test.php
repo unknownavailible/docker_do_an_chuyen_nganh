@@ -131,6 +131,11 @@ class kanban_external_test extends advanced_testcase {
     public function test_group_filter_hides_cards_from_other_groups(): void {
         global $DB;
         [$course, $teacher, $studenta, $studentb, $groupa, $groupb, $cm, $column1] = $this->create_kanban_data();
+        $groupingid = groups_create_grouping((object)[
+            'courseid' => $course->id,
+            'name' => 'Kanban grouping',
+        ]);
+        groups_add_group_to_grouping($groupa->id, $groupingid);
         $carda = $DB->insert_record('kanban_cards', (object)[
             'kanbanid' => $cm->instance,
             'columnid' => $column1->id,
@@ -157,15 +162,15 @@ class kanban_external_test extends advanced_testcase {
         ]);
         $this->setUser($studenta);
         $context = context_module::instance($cm->id);
+        $this->assertContains((int)$groupa->id, kanban_get_user_group_ids($course->id, $studenta->id));
         $batch = \mod_kanban\local\board_repository::load_board_batch(
             $cm->instance,
             $context,
             0,
             [$groupa->id]
         );
-        $visible = kanban_filter_cards_by_group_access($batch['cards'], $cm, $context);
-        $this->assertSame([(int)$carda], array_map('intval', array_keys($visible)));
-        $this->assertArrayNotHasKey($cardb, $visible);
+        $this->assertSame([(int)$carda], array_map('intval', array_keys($batch['cards'])));
+        $this->assertArrayNotHasKey($cardb, $batch['cards']);
     }
 
     /**
@@ -228,6 +233,7 @@ class kanban_external_test extends advanced_testcase {
         $this->assertSame(12, kanban_resolve_dashboard_group(0, [12], false));
         $this->assertSame(-1, kanban_resolve_dashboard_group(0, [], false));
         $this->assertSame(0, kanban_resolve_dashboard_group(0, [12], true));
+        $this->assertSame([12, 34], kanban_flatten_user_group_ids([0 => [12], 7 => [34]]));
     }
 
     /**

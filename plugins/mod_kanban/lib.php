@@ -397,28 +397,6 @@ function kanban_user_has_group_access($cm, $groupid, $context = null) {
 }
 
 /**
- * Return only cards from groups visible to the current user.
- *
- * This is also used by endpoints whose "all groups" view is capability gated.
- *
- * @param array $cards Cards keyed by ID.
- * @param stdClass $cm Course module.
- * @param context_module|null $context Module context.
- * @return array
- */
-function kanban_filter_cards_by_group_access(array $cards, $cm, $context = null): array {
-    if ($context === null) {
-        $context = context_module::instance($cm->id);
-    }
-    if (has_capability('moodle/site:accessallgroups', $context)) {
-        return $cards;
-    }
-    return array_filter($cards, function ($card) use ($cm, $context) {
-        return kanban_user_has_group_access($cm, (int)$card->groupid, $context);
-    });
-}
-
-/**
  * Neutralise values that spreadsheet applications may evaluate as formulas.
  *
  * @param string $value CSV cell value.
@@ -473,6 +451,33 @@ function kanban_resolve_dashboard_group(int $requestedgroup, array $usergroups, 
         return $requestedgroup;
     }
     return count($usergroups) === 1 ? reset($usergroups) : -1;
+}
+
+/**
+ * Flatten a user's group IDs across all course groupings.
+ *
+ * @param array $groupsbygrouping Result from groups_get_user_groups().
+ * @return array
+ */
+function kanban_flatten_user_group_ids(array $groupsbygrouping): array {
+    $groupids = [];
+    foreach ($groupsbygrouping as $groupidsingrouping) {
+        foreach ($groupidsingrouping as $groupid) {
+            $groupids[(int)$groupid] = (int)$groupid;
+        }
+    }
+    return array_values($groupids);
+}
+
+/**
+ * Get a user's group IDs across all course groupings.
+ *
+ * @param int $courseid Course ID.
+ * @param int $userid User ID.
+ * @return array
+ */
+function kanban_get_user_group_ids(int $courseid, int $userid): array {
+    return kanban_flatten_user_group_ids(groups_get_user_groups($courseid, $userid));
 }
 
 /**

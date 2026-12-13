@@ -71,7 +71,7 @@ $donecolid = $donecol ? $donecol->id : 0;
 
 $allowedgroupids = null;
 if (!$canaccessallgroups) {
-    $allowedgroupids = groups_get_user_groups($course->id, $USER->id)[0] ?? [];
+    $allowedgroupids = kanban_get_user_group_ids($course->id, $USER->id);
 }
 $batch = \mod_kanban\local\board_repository::load_board_batch(
     (int)$kanban->id,
@@ -79,7 +79,6 @@ $batch = \mod_kanban\local\board_repository::load_board_batch(
     (int)$currentgroup,
     $allowedgroupids
 );
-$batch['cards'] = kanban_filter_cards_by_group_access($batch['cards'], $cm, $context);
 $cardsbycolumn = [];
 foreach ($batch['cards'] as $card) {
     $cardsbycolumn[(int)$card->columnid][] = $card;

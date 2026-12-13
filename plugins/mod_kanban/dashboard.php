@@ -68,7 +68,7 @@ $PAGE->requires->css(new moodle_url('/mod/kanban/styles.css', ['v' => '202611190
 
 $requestedgroup = optional_param('group', 0, PARAM_INT);
 $canaccessallgroups = has_capability('moodle/site:accessallgroups', $context);
-$usergroups = groups_get_user_groups($course->id, $USER->id)[0] ?? [];
+$usergroups = kanban_get_user_group_ids($course->id, $USER->id);
 $groupfilter = kanban_resolve_dashboard_group($requestedgroup, $usergroups, $canaccessallgroups);
 $hasexplicitgroupaccess = $canaccessallgroups || in_array($groupfilter, $usergroups);
 $assignmentprogress = kanban_get_linked_assignment_progress($kanban, $cm, $groupfilter);
