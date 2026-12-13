@@ -44,6 +44,12 @@ class board_repository {
         $params = ['kanbanid' => $kanbanid];
         if ($groupid > 0) {
             $params['groupid'] = $groupid;
+            $cards = $DB->get_records_select(
+                'kanban_cards',
+                'kanbanid = :kanbanid AND groupid = :groupid',
+                $params,
+                'sortorder ASC, id ASC'
+            );
         } else if ($allowedgroupids !== null) {
             $groupids = array_values(array_unique(array_map('intval', $allowedgroupids)));
             if ($groupids) {

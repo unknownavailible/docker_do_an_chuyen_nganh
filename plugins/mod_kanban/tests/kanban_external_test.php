@@ -167,6 +167,11 @@ class kanban_external_test extends advanced_testcase {
         $this->setUser($studenta);
         $context = context_module::instance($cm->id);
         $this->assertContains((int)$groupa->id, kanban_get_user_group_ids($course->id, $studenta->id));
+        $this->assertTrue($DB->record_exists('kanban_cards', [
+            'id' => $carda,
+            'kanbanid' => $cm->instance,
+            'groupid' => $groupa->id,
+        ]));
         $batch = \mod_kanban\local\board_repository::load_board_batch(
             $cm->instance,
             $context,
