@@ -502,9 +502,11 @@ foreach ($overduelist as $card) {
 
 $contributionrows = [];
 foreach ($membercontrib as $gid => $statsbyuser) {
-    if ((!$canaccessallgroups && !$hasexplicitgroupaccess) ||
-            (!$canaccessallgroups && (int)$gid !== $groupfilter) ||
-            ($groupfilter > 0 && (int)$gid !== $groupfilter)) {
+    if (
+        (!$canaccessallgroups && !$hasexplicitgroupaccess) ||
+        (!$canaccessallgroups && (int)$gid !== $groupfilter) ||
+        ($groupfilter > 0 && (int)$gid !== $groupfilter)
+    ) {
         continue;
     }
     $sumscore = array_sum(array_column($statsbyuser, 'score'));
