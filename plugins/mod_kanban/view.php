@@ -108,8 +108,10 @@ foreach ($batch['cards'] as $card) {
 // Only aggregate work for cards already visible to this viewer.
 $workcounts = [];
 $worktable = new xmldb_table('kanban_card_subtasks');
-if ($batch['cards'] && $DB->get_manager()->table_exists($worktable)
-        && $DB->get_manager()->field_exists($worktable, new xmldb_field('status'))) {
+if (
+    $batch['cards'] && $DB->get_manager()->table_exists($worktable)
+    && $DB->get_manager()->field_exists($worktable, new xmldb_field('status'))
+) {
     [$insql, $params] = $DB->get_in_or_equal(array_column($batch['cards'], 'id'));
     $workcounts = $DB->get_records_sql("SELECT cardid, COUNT(*) AS total,
             SUM(CASE WHEN status = 'accepted' THEN 1 ELSE 0 END) AS approved

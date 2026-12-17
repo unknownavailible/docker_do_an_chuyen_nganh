@@ -142,7 +142,12 @@ class board_repository {
         );
         foreach ($images as $image) {
             $covers[$image->itemid] ??= \moodle_url::make_pluginfile_url(
-                $context->id, 'mod_kanban', 'card_attachments', $image->itemid, $image->filepath, $image->filename
+                $context->id,
+                'mod_kanban',
+                'card_attachments',
+                $image->itemid,
+                $image->filepath,
+                $image->filename
             )->out(false);
         }
 

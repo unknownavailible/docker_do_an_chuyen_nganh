@@ -315,7 +315,7 @@ foreach ($groupcards as $gid => $groupcardslist) {
     $grouphealth[] = [
         'name' => $groupsrecords[$gid]->name ?? get_string('dashboard_unassigned', 'mod_kanban'),
         'progress' => $progress,
-        'segments' => array_map(static function($key) use ($segments) {
+        'segments' => array_map(static function ($key) use ($segments) {
             return ['key' => $key, 'count' => $segments[$key],
                 'label' => get_string('workflow_' . $key, 'mod_kanban')];
         }, array_reverse(array_keys($segments))),
@@ -623,7 +623,10 @@ echo $OUTPUT->render_from_template('mod_kanban/navigation', [
     'kanbanname' => format_string($kanban->name), 'cmid' => $cm->id, 'dashboardactive' => true,
     'can_view_dashboard' => true, 'dashboard_url' => (new moodle_url('/mod/kanban/dashboard.php', ['id' => $cm->id]))->out(),
 ]);
-echo html_writer::link(new moodle_url('/mod/kanban/dashboard.php', ['id' => $cm->id]),
-    get_string('kb_allgroups', 'mod_kanban'), ['class' => 'btn btn-sm btn-outline-secondary kanban-dashboard-all-groups']);
+echo html_writer::link(
+    new moodle_url('/mod/kanban/dashboard.php', ['id' => $cm->id]),
+    get_string('kb_allgroups', 'mod_kanban'),
+    ['class' => 'btn btn-sm btn-outline-secondary kanban-dashboard-all-groups']
+);
 echo $OUTPUT->render_from_template('mod_kanban/dashboard', $templatecontext);
 echo $OUTPUT->footer();
