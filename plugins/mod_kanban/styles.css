@@ -42,3 +42,208 @@
 @media(min-width:1200px){.kanban-board:has(.kanban-column:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(300px,1fr));grid-auto-flow:row;overflow-x:visible}}
 @media(max-width:991.98px){.kanban-kpi-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:767.98px){.kanban-search-fields{grid-template-columns:1fr}.kanban-toolbar-actions{display:grid;grid-template-columns:1fr 1fr;width:100%;margin-left:0}.kanban-toolbar-actions .btn:last-child{grid-column:1/-1;justify-content:center}.kanban-board{grid-auto-flow:row;grid-template-columns:minmax(0,1fr);grid-auto-columns:auto;min-height:0;overflow-x:visible;scroll-snap-type:none}.kanban-column{min-width:0;max-height:none}.kanban-card-list{overflow-y:visible}.kanban-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.path-mod-kanban .kanban-kpi-card{min-height:100px;padding:1rem!important}.path-mod-kanban .container-fluid>.row:not(.kanban-kpi-grid){margin-right:0;margin-left:0;row-gap:.75rem}.path-mod-kanban .container-fluid>.row:not(.kanban-kpi-grid)>[class*=col]{padding-right:0;padding-left:0}}
+
+/* Shared Moodle activity workspace. Keep the course drawer and global navbar available. */
+.path-mod-kanban:has(.kb-heading) {
+    --kb-ink: #101d38;
+    --kb-accent: #1558e9;
+    --notstarted: #97a5b9;
+    --inprogress: #2375fc;
+    --review: #915af1;
+    --completed: #09b69a;
+}
+
+/* Premium 3: limit Moodle layout adjustments to the two activity views. */
+.path-mod-kanban:has(.kb-heading) #page-header {padding-block: 0; margin-bottom: 0}
+.path-mod-kanban:has(.kb-heading) #page-header .page-context-header {display: none}
+.path-mod-kanban:has(.kb-heading) :is(#page-header,.secondary-navigation) .limitedwidth {max-width: none}
+.path-mod-kanban:has(.kb-heading) .secondary-navigation {margin-bottom: .4rem}
+.path-mod-kanban:has(.kb-heading) .secondary-navigation .moremenu .nav-link {height: 40px}
+.kb-titlebar, .kb-controls {display:flex; align-items:center; flex-wrap:wrap; gap:.75rem}
+.kb-titlebar {justify-content:space-between; margin-block:.45rem}
+.kb-titlebar h2 {display:flex; align-items:center; gap:.75rem; font-size:clamp(1.25rem,2vw,1.85rem); margin:0}
+.kb-titlebar h2 i, .kb-dialog .modal-title i {background:#e4eeff; color:#1559e9; padding:.55rem; border-radius:10px}
+.kb-titlebar h2 i {background:#1261eb; color:white; font-size:1.15rem}
+.kb-controls :is(.groupselector,form,.form-group) {margin:0!important}
+.kb-controls select {max-width:100%; border-radius:9px; min-height:40px}
+.kb-heading .kb-tabs {background:white; padding-inline:1rem; border-radius:10px}
+.kb-heading .kb-tabs a {padding-block:.68rem}
+.kb-heading .kb-rail {background:linear-gradient(175deg,#09152c,#152848)}
+.kb-heading .btn-primary, .kb-dialog .btn-primary {background:#1059e8; border-color:#1059e8; border-radius:9px; padding:.58rem 1.05rem}
+.kb-heading .btn-primary:hover, .kb-dialog .btn-primary:hover {background:#1044bb}
+.kb-dashboard .kb-panel {box-shadow:0 4px 14px #1e39660b!important}
+.kb-dashboard .kb-key {font-weight:500}
+.kb-dashboard .kb-stack {height:18px; border-radius:7px}
+.kb-dashboard .kb-metrics i {padding:.6rem; border-radius:12px; background:color-mix(in srgb,currentColor 9%,white)}
+.kb-dashboard #kb-members .badge {color:#213652!important; background:#edf3fe!important}
+.kb-dashboard #kb-members .bg-danger {color:#b12633!important; background:#ffebee!important}
+.kb-lane .kanban-card {border-radius:13px; box-shadow:0 3px 8px #19365b0d!important}
+.kb-lane .kanban-card .fw-bold {font-size:1.02rem; line-height:1.35}
+.kb-lane[data-state="completed"] .kanban-card .fw-bold:before {content:"✓"; color:#098759; margin-right:.45rem}
+.kb-lane .card-footer .btn-open-modal {background:#f7faff; border:1px dashed #b7cceb; color:#1359d6}
+.path-mod-kanban .kb-dialog.show {background:rgb(13 27 55 / 38%); backdrop-filter:blur(2px)}
+.path-mod-kanban .kb-dialog .modal-dialog {max-width:920px; width:min(920px,100%)}
+.path-mod-kanban #modalCardDetail .modal-dialog {max-width:1080px; width:min(1080px,100%)}
+.path-mod-kanban .kb-dialog .modal-content {max-height:94vh; max-height:94dvh; border-radius:20px}
+.path-mod-kanban .kb-dialog :is(.modal-header,.modal-footer) {background:white!important; padding:1rem 1.65rem; flex-shrink:0}
+.path-mod-kanban .kb-dialog .modal-body {padding:1.2rem 1.65rem; overflow:auto; overscroll-behavior:contain; min-height:0}
+.kb-dialog .modal-title {font-size:1.4rem; font-weight:750; color:#102248}
+.kb-dialog .btn-close {filter:none; opacity:.8}
+.kb-dialog :is(.form-control,.form-select) {border-radius:9px; border:1px solid #bdcce2; min-height:43px; padding:.6rem .8rem}
+.kb-dialog :is(.form-control,.form-select):focus {border-color:#2667ef; box-shadow:0 0 0 3px #2667ef22}
+.kb-dialog :is(label,h5,summary) {font-weight:650; color:#14284c}
+.kb-dialog input[type=file] {border:1.5px dashed #7da3eb; padding:1rem; height:auto; background:#f6f9ff}
+.kb-form {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:1.25rem}
+.kb-form > div {grid-column:1/-1; min-width:0}
+.kb-form > div:has(.kanban-assignee-list) {grid-column:auto}
+.kb-form .kanban-assignee-list {max-height:148px}
+.kb-form .form-check:has(:checked) {background:#eaf2ff; color:#1543aa}
+.kb-form .form-check-label {cursor:pointer; width:100%; font-weight:500}
+.kb-context {color:#1856cf; font-weight:600}
+#detail-card-title {font-size:1.65rem; font-weight:750; overflow-wrap:anywhere}
+.kb-switch {display:flex; gap:1.5rem; overflow:auto; margin-bottom:1.2rem; border-bottom:1px solid #d8e1ef}
+.kb-switch button {border:0; padding:.8rem .25rem; background:transparent; white-space:nowrap; color:#304567; border-bottom:3px solid transparent}
+.kb-switch button.active {border-color:currentColor; color:#1455e9; font-weight:700}
+.kb-dialog [hidden], .kb-review-title, .kb-reviewing .kb-normal-title {display:none!important}
+.kb-reviewing .kb-review-title {display:inline!important}
+.kb-overview {display:grid; grid-template-columns:minmax(0,1.75fr) minmax(0,1fr); gap:1.4rem; margin-bottom:1rem; overflow-wrap:anywhere}
+.kb-facts {background:#f0f5ff; border-radius:14px; padding:1rem; align-self:start}
+.kb-facts > div {max-width:100%; width:100%; padding:.65rem 0}
+.kb-facts > div + div, .kb-summary-line {border-top:1px solid #d4e0f4}
+.kb-summary-line {padding-top:.55rem; margin-top:.6rem; font-size:.88rem}
+#detail-card-desc, .kb-comment > div {white-space:pre-wrap; overflow-wrap:anywhere}
+.kb-reviewing .kb-facts {background:#effaf6}
+.kb-reviewing #detail-submission-url-container {padding:1rem; background:#eef4ff; border-radius:12px}
+.kb-actions, .kb-decision, .kb-submit {border-top:1px solid #dce5ef; padding-block:1rem}
+.kb-actions:has(.group-submission-control.d-none) hr {display:none}
+.kb-actions .btn, .kb-tools button, .kb-work-item .btn {margin:.25rem; border-radius:8px}
+.kb-decision {margin-top:1rem; text-align:right}
+.kb-decision label {display:block; text-align:left}
+.kb-decision button {font-weight:600; padding:.65rem 1rem}
+.kb-decision .btn-success {background:#00865d; color:white}
+.kb-dialog .btn-outline-warning {color:#a65000; border-color:#de850f}
+.kb-dialog progress {width:100%; accent-color:#1264eb; display:block; height:14px}
+#kb-team-progress:not(:empty) {display:flex; gap:1rem; align-items:center; white-space:nowrap; margin-bottom:1rem}
+.kb-work-item, .kb-assignment {border:1px solid #cedbec; border-radius:13px; margin-bottom:.8rem; overflow:hidden}
+.kb-work-item summary, .kb-assignment summary {cursor:pointer; padding:1rem; display:flex; align-items:center; gap:.65rem; flex-wrap:wrap}
+.kb-work-item summary:before {content:"›"; font-size:1.4rem; line-height:1}
+.kb-work-item[open] summary:before {transform:rotate(90deg)}
+.kb-assignment summary, .kb-work-item[open] summary {color:#144cb7; background:#edf4ff}
+.kb-assignment > .row, .kb-work-body {margin:0; padding:1rem; overflow-wrap:anywhere}
+.kb-submit {padding:1rem 0 0; margin-top:1rem}
+.kb-submit h5 {font-size:1.15rem}
+.kb-submit .btn {display:block; margin:1rem 0 0 auto}
+.kb-comment {position:relative; padding:.7rem 0 .7rem 3.1rem; margin-bottom:.55rem}
+.kb-comment .kb-avatar {position:absolute; left:0; width:36px; height:36px}
+.kb-comment > div {padding:.85rem 1rem; border-radius:0 14px 14px; background:#eff4ff; margin-top:.45rem}
+.kb-dialog [data-kb-pane=feedback] .input-group {display:grid; gap:.65rem}
+#detail-card-comment-input {width:100%; border-radius:10px}
+#detail-card-comment-submit {justify-self:end; border-radius:9px}
+@media(max-width:767.98px) {
+    .kb-overview,.kb-form {grid-template-columns:minmax(0,1fr)}
+    .kb-switch {gap:.75rem}
+    .path-mod-kanban .kb-dialog .modal-body {padding:1rem}
+    .path-mod-kanban .kb-dialog .modal-content {max-height:97dvh; border-radius:16px 16px 0 0}
+    .kb-controls,.kb-controls .groupselector {max-width:100%}
+    .kb-work-item summary {align-items:flex-start; flex-direction:column}
+    .kb-work-item summary .ms-auto {margin-left:0!important}
+}
+.path-mod-kanban #page:has(.kb-heading) {background: #f4f7fc}
+.path-mod-kanban #page.drawers:has(.kb-heading) .main-inner {max-width: 1760px; background: transparent}
+.kb-heading h2 {font-size: clamp(1.5rem, 3vw, 2.3rem); font-weight: 750; color: var(--kb-ink); letter-spacing: -.035em}
+.kb-tabs {display: flex; flex-wrap: wrap; gap: 1.6rem; border-bottom: 1px solid #d7dfed; margin-bottom: 1rem}
+.kb-tabs a {padding: .85rem .25rem; color: #56647b; font-weight: 650; border-bottom: 3px solid transparent}
+.kb-tabs a[aria-current], .kb-tabs a:hover {color: var(--kb-accent); border-color: currentColor; text-decoration: none}
+.kb-tabs i {margin-right: .35rem}
+.kb-rail {display: none}
+@media (min-width: 1100px) {
+    #region-main:has(.kb-heading) {position: relative; padding-left: 84px}
+    .kb-rail {display: flex; position: absolute; inset: 0 auto 0 0; width: 66px; flex-direction: column;
+        align-items: center; gap: 1.35rem; background: #0b1830; padding: 1.6rem 0; border-radius: 16px; color: white; font-size: 1.25rem}
+    .kb-rail a {display: grid; place-items: center; color: white; width: 44px; height: 44px; border-radius: 12px}
+    .kb-rail a:hover, .kb-rail a[aria-current] {background: var(--kb-accent); text-decoration: none}
+}
+.kanban-board-container .kanban-toolbar {
+    background: transparent; border: none; box-shadow: none; padding: .3rem 0; margin-bottom: 1rem;
+}
+.kanban-quick-filters .btn {background: white; border-radius: 30px; padding-inline: .85rem; border-color: #d9e1ee}
+.kanban-quick-filters .btn.active, .kanban-toolbar-actions .btn-primary {background: var(--kb-accent); color: white; border-color: var(--kb-accent)}
+.kanban-board .kb-lane {
+    --tone: var(--notstarted);
+    display: flex; flex-direction: column; background: #eaf0f8; border: 0; border-radius: 14px;
+    min-width: 0; overflow: hidden; max-height: max(540px, 72vh);
+}
+.kb-lane[data-state="inprogress"] {--tone: var(--inprogress)}
+.kb-lane[data-state="review"] {--tone: var(--review)}
+.kb-lane[data-state="completed"] {--tone: var(--completed)}
+.kb-lane.kanban-column:before {display: none}
+.kanban-board .kb-lane.is-empty-filtered {display: none}
+.kb-cover {display: block; width: 100%; max-height: 155px; object-fit: contain; background: #f4f6fc; border-radius: 9px; margin-block: .8rem}
+.kb-review {scroll-snap-align: start}
+.kb-review .badge.bg-secondary {background: #e3dcff!important; color: #5538a4}
+.kb-dashboard .kb-panel, .kb-dashboard .card {overflow-wrap: anywhere}
+.kb-queues table {min-width: 510px}
+.kb-dashboard details summary {font-weight: 600; color: var(--kb-accent); padding: .75rem 0}
+.kb-lane > .card-header {padding: .85rem .65rem!important; flex-wrap: wrap; gap: .45rem}
+.kb-lane .card-title {display: flex; align-items: center; font-size: 1rem; gap: .45rem}
+.kb-lane .card-title i, .kb-avatar {display: inline-grid; place-items: center; width: 28px; height: 28px;
+    border-radius: 50%; background: var(--tone); color: white; font-size: .8rem; flex-shrink: 0}
+.kb-lane .kanban-icon-button, .kb-lane .btn-link.p-0 {width: 25px; height: 28px}
+.kb-list {overflow-y: auto; padding: .15rem .45rem .5rem; min-height: 120px}
+.kb-lane .kanban-card, .kb-panel, .path-mod-kanban .kb-dashboard .card {
+    background: white; border: 1px solid #dfe6f1!important; border-radius: 14px;
+    box-shadow: 0 3px 9px #13295009!important; min-width: 0;
+}
+.kb-lane .kanban-card {padding: 1rem; margin-bottom: .65rem}
+.kb-lane .kanban-card:hover {border-color: var(--tone)!important; box-shadow: 0 5px 15px #18285312!important}
+.kb-lane .kanban-card .text-truncate {display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere}
+.kb-lane .kanban-card-labels {flex-wrap: wrap}
+.kb-avatar {background: #e5ebff; color: #254caa; font-weight: bold; margin-right: .35rem}
+.kb-priority {display: inline-flex; gap: .35rem; align-items: center; font-size: .76rem; font-weight: 600;
+    padding: .22rem .5rem; border-radius: 6px; color: #935000; background: #fff4d9}
+[data-priority="high"] .kb-priority {background: #ffecee; color: #bb2435}
+[data-priority="low"] .kb-priority {background: #dcf9ef; color: #05725c}
+.kb-work {margin: 1rem 0}
+.kb-work b {float: right}
+.kb-work div {background: #e6ecf4; height: 7px; border-radius: 8px; margin-top: .4rem}
+.kb-work span {display: block; background: var(--tone); height: 100%; border-radius: inherit}
+.kb-metrics, .kb-charts, .kb-queues {display: grid; gap: 1rem; margin-bottom: 1.25rem; grid-template-columns: repeat(4,minmax(0,1fr))}
+.kb-panel {padding: 1.25rem}
+.kb-metrics .kb-panel {display: flex; align-items: center; gap: .9rem; flex-wrap: wrap; font-size: .9rem; font-weight: 600}
+.kb-metrics strong {display: block; font-size: 2rem; line-height: 1.2}
+.kb-metrics small {margin-left: auto; color: #53617b}
+.kb-metrics i {font-size: 2rem; color: var(--inprogress)}
+.kb-metrics :nth-child(2) > i {color: #009c80}
+.kb-metrics :nth-child(3) > i {color: #db8100}
+.kb-metrics :nth-child(4) > i {color: #e33849}
+.kb-charts {grid-template-columns: minmax(0, 2fr) minmax(0, 3fr)}
+.kb-dashboard h3, .kb-dashboard h5 {font-size: 1.12rem; font-weight: 700; color: var(--kb-ink)}
+.kb-breakdown {display: flex; flex-wrap: wrap; align-items: center; justify-content: space-evenly; gap: 1rem; margin-top: 1rem}
+.kb-ring {width: clamp(134px, 12vw, 200px); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center}
+.kb-ring strong {width: 57%; aspect-ratio: 1; display: grid; place-items: center; background: white; border-radius: 50%; font-size: 1.8rem}
+.kb-breakdown > div:last-child {flex: 1; min-width: 156px}
+.kb-key {display: flex; align-items: center; gap: .55rem; margin: .7rem 0; font-size: .88rem}
+.kb-key:before {content: ""; flex: none; width: 12px; height: 12px; background: var(--tone); border-radius: 50%}
+.kb-key b {margin-left: auto}
+.kb-bars {max-height: 288px; overflow: auto}
+.kb-row {display: grid; grid-template-columns: minmax(5rem, 23%) 1fr 3rem; gap: .7rem; align-items: center; margin: 1.25rem 0; font-size: .9rem; overflow-wrap: anywhere}
+.kb-stack {display: flex; height: 22px; border-radius: 5px; overflow: hidden}
+.kb-queues {grid-template-columns: repeat(2,minmax(0,1fr)); margin-bottom: 0}
+.kb-dashboard .table {font-size: .9rem}
+.kb-dashboard .table th {background: #f1f5fb; color: #354762}
+.kb-dashboard .table td, .kb-dashboard .table th {padding: .9rem .75rem; vertical-align: middle}
+.kb-dashboard .card-header {border-radius: 14px 14px 0 0; flex-wrap: wrap; gap: .6rem}
+#kb-members, #kb-queues {scroll-margin-top: 90px}
+#kb-members .progress-bar {background: var(--kb-accent)!important}
+@media (max-width: 1100px) {
+    .kb-charts, .kb-queues {grid-template-columns: minmax(0,1fr)}
+    .kb-metrics {grid-template-columns: repeat(2,minmax(0,1fr))}
+}
+@media (max-width: 767.98px) {
+    .kanban-board .kb-lane {max-height: none}
+    .kb-list {overflow: visible}
+    .kb-panel {padding: .85rem}
+    .kb-metrics, .kb-tabs {gap: .6rem}
+    .kb-metrics i {font-size: 1.3rem}
+    .kb-tabs a {font-size: .85rem}
+}

@@ -373,12 +373,7 @@ function xmldb_kanban_upgrade($oldversion) {
                 $dbman->create_table($newtable);
             }
         }
-        // Remove the legacy FK declaration if a partially completed attempt left it behind.
-        $subtaskcardkey = new xmldb_key('fk_subtask_card', XMLDB_KEY_FOREIGN, ['cardid'], 'kanban_cards', ['id']);
-        if ($dbman->table_exists($subtasks) && $dbman->key_exists($subtasks, $subtaskcardkey)) {
-            $dbman->drop_key($subtasks, $subtaskcardkey);
-        }
-        // A failed earlier upgrade can leave the table present but without its index.
+        // A retry can find an existing table. Keep its keys and add only the missing cardid index.
         if ($dbman->table_exists($subtasks) && !$dbman->index_exists($subtasks, $subtaskcardindex)) {
             $dbman->add_index($subtasks, $subtaskcardindex);
         }

@@ -46,7 +46,7 @@ $PAGE->set_url('/mod/kanban/view.php', ['id' => $cm->id]);
 $PAGE->set_title(format_string($kanban->name));
 $PAGE->set_heading(format_string($course->fullname));
 $PAGE->set_context($context);
-$PAGE->requires->css(new moodle_url('/mod/kanban/styles.css', ['v' => '2026120802']));
+$PAGE->requires->css(new moodle_url('/mod/kanban/styles.css', ['v' => '2026121703']));
 
 $canaccessallgroups = has_capability('moodle/site:accessallgroups', $context);
 // Ignore-group links are used by teachers from the dashboard. Never let a
@@ -105,11 +105,25 @@ foreach ($batch['cards'] as $card) {
     $cardsbycolumn[(int)$card->columnid][] = $card;
 }
 
+// Only aggregate work for cards already visible to this viewer.
+$workcounts = [];
+$worktable = new xmldb_table('kanban_card_subtasks');
+if ($batch['cards'] && $DB->get_manager()->table_exists($worktable)
+        && $DB->get_manager()->field_exists($worktable, new xmldb_field('status'))) {
+    [$insql, $params] = $DB->get_in_or_equal(array_column($batch['cards'], 'id'));
+    $workcounts = $DB->get_records_sql("SELECT cardid, COUNT(*) AS total,
+            SUM(CASE WHEN status = 'accepted' THEN 1 ELSE 0 END) AS approved
+        FROM {kanban_card_subtasks} WHERE cardid $insql GROUP BY cardid", $params);
+}
+$avatars = [];
+foreach ($batch['users'] as $user) {
+    if (!empty($user->picture)) {
+        $avatars[$user->id] = (new user_picture($user))->get_url($PAGE)->out(false);
+    }
+}
+$reviewcards = [];
 $columndata = [];
 foreach ($columns as $col) {
-    if (($col->statekey ?? '') === 'review') {
-        continue;
-    }
     $cards = $cardsbycolumn[(int)$col->id] ?? [];
     $cardlist = [];
     foreach ($cards as $card) {
@@ -131,7 +145,14 @@ foreach ($columns as $col) {
         $leader = !empty($card->group_leaderid) && isset($batch['users'][(int)$card->group_leaderid])
             ? $batch['users'][(int)$card->group_leaderid] : false;
 
-        $cardlist[] = [
+        $work = $workcounts[$card->id] ?? null;
+        $item = [
+            'worktotal' => $work->total ?? 0,
+            'approved' => $work->approved ?? 0,
+            'workpercent' => $work ? round(100 * $work->approved / $work->total) : 0,
+            'avatar' => $avatars[$assigneeids[0] ?? 0] ?? '',
+            'initial' => core_text::strtoupper(core_text::substr($assigneenames, 0, 1)),
+            'cover' => $batch['covers'][$card->id] ?? '',
             'id' => $card->id,
             'column_title' => format_string($col->title),
             'title' => format_string($card->title),
@@ -168,9 +189,19 @@ foreach ($columns as $col) {
             'timecreated_formatted' => userdate($card->timecreated),
             'timemodified_formatted' => userdate($card->timemodified),
         ];
+        if (($card->workflow_state ?? '') === 'review' || ($col->statekey ?? '') === 'review') {
+            $reviewcards[] = $item;
+        } else {
+            $cardlist[] = $item;
+        }
     }
 
+    if (($col->statekey ?? '') === 'review') {
+        continue;
+    }
     $columndata[] = [
+        'statekey' => $col->statekey ?? '',
+        'icon' => ['notstarted' => 'tasks', 'inprogress' => 'play', 'completed' => 'check'][$col->statekey ?? ''] ?? 'list',
         'id' => $col->id,
         'title' => format_string($col->title),
         'color' => $col->color,
@@ -181,6 +212,14 @@ foreach ($columns as $col) {
         'cards' => $cardlist,
     ];
 }
+
+// Review is a workflow queue, never a writable drop target or a persisted column.
+$position = array_search('completed', array_column($columndata, 'statekey'), true);
+array_splice($columndata, $position === false ? count($columndata) : max(1, $position), 0, [[
+    'reviewqueue' => true, 'statekey' => 'review', 'icon' => 'clock-o',
+    'title' => get_string('kb_review', 'mod_kanban'), 'card_count' => count($reviewcards),
+    'has_cards' => !empty($reviewcards), 'cards' => $reviewcards,
+]]);
 
 $linkedassignment = kanban_get_linked_assignment_info($kanban);
 $assignmentcontext = null;
@@ -241,6 +280,7 @@ $PAGE->requires->js_call_amd('mod_kanban/board', 'init', [
 ]);
 
 echo $OUTPUT->header();
-groups_print_activity_menu($cm, $CFG->wwwroot . '/mod/kanban/view.php?id=' . $cm->id);
+$templatecontext['groupmenu'] = groups_print_activity_menu($cm, $PAGE->url, true);
+echo $OUTPUT->render_from_template('mod_kanban/navigation', $templatecontext);
 echo $OUTPUT->render_from_template('mod_kanban/board', $templatecontext);
 echo $OUTPUT->footer();

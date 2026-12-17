@@ -375,3 +375,15 @@ $string['privacy:metadata:kanban_member_work_messages:timecreated'] = 'When the 
 
 $string['mod/kanban:reviewmemberwork'] = 'View accepted member deliverables';
 $string['mod/kanban:adjustcontribution'] = 'Adjust contribution shares and view adjustment history';
+
+$string['kb_board'] = 'Kanban board';
+$string['kb_dashboard'] = 'Teacher dashboard';
+$string['kb_allgroups'] = 'All groups';
+$string['kb_distribution'] = 'Task distribution';
+$string['kb_groups'] = 'Group progress';
+$string['kb_total'] = 'Total tasks';
+$string['kb_review'] = 'In review';
+$string['kb_done'] = 'Completed';
+$string['kb_late'] = 'Overdue';
+$string['kb_reports'] = 'Detailed charts';
+$string['kb_approved'] = 'Approved';

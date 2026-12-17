@@ -384,3 +384,15 @@ $string['privacy:metadata:kanban_member_work_messages:timecreated'] = 'Thời đ
 
 $string['mod/kanban:reviewmemberwork'] = 'Xem phần việc thành viên đã được chấp thuận';
 $string['mod/kanban:adjustcontribution'] = 'Điều chỉnh tỷ lệ đóng góp và xem lịch sử điều chỉnh';
+
+$string['kb_board'] = 'Bảng Kanban';
+$string['kb_dashboard'] = 'Dashboard giáo viên';
+$string['kb_allgroups'] = 'Tất cả nhóm';
+$string['kb_distribution'] = 'Phân bố công việc';
+$string['kb_groups'] = 'Tiến độ theo nhóm';
+$string['kb_total'] = 'Tổng công việc';
+$string['kb_review'] = 'Chờ duyệt';
+$string['kb_done'] = 'Hoàn thành';
+$string['kb_late'] = 'Quá hạn';
+$string['kb_reports'] = 'Biểu đồ chi tiết';
+$string['kb_approved'] = 'Đã duyệt';

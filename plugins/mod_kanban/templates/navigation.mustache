@@ -1,0 +1,32 @@
+<div class="kb-heading">
+    <div class="kb-titlebar">
+        <h2><i class="fa fa-columns" aria-hidden="true"></i>{{kanbanname}}</h2>
+        <div class="kb-controls">
+            {{{groupmenu}}}
+            {{#can_manage}}
+            <button type="button" class="btn btn-primary btn-open-modal" data-columnid="{{first_column_id}}">
+                <i class="fa fa-plus"></i> {{#str}}assignwork, mod_kanban{{/str}}
+            </button>
+            {{/can_manage}}
+        </div>
+    </div>
+    <nav class="kb-tabs" aria-label="{{kanbanname}}">
+        <a href="{{config.wwwroot}}/mod/kanban/view.php?id={{cmid}}" {{^dashboardactive}}aria-current="page"{{/dashboardactive}}>
+            <i class="fa fa-columns" aria-hidden="true"></i> {{#str}}kb_board, mod_kanban{{/str}}
+        </a>
+        {{#can_view_dashboard}}
+        <a href="{{dashboard_url}}" {{#dashboardactive}}aria-current="page"{{/dashboardactive}}>
+            <i class="fa fa-bar-chart" aria-hidden="true"></i> {{#str}}kb_dashboard, mod_kanban{{/str}}
+        </a>
+        {{/can_view_dashboard}}
+    </nav>
+    <nav class="kb-rail" aria-label="{{#str}}kb_board, mod_kanban{{/str}}">
+        <i class="fa fa-graduation-cap" aria-hidden="true"></i>
+        <a href="{{config.wwwroot}}/mod/kanban/view.php?id={{cmid}}" title="{{#str}}kb_board, mod_kanban{{/str}}" {{^dashboardactive}}aria-current="page"{{/dashboardactive}}><i class="fa fa-columns"></i></a>
+        {{#can_view_dashboard}}
+        <a href="{{dashboard_url}}" title="{{#str}}kb_dashboard, mod_kanban{{/str}}" {{#dashboardactive}}aria-current="page"{{/dashboardactive}}><i class="fa fa-bar-chart"></i></a>
+        <a href="{{dashboard_url}}#kb-members" title="{{#str}}dashboard_member_title, mod_kanban{{/str}}"><i class="fa fa-users"></i></a>
+        <a href="{{dashboard_url}}#kb-queues" title="{{#str}}dashboard_review_title, mod_kanban{{/str}}"><i class="fa fa-inbox"></i></a>
+        {{/can_view_dashboard}}
+    </nav>
+</div>

@@ -20,44 +20,48 @@
         <div class="kanban-quick-filters" aria-label="{{#str}}quickfilters, mod_kanban{{/str}}">
             <button type="button" class="btn btn-sm active" data-kanban-filter="all" aria-pressed="true">{{#str}}filterall, mod_kanban{{/str}}</button>
             <button type="button" class="btn btn-sm" data-kanban-filter="mine" aria-pressed="false"><i class="fa fa-user" aria-hidden="true"></i> {{#str}}filtermine, mod_kanban{{/str}}</button>
+            <button type="button" class="btn btn-sm" data-kanban-filter="soon" aria-pressed="false"><i class="fa fa-calendar"></i> {{#str}}dashboard_kpi_duesoon, mod_kanban{{/str}}</button>
             <button type="button" class="btn btn-sm" data-kanban-filter="overdue" aria-pressed="false"><i class="fa fa-clock-o" aria-hidden="true"></i> {{#str}}filteroverdue, mod_kanban{{/str}}</button>
             {{#can_manage}}<button type="button" class="btn btn-sm" data-kanban-filter="unassigned" aria-pressed="false"><i class="fa fa-user-times" aria-hidden="true"></i> {{#str}}filterunassigned, mod_kanban{{/str}}</button>{{/can_manage}}
         </div>
         <div id="kanban-filter-status" class="kanban-filter-status" aria-live="polite"></div>
         <div class="kanban-toolbar-actions">
-            {{#can_view_dashboard}}<a href="{{dashboard_url}}" class="btn btn-sm btn-outline-primary"><i class="fa fa-bar-chart" aria-hidden="true"></i> {{#str}}dashboard, mod_kanban{{/str}}</a>{{/can_view_dashboard}}
             {{#can_manage_columns}}<button type="button" class="btn btn-sm btn-outline-secondary btn-add-column"><i class="fa fa-columns" aria-hidden="true"></i> {{#str}}addcolumn, mod_kanban{{/str}}</button>{{/can_manage_columns}}
-            {{#can_manage}}<button type="button" class="btn btn-sm btn-primary btn-open-modal" data-columnid="{{first_column_id}}"><i class="fa fa-plus" aria-hidden="true"></i> {{#str}}assignwork, mod_kanban{{/str}}</button>{{/can_manage}}
         </div>
     </div>
 
     <!-- Hàng các Cột Kanban -->
     <div class="kanban-board" aria-label="{{kanbanname}}">
         {{#columns}}
-            <section class="kanban-column" data-columnid="{{id}}">
+            <section class="kb-lane {{#reviewqueue}}kb-review{{/reviewqueue}}{{^reviewqueue}}kanban-column{{/reviewqueue}}" data-state="{{statekey}}" {{^reviewqueue}}data-columnid="{{id}}"{{/reviewqueue}}>
                 <div class="card-header d-flex justify-content-between align-items-center bg-transparent border-bottom-0 pb-1 pt-3">
                     <div>
-                        <h6 class="card-title fw-bold mb-0 text-dark">{{title}}</h6>
+                        <h6 class="card-title fw-bold mb-0 text-dark"><i class="fa fa-{{icon}}" aria-hidden="true"></i>{{title}}</h6>
                         {{#description}}<small class="text-muted">{{description}}</small>{{/description}}
                     </div>
 
                     <div class="d-flex align-items-center gap-1">
                         <span class="badge bg-secondary rounded-pill px-2 py-1">{{card_count}}</span>
-                        {{#can_manage_columns}}
+                        {{^reviewqueue}}{{#can_manage_columns}}
                             <button type="button" class="kanban-icon-button btn-edit-column" data-columnid="{{id}}" data-title="{{title}}" data-description="{{description}}" data-color="{{color}}" data-wip="{{wip_limit}}" aria-label="{{#str}}editcolumn, mod_kanban{{/str}}"><i class="fa fa-pencil"></i></button>
                             <button type="button" class="btn btn-sm btn-link text-danger p-0 btn-delete-column" data-columnid="{{id}}" data-title="{{title}}" title="{{#str}}deletecolumn, mod_kanban{{/str}}"><i class="fa fa-trash-o"></i></button>
                             <button type="button" class="btn btn-sm btn-link p-0 btn-move-column" data-columnid="{{id}}" data-direction="-1" title="{{#str}}moveleft, mod_kanban{{/str}}"><i class="fa fa-arrow-left"></i></button>
                             <button type="button" class="btn btn-sm btn-link p-0 btn-move-column" data-columnid="{{id}}" data-direction="1" title="{{#str}}moveright, mod_kanban{{/str}}"><i class="fa fa-arrow-right"></i></button>
-                        {{/can_manage_columns}}
+                        {{/can_manage_columns}}{{/reviewqueue}}
                     </div>
                 </div>
 
-                <div class="kanban-card-list" data-columnid="{{id}}">
+                <div class="kb-list {{^reviewqueue}}kanban-card-list{{/reviewqueue}}" {{^reviewqueue}}data-columnid="{{id}}"{{/reviewqueue}}>
                     {{#cards}}
-                        <article class="kanban-card" tabindex="0" draggable="{{#can_update_progress}}true{{/can_update_progress}}{{^can_update_progress}}false{{/can_update_progress}}" data-cardid="{{id}}" data-columntitle="{{column_title}}" data-taskurl="{{taskurl}}" data-submissionurl="{{submissionurl}}" data-workflowstate="{{workflow_state}}" data-priority="{{priority}}" data-mine="{{#is_mine}}1{{/is_mine}}{{^is_mine}}0{{/is_mine}}" data-unassigned="{{#is_unassigned}}1{{/is_unassigned}}{{^is_unassigned}}0{{/is_unassigned}}" data-overdue="{{#is_overdue}}1{{/is_overdue}}{{^is_overdue}}0{{/is_overdue}}" data-creator="{{creator_name}}" data-timecreated="{{timecreated_formatted}}" data-timemodified="{{timemodified_formatted}}" data-group="{{group_name}}" data-assignees="{{assignee_names}}" data-assigneeids="{{assignee_ids}}" data-groupleaderid="{{group_leaderid}}" data-groupleadername="{{group_leader_name}}" data-duedate="{{duedate_raw}}" data-title="{{title_raw}}" data-description="{{description_raw}}">
+                        <article class="kanban-card" tabindex="0" draggable="{{#can_update_progress}}true{{/can_update_progress}}{{^can_update_progress}}false{{/can_update_progress}}" data-cardid="{{id}}" data-columntitle="{{column_title}}" data-taskurl="{{taskurl}}" data-submissionurl="{{submissionurl}}" data-workflowstate="{{workflow_state}}" data-priority="{{priority}}" data-mine="{{#is_mine}}1{{/is_mine}}{{^is_mine}}0{{/is_mine}}" data-unassigned="{{#is_unassigned}}1{{/is_unassigned}}{{^is_unassigned}}0{{/is_unassigned}}" data-soon="{{#is_due_soon}}1{{/is_due_soon}}{{^is_due_soon}}0{{/is_due_soon}}" data-overdue="{{#is_overdue}}1{{/is_overdue}}{{^is_overdue}}0{{/is_overdue}}" data-creator="{{creator_name}}" data-timecreated="{{timecreated_formatted}}" data-timemodified="{{timemodified_formatted}}" data-group="{{group_name}}" data-assignees="{{assignee_names}}" data-assigneeids="{{assignee_ids}}" data-groupleaderid="{{group_leaderid}}" data-groupleadername="{{group_leader_name}}" data-duedate="{{duedate_raw}}" data-title="{{title_raw}}" data-description="{{description_raw}}">
                             <!-- Header thẻ và nút sửa/xóa -->
                             <div class="d-flex justify-content-between align-items-center mb-2">
                                 <div class="kanban-card-labels">
+                                    <span class="kb-priority"><i class="fa fa-flag"></i>
+                                        {{#priority_high}}{{#str}}priority_high, mod_kanban{{/str}}{{/priority_high}}
+                                        {{#priority_medium}}{{#str}}priority_medium, mod_kanban{{/str}}{{/priority_medium}}
+                                        {{#priority_low}}{{#str}}priority_low, mod_kanban{{/str}}{{/priority_low}}
+                                    </span>
                                     {{#is_workflow_review}}
                                         <span class="badge bg-info text-dark px-2" style="font-size: 0.68rem;" title="{{#str}}workflow_review, mod_kanban{{/str}}">
                                             {{#str}}workflow_review, mod_kanban{{/str}}
@@ -91,7 +95,14 @@
                             <div class="d-none card-desc-raw">{{description_raw}}</div>
 
                             <div class="small text-muted mb-2">
-                                <i class="fa fa-user-circle me-1"></i>
+                                {{#cover}}<img loading="lazy" draggable="false" class="kb-cover" src="{{cover}}" alt="">{{/cover}}
+                                {{#worktotal}}
+                                    <div class="kb-work">{{#str}}kb_approved, mod_kanban{{/str}} {{approved}}/{{worktotal}} <b>{{workpercent}}%</b>
+                                        <div><span style="width:{{workpercent}}%"></span></div>
+                                    </div>
+                                {{/worktotal}}
+                                {{#avatar}}<img class="kb-avatar" src="{{avatar}}" alt="">{{/avatar}}
+                                {{^avatar}}{{#initial}}<span class="kb-avatar" aria-hidden="true">{{initial}}</span>{{/initial}}{{/avatar}}
                                 {{#assignee_names}}
                                     {{assignee_names}}
                                 {{/assignee_names}}
@@ -142,13 +153,13 @@
                     {{/has_cards}}
                 </div>
 
-                {{#can_manage}}
+                {{^reviewqueue}}{{#can_manage}}
                     <div class="card-footer bg-transparent border-top-0 pt-0 pb-3">
                         <button type="button" class="btn btn-sm btn-outline-primary w-100 btn-open-modal" data-columnid="{{id}}" data-columntitle="{{title}}" style="border-radius: 6px;">
                             <i class="fa fa-plus"></i> {{#str}}addcard, mod_kanban{{/str}}
                         </button>
                     </div>
-                {{/can_manage}}
+                {{/can_manage}}{{/reviewqueue}}
             </section>
         {{/columns}}
     </div>
@@ -179,15 +190,15 @@
 {{/can_manage_columns}}
 
 <!-- POPUP MODAL THÊM CÔNG VIỆC MỚI KÈM KIỂM TRA THỜI GIAN -->
-<div class="modal fade" id="modalAddCard" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="modalAddCardLabel" aria-hidden="true">
+<div class="modal fade kb-dialog" id="modalAddCard" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="modalAddCardLabel" aria-hidden="true">
     <div class="modal-dialog">
         <div class="modal-content border-0 shadow">
             <div class="modal-header bg-primary text-white">
                 <h5 class="modal-title" id="modalAddCardLabel"><i class="fa fa-plus-circle me-2"></i> {{#str}}addcard_title, mod_kanban{{/str}}</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
-                <form id="form-add-card">
+                <form id="form-add-card" class="kb-form">
                     <input type="hidden" id="card-column-id">
 
                     <!-- Thông báo lỗi khi validate ngày tháng -->
@@ -336,42 +347,29 @@
 </div>
 
 <!-- MODAL XEM CHI TIẾT CÔNG VIỆC -->
-<div class="modal fade" id="modalCardDetail" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="modalCardDetailLabel" aria-hidden="true">
+<div class="modal fade kb-dialog" id="modalCardDetail" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="modalCardDetailLabel" aria-hidden="true">
     <div class="modal-dialog modal-lg">
         <div class="modal-content border-0 shadow">
             <div class="modal-header bg-info text-white">
-                <h5 class="modal-title" id="modalCardDetailLabel"><i class="fa fa-eye me-2"></i> {{#str}}detail_title, mod_kanban{{/str}}</h5>
+                <h5 class="modal-title" id="modalCardDetailLabel"><i class="fa fa-columns me-2"></i>
+                    <span class="kb-normal-title">{{#str}}detail_title, mod_kanban{{/str}}</span>
+                    <span class="kb-review-title">Duyệt công việc</span>
+                </h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
-                <div class="row mb-3">
-                    <div class="col-md-8">
-                        <h5 id="detail-card-title" class="fw-bold text-dark mb-3"></h5>
-                    </div>
-                </div>
-
-                <ul class="nav nav-tabs mb-3" role="tablist">
-                    {{#can_update_progress}}<li class="nav-item"><button class="nav-link active" type="button" data-contrib-tab="subtasks">Phần việc thành viên</button></li>{{/can_update_progress}}
-                    {{#can_view_contribution}}<li class="nav-item"><button class="nav-link" type="button" data-contrib-tab="contribution">Đóng góp</button></li>{{/can_view_contribution}}
-                </ul>
+                <div class="kb-context" id="kb-context"></div>
+                <h3 id="detail-card-title"></h3>
+                <nav class="kb-switch" aria-label="{{#str}}detail_title, mod_kanban{{/str}}">
+                    <button type="button" data-contrib-tab="overview" class="active">Chi tiết</button>
+                    {{#can_update_progress}}<button type="button" data-contrib-tab="subtasks">Phần việc thành viên</button>{{/can_update_progress}}
+                    <button type="button" data-contrib-tab="feedback">Góp ý</button>
+                    {{#can_view_contribution}}<button type="button" data-contrib-tab="contribution">Đóng góp</button>{{/can_view_contribution}}
+                </nav>
                 <div id="detail-contribution-message" class="d-none mb-3" role="alert" aria-live="polite"></div>
-                <section id="detail-subtasks-pane">
-                    <div id="detail-subtasks" class="mb-2"></div>
-                    <div id="detail-memberwork-create" class="border rounded p-3 mb-3 d-none">
-                        <strong>Giao phần việc thành viên</strong>
-                        <div class="row g-2 align-items-end mt-1">
-                            <div class="col-md-6"><label for="detail-subtask-title" class="form-label">Tên phần việc</label><input id="detail-subtask-title" class="form-control" maxlength="255"></div>
-                            <div class="col-md-3"><label for="detail-subtask-assignee" class="form-label">Người phụ trách</label><select id="detail-subtask-assignee" class="form-select"><option value="">Chọn thành viên</option></select></div>
-                            <div class="col-md-3"><label for="detail-subtask-duedate" class="form-label">Hạn hoàn thành</label><input id="detail-subtask-duedate" type="date" class="form-control"></div>
-                            <div class="col-12"><label for="detail-subtask-description" class="form-label">Mô tả yêu cầu</label><textarea id="detail-subtask-description" class="form-control" rows="2"></textarea></div>
-                            <div class="col-12"><button type="button" class="btn btn-outline-primary btn-sm" id="detail-subtask-add">Giao phần việc</button></div>
-                        </div>
-                    </div>
-                </section>
-                <section id="detail-contribution-pane" class="d-none">
-                    <div id="detail-contribution" class="mb-2"></div>
-                </section>
-
+                <section data-kb-pane="overview">
+                    <div class="kb-overview">
+                        <div>
                 <div class="mb-3">
                     <label class="form-label fw-semibold text-muted">{{#str}}detail_desc, mod_kanban{{/str}}</label>
                     <div id="detail-card-desc" class="p-2 bg-light rounded" style="min-height: 60px;"></div>
@@ -380,32 +378,6 @@
                 <div class="mb-3">
                     <label class="form-label fw-semibold text-muted">{{#str}}detail_files, mod_kanban{{/str}}</label>
                     <div id="detail-card-attachments" class="p-2 bg-light rounded" style="min-height: 40px;"></div>
-                </div>
-
-                <div class="row mb-3">
-                    <div class="col-md-6">
-                        <label class="form-label fw-semibold text-muted">{{#str}}detail_assignee, mod_kanban{{/str}}</label>
-                        <div id="detail-card-assignee" class="text-dark"></div>
-                        <div class="small text-primary mt-1" id="detail-card-group-leader"></div>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label fw-semibold text-muted">{{#str}}detail_status, mod_kanban{{/str}}</label>
-                        <div id="detail-card-status" class="text-dark"></div>
-                    </div>
-                </div>
-
-                <div class="row mb-3">
-                    <div class="col-md-12">
-                        <label class="form-label fw-semibold text-muted">{{#str}}detail_duedate, mod_kanban{{/str}}</label>
-                        <div id="detail-card-duedate" class="text-dark"></div>
-                    </div>
-                </div>
-
-                <!-- Khối đường link đặt ngoài row -->
-                <div class="small text-muted mb-3">
-                    <span>{{#str}}creator, mod_kanban{{/str}}: <strong id="detail-card-creator"></strong></span> ·
-                    <span>{{#str}}createdat, mod_kanban{{/str}}: <span id="detail-card-created"></span></span> ·
-                    <span>{{#str}}updatedat, mod_kanban{{/str}}: <span id="detail-card-updated"></span></span>
                 </div>
                 <div id="detail-card-url-container" class="mb-3 d-none">
                     <label class="form-label fw-semibold text-muted mb-1">{{#str}}taskurl, mod_kanban{{/str}}</label>
@@ -417,9 +389,33 @@
                     <label class="form-label fw-semibold text-muted mb-1">{{#str}}submissionurl, mod_kanban{{/str}}</label>
                     <div class="p-2 bg-light rounded border"><a id="detail-submission-url" href="#" target="_blank" class="text-break"></a></div>
                 </div>
+                        </div>
+                        <aside class="kb-facts">
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold text-muted">{{#str}}detail_status, mod_kanban{{/str}}</label>
+                        <div id="detail-card-status" class="text-dark"></div>
+                    </div>
+                    <div class="col-md-12">
+                        <label class="form-label fw-semibold text-muted">{{#str}}detail_duedate, mod_kanban{{/str}}</label>
+                        <div id="detail-card-duedate" class="text-dark"></div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold text-muted">{{#str}}detail_assignee, mod_kanban{{/str}}</label>
+                        <div id="detail-card-assignee" class="text-dark"></div>
+                        <div class="small text-primary mt-1" id="detail-card-group-leader"></div>
+                    </div>
+                            <div id="kb-review-summary"></div>
+                        </aside>
+                    </div>
+                <div class="small text-muted mb-3">
+                    <span>{{#str}}creator, mod_kanban{{/str}}: <strong id="detail-card-creator"></strong></span> ·
+                    <span>{{#str}}createdat, mod_kanban{{/str}}: <span id="detail-card-created"></span></span> ·
+                    <span>{{#str}}updatedat, mod_kanban{{/str}}: <span id="detail-card-updated"></span></span>
+                </div>
+                <div class="alert alert-info d-none" id="detail-card-alert" role="alert"></div>
                 {{#can_update_progress}}
-                <div class="border rounded p-3 mb-3 bg-light">
-                    <label for="detail-workflow-state" class="form-label fw-semibold">{{#str}}workflowstate, mod_kanban{{/str}}</label>
+                <div class="kb-actions">
+                    <label for="detail-workflow-state" class="form-label fw-semibold group-submission-control">{{#str}}workflowstate, mod_kanban{{/str}}</label>
                     <select id="detail-workflow-state" class="form-select mb-2 group-submission-control">
                         <option value="notstarted">{{#str}}workflow_notstarted, mod_kanban{{/str}}</option>
                         <option value="inprogress">{{#str}}workflow_inprogress, mod_kanban{{/str}}</option>
@@ -429,33 +425,52 @@
                     <label for="detail-submission-url-input" class="form-label group-submission-control">{{#str}}submissionurl, mod_kanban{{/str}}</label>
                     <input id="detail-submission-url-input" type="url" class="form-control mb-2 group-submission-control" placeholder="https://...">
                     <button type="button" id="detail-progress-submit" class="btn btn-primary btn-sm group-submission-control">{{#str}}saveprogress, mod_kanban{{/str}}</button>
-                    {{#can_manage}}
-                    <button type="button" id="detail-request-revision" class="btn btn-outline-warning btn-sm">{{#str}}requestrevision, mod_kanban{{/str}}</button>
-                    <button type="button" id="detail-approve" class="btn btn-success btn-sm">{{#str}}approvetask, mod_kanban{{/str}}</button>
-                    {{/can_manage}}
                     <hr>
                     <label for="detail-file-input" class="form-label group-submission-control">{{#str}}addfile, mod_kanban{{/str}}</label>
                     <input id="detail-file-input" type="file" class="form-control mb-2 group-submission-control" multiple>
                     <button type="button" id="detail-submission-file-submit" class="btn btn-outline-primary btn-sm group-submission-control">{{#str}}uploadsubmission, mod_kanban{{/str}}</button>
                     {{#can_manage}}<button type="button" id="detail-task-file-submit" class="btn btn-outline-secondary btn-sm">{{#str}}uploadtaskfile, mod_kanban{{/str}}</button>{{/can_manage}}
+                    {{#can_manage}}
+                    <div class="kb-decision">
+                        <label for="kb-review-note">Nhận xét</label>
+                        <textarea id="kb-review-note" class="form-control mb-3" rows="2"></textarea>
+                    <button type="button" id="detail-request-revision" class="btn btn-outline-warning btn-sm">{{#str}}requestrevision, mod_kanban{{/str}}</button>
+                    <button type="button" id="detail-approve" class="btn btn-success btn-sm">{{#str}}approvetask, mod_kanban{{/str}}</button>
+                    </div>
+                    {{/can_manage}}
                     <div id="detail-action-message" class="small mt-2"></div>
                 </div>
                 {{/can_update_progress}}
-
-                <div class="alert alert-info d-none" id="detail-card-alert" role="alert"></div>
-
-                <hr>
+                </section>
+                <section id="detail-subtasks-pane" data-kb-pane="subtasks" hidden>
+                    <div id="kb-team-progress"></div>
+                    <details id="detail-memberwork-create" class="kb-assignment d-none">
+                        <summary><i class="fa fa-user-plus"></i> Giao phần việc</summary>
+                        <div class="row g-2 align-items-end mt-1">
+                            <div class="col-12"><label for="detail-subtask-title" class="form-label">Tên phần việc</label><input id="detail-subtask-title" class="form-control" maxlength="255"></div>
+                            <div class="col-md-6"><label for="detail-subtask-assignee" class="form-label">Người phụ trách</label><select id="detail-subtask-assignee" class="form-select"><option value="">Chọn thành viên</option></select></div>
+                            <div class="col-md-6"><label for="detail-subtask-duedate" class="form-label">Hạn hoàn thành</label><input id="detail-subtask-duedate" type="date" class="form-control"></div>
+                            <div class="col-12"><label for="detail-subtask-description" class="form-label">Mô tả yêu cầu</label><textarea id="detail-subtask-description" class="form-control" rows="2"></textarea></div>
+                            <div class="col-12"><button type="button" class="btn btn-primary" id="detail-subtask-add">Giao phần việc</button></div>
+                        </div>
+                    </details>
+                    <div id="detail-subtasks" class="mb-2"></div>
+                </section>
+                <section id="detail-contribution-pane" data-kb-pane="contribution" hidden>
+                    <div id="detail-contribution" class="mb-2"></div>
+                </section>
+                <section data-kb-pane="feedback" hidden>
                 <h6 class="fw-bold"><i class="fa fa-comments me-1"></i> {{#str}}comments_title, mod_kanban{{/str}}</h6>
                 <div id="detail-card-comments" class="mb-3"></div>
                 {{#can_update_progress}}
                     <div class="input-group mb-3">
-                        <input type="text" class="form-control" id="detail-card-comment-input" placeholder="{{#str}}comment_ph, mod_kanban{{/str}}">
+                        <textarea rows="3" class="form-control" id="detail-card-comment-input" aria-label="Góp ý" placeholder="{{#str}}comment_ph, mod_kanban{{/str}}"></textarea>
                         <button type="button" class="btn btn-primary" id="detail-card-comment-submit" title="{{#str}}comments_title, mod_kanban{{/str}}">
-                            <i class="fa fa-send"></i>
+                            <i class="fa fa-send"></i> Gửi góp ý
                         </button>
                     </div>
                 {{/can_update_progress}}
-
+                </section>
                 {{#can_view_dashboard}}
                     <h6 class="fw-bold"><i class="fa fa-history me-1"></i> {{#str}}history_title, mod_kanban{{/str}}</h6>
                     <div id="detail-card-history" class="small"></div>

@@ -72,6 +72,7 @@ class board_repository {
                 'assignees' => [],
                 'commentcounts' => [],
                 'attachmentcounts' => [],
+                'covers' => [],
                 'users' => [],
                 'groups' => [],
             ];
@@ -129,6 +130,22 @@ class board_repository {
             $attachmentcounts[(int)$row->itemid] = (int)$row->cnt;
         }
 
+        // Only preview images attached to the task, never student submissions.
+        $covers = [];
+        $images = $DB->get_records_sql(
+            "SELECT id, itemid, filepath, filename FROM {files}
+              WHERE contextid = :contextid AND component = 'mod_kanban'
+                AND filearea = 'card_attachments' AND itemid $insql
+                AND mimetype IN ('image/jpeg', 'image/png', 'image/webp')
+           ORDER BY id",
+            array_merge($inparams, ['contextid' => $context->id])
+        );
+        foreach ($images as $image) {
+            $covers[$image->itemid] ??= \moodle_url::make_pluginfile_url(
+                $context->id, 'mod_kanban', 'card_attachments', $image->itemid, $image->filepath, $image->filename
+            )->out(false);
+        }
+
         // 4. Batch users.
         $users = [];
         if (!empty($userids)) {
@@ -138,7 +155,7 @@ class board_repository {
                 "id $uinsql",
                 $uinparams,
                 '',
-                'id, firstname, lastname, firstnamephonetic, lastnamephonetic, middlename, alternatename'
+                implode(',', \core_user\fields::for_userpic()->get_required_fields())
             );
         }
 
@@ -160,6 +177,7 @@ class board_repository {
             'assignees' => $assignees,
             'commentcounts' => $commentcounts,
             'attachmentcounts' => $attachmentcounts,
+            'covers' => $covers,
             'users' => $users,
             'groups' => $groups,
         ];

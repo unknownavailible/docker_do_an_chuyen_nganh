@@ -64,7 +64,7 @@ $PAGE->set_url('/mod/kanban/dashboard.php', ['id' => $cm->id]);
 $PAGE->set_title(get_string('dashboard', 'mod_kanban') . ' - ' . format_string($kanban->name));
 $PAGE->set_heading(format_string($course->fullname));
 $PAGE->set_context($context);
-$PAGE->requires->css(new moodle_url('/mod/kanban/styles.css', ['v' => '2026111904']));
+$PAGE->requires->css(new moodle_url('/mod/kanban/styles.css', ['v' => '2026121703']));
 
 $requestedgroup = optional_param('group', 0, PARAM_INT);
 $canaccessallgroups = has_capability('moodle/site:accessallgroups', $context);
@@ -98,6 +98,7 @@ $columncounts = [];
 foreach ($columns as $col) {
     $columncounts[$col->id] = ['title' => format_string($col->title), 'count' => 0];
 }
+$chartstates = [];
 $workflowcounts = ['notstarted' => 0, 'inprogress' => 0, 'review' => 0, 'completed' => 0];
 
 // Batch all assignees and evidence for stable dashboard query counts.
@@ -134,6 +135,7 @@ foreach ($allcards as $card) {
         }
     }
     $workflowcounts[$chartstate]++;
+    $chartstates[$card->id] = $chartstate;
     if ($isdone) {
         $donecount++;
     } else if ($isreview) {
@@ -184,10 +186,11 @@ if ($dashboarduserids) {
         "id $uinsql",
         $uinparams,
         '',
-        'id, firstname, lastname, firstnamephonetic, lastnamephonetic, middlename, alternatename'
+        implode(',', \core_user\fields::for_userpic()->get_required_fields())
     );
     foreach ($dashboardusers as $user) {
         $userstats[$user->id]['name'] = fullname($user);
+        $userstats[$user->id]['avatar'] = (new user_picture($user))->get_url($PAGE)->out(false);
     }
 }
 if (isset($userstats[0])) {
@@ -274,12 +277,14 @@ $groupsrecords = groups_get_all_groups($course->id);
 $silentdays = max(1, (int)($kanban->contrib_silent_days ?? 7));
 foreach ($groupcards as $gid => $groupcardslist) {
     $grouptotal = count($groupcardslist);
+    $segments = array_fill_keys(array_keys($workflowcounts), 0);
     $groupdone = 0;
     $groupoverdue = 0;
     $groupreview = 0;
     $earliest = 0;
     $latest = 0;
     foreach ($groupcardslist as $gc) {
+        $segments[$chartstates[$gc->id]]++;
         if (($gc->workflow_state ?? '') === 'completed') {
             $groupdone++;
         }
@@ -310,6 +315,11 @@ foreach ($groupcards as $gid => $groupcardslist) {
     $grouphealth[] = [
         'name' => $groupsrecords[$gid]->name ?? get_string('dashboard_unassigned', 'mod_kanban'),
         'progress' => $progress,
+        'segments' => array_map(static function($key) use ($segments) {
+            return ['key' => $key, 'count' => $segments[$key],
+                'label' => get_string('workflow_' . $key, 'mod_kanban')];
+        }, array_reverse(array_keys($segments))),
+        'chartpercent' => round(100 * $segments['completed'] / max(1, $grouptotal)),
         'cards' => $grouptotal, 'done' => $groupdone, 'review' => $groupreview, 'overdue' => $groupoverdue, 'state' => $state,
         'healthclass' => $state === 'late' ? 'bg-danger' : ($state === 'risk' ? 'bg-warning text-dark' : 'bg-success'),
         'healthlabel' => $state === 'late' ? 'Trễ' : ($state === 'risk' ? 'Có rủi ro' : 'Đúng tiến độ'),
@@ -363,33 +373,13 @@ if (class_exists('\core\chart_bar') && class_exists('\core\chart_pie')) {
     ]);
 }
 
-echo $OUTPUT->header();
-
-// Render the activity title explicitly because some Moodle themes hide it
-// while still rendering the default Dashboard heading.
-echo html_writer::div(
-    html_writer::tag('h2', format_string($kanban->name), ['class' => 'h4 mb-1']) .
-    html_writer::tag('div', get_string('dashboard', 'mod_kanban'), ['class' => 'text-muted mb-3']),
-    'kanban-dashboard-heading'
-);
-
-// Nút quay lại bảng Kanban.
-echo html_writer::div(
-    html_writer::link(
-        new moodle_url('/mod/kanban/view.php', ['id' => $cm->id]),
-        get_string('dashboard_back', 'mod_kanban'),
-        ['class' => 'btn btn-outline-secondary mb-3']
-    ),
-    'mb-2'
-);
-
-// Bộ chọn nhóm.
-groups_print_activity_menu($cm, $CFG->wwwroot . '/mod/kanban/dashboard.php?id=' . $cm->id);
-echo html_writer::div(html_writer::link(
-    new moodle_url('/mod/kanban/dashboard.php', ['id' => $cm->id]),
-    'Tất cả nhóm',
-    ['class' => 'btn btn-sm btn-outline-secondary mb-3']
-), 'kanban-dashboard-all-groups');
+$distribution = [];
+$end = 0;
+foreach ($workflowcounts as $key => $count) {
+    $end += $count;
+    $distribution[] = ['key' => $key, 'count' => $count, 'label' => get_string('workflow_' . $key, 'mod_kanban'),
+        'end' => round(100 * $end / max(1, $totalcards), 4)];
+}
 
 $assignmentcontext = [];
 if ($assignmentprogress) {
@@ -546,6 +536,8 @@ if (optional_param('export', '', PARAM_ALPHA) === 'csv') {
 
 $templatecontext = [
     'assignmentprogress' => !empty($assignmentprogress),
+    'distribution' => $distribution,
+    'donecount' => $donecount,
     'grouphealth' => $grouphealth, 'hasgrouphealth' => !empty($grouphealth),
     'contributiontablesmissing' => !$hascontributiontables,
     'contributionrows' => $contributionrows, 'hascontributionrows' => !empty($contributionrows),
@@ -625,5 +617,13 @@ $templatecontext = [
     ],
 ];
 
+echo $OUTPUT->header();
+echo $OUTPUT->render_from_template('mod_kanban/navigation', [
+    'groupmenu' => groups_print_activity_menu($cm, $PAGE->url, true),
+    'kanbanname' => format_string($kanban->name), 'cmid' => $cm->id, 'dashboardactive' => true,
+    'can_view_dashboard' => true, 'dashboard_url' => (new moodle_url('/mod/kanban/dashboard.php', ['id' => $cm->id]))->out(),
+]);
+echo html_writer::link(new moodle_url('/mod/kanban/dashboard.php', ['id' => $cm->id]),
+    get_string('kb_allgroups', 'mod_kanban'), ['class' => 'btn btn-sm btn-outline-secondary kanban-dashboard-all-groups']);
 echo $OUTPUT->render_from_template('mod_kanban/dashboard', $templatecontext);
 echo $OUTPUT->footer();
