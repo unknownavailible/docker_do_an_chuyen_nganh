@@ -13,6 +13,7 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
     return {
         init: function(cmid, kanbanid, autoOpenCardId, currentGroupId, autoOpenSubtaskId, autoOpenCommentId, autoOpenTab) {
             var draggedCard = null;
+            var restoreDrag = null;
             var isDragging = false;
 
             // Search and quick filters keep dense course boards scannable without a reload.
@@ -397,12 +398,21 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                 card.addEventListener('dragstart', function(e) {
                     isDragging = true;
                     draggedCard = this;
+                    var origin = card.parentNode;
+                    var next = card.nextSibling;
+                    restoreDrag = function() {
+                        origin.insertBefore(card, next && next.parentNode === origin ? next : null);
+                    };
                     this.classList.add('dragging');
                     e.dataTransfer.setData('text/plain', this.dataset.cardid);
                 });
 
                 card.addEventListener('dragend', function() {
                     this.classList.remove('dragging');
+                    if (restoreDrag) {
+                        restoreDrag();
+                        restoreDrag = null;
+                    }
                     draggedCard = null;
                     setTimeout(function() {
                         isDragging = false;
@@ -482,6 +492,15 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                             return card.dataset.groupid === groupId;
                         }).indexOf(draggedCard);
 
+                        var restore = restoreDrag;
+                        restoreDrag = null;
+                        var target = this;
+                        function undoMove() {
+                            restore();
+                            if (placeholder && !target.querySelector('.kanban-card')) {
+                                target.appendChild(placeholder);
+                            }
+                        }
                         var placeholder = this.querySelector('.empty-column-placeholder');
                         if (placeholder) {
                             placeholder.remove();
@@ -498,8 +517,13 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                         }])[0].done(function(response) {
                             if (response.status) {
                                 window.location.reload();
+                            } else {
+                                undoMove();
                             }
-                        }).fail(notification.exception);
+                        }).fail(function(error) {
+                            undoMove();
+                            notification.exception(error);
+                        });
                     }
                 });
             });

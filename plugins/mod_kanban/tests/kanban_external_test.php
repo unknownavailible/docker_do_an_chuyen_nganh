@@ -1912,6 +1912,59 @@ class kanban_external_test extends advanced_testcase {
         $this->assertSame('review', $DB->get_field('kanban_cards', 'workflow_state', ['id' => $cardid]));
     }
 
+    public function test_picker_roles_follow_visible_groups(): void {
+        global $DB;
+        [$course, $teacher, $a, $b, $ga, $gb, $cm] = $this->create_kanban_data();
+        $team = \mod_kanban\local\board_team::class;
+        foreach ([[$a, $ga, 'leader'], [$b, $gb, 'member']] as [$user, $group, $role]) {
+            $DB->insert_record('kanban_members', [
+                'kanbanid' => $cm->instance, 'userid' => $user->id, 'groupid' => $group->id, 'student_role' => $role,
+            ]);
+        }
+        $this->setUser($teacher);
+        $this->assertEquals([$a->id => 'leader', $b->id => 'member'], $team::picker_roles($cm, 0));
+        $this->assertSame([$b->id => 'member'], $team::picker_roles($cm, $gb->id));
+        $this->setUser($a);
+        $this->assertSame([$a->id => 'leader'], $team::picker_roles($cm, 0));
+        $this->assertSame([], $team::picker_roles($cm, $gb->id));
+        $this->setUser($teacher);
+        $grouping = $this->getDataGenerator()->create_grouping(['courseid' => $course->id]);
+        groups_assign_grouping($grouping->id, $ga->id);
+        $cm->groupingid = $grouping->id;
+        $this->assertSame([$a->id => 'leader'], $team::picker_roles($cm, 0));
+    }
+
+    public function test_teacher_drag_respects_workflow_and_virtual_review(): void {
+        global $DB;
+        [, $teacher, $a, , $group, , $cm] = $this->create_kanban_data();
+        $this->setUser($teacher);
+        $api = \mod_kanban\external\card_api::class;
+        $columns = kanban_get_workflow_column_ids($cm->instance);
+        $cardid = $DB->insert_record('kanban_cards', [
+            'kanbanid' => $cm->instance, 'columnid' => $columns['todo'], 'groupid' => $group->id,
+            'creatorid' => $teacher->id, 'title' => 'Drag', 'assigned_to' => $a->id,
+            'workflow_state' => 'notstarted', 'timecreated' => time(), 'timemodified' => time(),
+        ]);
+        $review = $DB->insert_record('kanban_columns', [
+            'kanbanid' => $cm->instance, 'title' => 'Legacy review', 'statekey' => 'review', 'sortorder' => 8,
+        ]);
+        foreach ([$columns['done'] => 'invaliddonemove', $review => 'reviewmoveblocked'] as $target => $error) {
+            try {
+                $api::move_card($cardid, $target, $cm->id);
+                $this->fail('Invalid transition accepted');
+            } catch (\moodle_exception $e) {
+                $this->assertSame($error, $e->errorcode);
+            }
+            $card = $DB->get_record('kanban_cards', ['id' => $cardid]);
+            $this->assertEquals($columns['todo'], $card->columnid);
+            $this->assertSame('notstarted', $card->workflow_state);
+        }
+        $api::move_card($cardid, $columns['inprogress'], $cm->id);
+        $this->assertSame('inprogress', $DB->get_field('kanban_cards', 'workflow_state', ['id' => $cardid]));
+        $api::move_card($cardid, $columns['done'], $cm->id);
+        $this->assertSame('completed', $DB->get_field('kanban_cards', 'workflow_state', ['id' => $cardid]));
+    }
+
     public function test_select_submission_cover_and_remove_without_deleting(): void {
         [$course, $teacher, $studenta, $studentb, $groupa, $groupb, $cm, $column1] = $this->create_kanban_data();
         global $DB, $SESSION;
@@ -1943,16 +1996,23 @@ class kanban_external_test extends advanced_testcase {
             ], base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='));
             $hashes[$area] = $file->get_pathnamehash();
         }
+        get_file_storage()->create_file_from_string([
+            'contextid' => $context->id, 'component' => 'mod_kanban', 'filearea' => 'card_attachments',
+            'itemid' => $cardid, 'filepath' => '/', 'filename' => 'another.png',
+        ], $file->get_content());
+        $files = $api::get_card_files($cardid, $cm->id)['files'];
+        $selected = array_filter($files, static fn($entry) => $entry['iscover']);
+        $this->assertSame([$hashes['card_attachments']], array_column($selected, 'hash'));
         $cover = function () use ($cm, $context, $groupa, $cardid) {
             $data = \mod_kanban\local\board_repository::load_board_batch($cm->instance, $context, $groupa->id);
             return $data['covers'][$cardid] ?? '';
         };
-        $this->assertStringContainsString('card_attachments', $cover());
+        $this->assertStringContainsString('photo.png', $cover());
         $api::set_card_cover($cardid, $cm->id, $hashes['submission_files'], false);
         $this->assertStringContainsString('submission_files', $cover());
         $api::set_card_cover($cardid, $cm->id, $hashes['submission_files'], true);
         $this->assertSame('', $cover());
-        $this->assertCount(2, $api::get_card_files($cardid, $cm->id)['files']);
+        $this->assertCount(3, $api::get_card_files($cardid, $cm->id)['files']);
         try {
             $api::set_card_cover($cardid, $cm->id, $hashes['card_attachments'], false);
             $this->fail('Leader cannot set a task attachment');

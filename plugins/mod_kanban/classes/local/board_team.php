@@ -66,6 +66,40 @@ final class board_team {
     }
 
     /**
+     * Collect picker roles for the selected group or all groups visible in this activity.
+     */
+    public static function picker_roles($cm, int $groupid): array {
+        global $DB, $USER;
+        if (!groups_get_activity_groupmode($cm)) {
+            return $DB->get_records_menu('kanban_members', [
+                'kanbanid' => $cm->instance, 'groupid' => $groupid,
+            ], '', 'userid,student_role');
+        }
+        $context = \context_module::instance($cm->id);
+        $userid = has_capability('moodle/site:accessallgroups', $context) ? 0 : $USER->id;
+        $groups = groups_get_all_groups($cm->course, $userid, $cm->groupingid, 'g.id');
+        if (!$groups || ($groupid && !isset($groups[$groupid]))) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($groupid ? [$groupid] : array_keys($groups));
+        $params[] = $cm->instance;
+        $rows = $DB->get_records_sql(
+            "SELECT km.id, km.userid, km.student_role
+               FROM {kanban_members} km
+               JOIN {groups_members} gm ON gm.groupid = km.groupid AND gm.userid = km.userid
+              WHERE km.groupid $insql AND km.kanbanid = ? AND km.student_role IN ('leader', 'member')",
+            $params
+        );
+        $roles = [];
+        foreach ($rows as $row) {
+            if (($roles[$row->userid] ?? '') !== 'leader') {
+                $roles[$row->userid] = $row->student_role;
+            }
+        }
+        return $roles;
+    }
+
+    /**
      * Resolve a direct team link without overriding an explicit group or a teacher's group picker.
      */
     public static function resolve_group($cm, int $groupid): int {

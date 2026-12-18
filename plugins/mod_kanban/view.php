@@ -103,9 +103,7 @@ $allowedgroupids = null;
 if (!$canaccessallgroups) {
     $allowedgroupids = kanban_get_user_group_ids($course->id, $USER->id);
 }
-$teamroles = $DB->get_records_menu('kanban_members', [
-    'kanbanid' => $kanban->id, 'groupid' => $teamgroup,
-], '', 'userid,student_role');
+$teamroles = \mod_kanban\local\board_team::picker_roles($cm, $teamgroup);
 $groupmembers = [];
 $currentgroupname = '';
 if ($currentgroup > 0 && kanban_user_has_group_access($cm, $currentgroup, $context)) {

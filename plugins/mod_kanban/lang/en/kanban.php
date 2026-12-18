@@ -505,6 +505,7 @@ $string['messageprovider:teamappointed'] = 'Kanban team leader appointment';
 $string['teamsaved'] = 'Team saved.';
 $string['teamnosend'] = 'Team saved, but Moodle could not send the appointment notification.';
 $string['teamsize'] = 'Team members';
+$string['invaliddonemove'] = 'Start the task before moving it to Done.';
 $string['reviewmoveblocked'] = 'Use the review actions to move a card under review.';
 $string['term_unlinked'] = 'No linked courses.';
 $string['term_novisible'] = 'No linked courses available to you.';

@@ -514,6 +514,7 @@ $string['messageprovider:teamappointed'] = 'Bổ nhiệm nhóm trưởng Kanban'
 $string['teamsaved'] = 'Đã lưu danh sách nhóm.';
 $string['teamnosend'] = 'Đã lưu nhóm nhưng Moodle chưa gửi được thông báo bổ nhiệm.';
 $string['teamsize'] = 'Thành viên trong nhóm';
+$string['invaliddonemove'] = 'Hãy bắt đầu công việc trước khi chuyển sang Hoàn thành.';
 $string['reviewmoveblocked'] = 'Hãy dùng chức năng xét duyệt để chuyển thẻ đang chờ duyệt.';
 $string['term_unlinked'] = 'Chưa liên kết khóa học.';
 $string['term_novisible'] = 'Không có khóa học liên kết trong phạm vi quản lý.';

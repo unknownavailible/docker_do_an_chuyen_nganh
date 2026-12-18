@@ -92,14 +92,14 @@ class card_api extends \core_external\external_api {
         $workflowcolumns = kanban_get_workflow_column_ids($kanban->id);
         $oldworkflowstate = $card->workflow_state ?? 'notstarted';
         $sourcekey = $DB->get_field('kanban_columns', 'statekey', ['id' => $oldcolumnid]);
-        if ($oldworkflowstate === 'review' || $sourcekey === 'review') {
+        if ($oldworkflowstate === 'review' || $sourcekey === 'review' || ($targetcolumn->statekey ?? '') === 'review') {
             throw new \moodle_exception('reviewmoveblocked', 'mod_kanban');
         }
         $changingcolumn = $oldcolumnid !== (int)$targetcolumn->id;
         // Reordering never grants approval or changes the workflow state.
         if ($changingcolumn) {
             $finishing = (int)$targetcolumn->id === (int)($workflowcolumns['done'] ?? 0);
-            if (($finishing || ($targetcolumn->statekey ?? '') === 'review') && !kanban_ready_for_review($card->id)) {
+            if ($finishing && !kanban_ready_for_review($card->id)) {
                 throw new \moodle_exception('reviewblocked', 'mod_kanban');
             }
             if (
@@ -107,6 +107,12 @@ class card_api extends \core_external\external_api {
                     !has_capability('mod/kanban:managecards', $context)
             ) {
                 throw new \required_capability_exception($context, 'mod/kanban:managecards', 'nopermissions', '');
+            }
+            if ($finishing) {
+                $allowed = \mod_kanban\local\workflow_service::get_allowed_transitions($card, $cm, $context);
+                if (!in_array('completed', $allowed, true)) {
+                    throw new \moodle_exception('invaliddonemove', 'mod_kanban');
+                }
             }
         }
         $transaction = $DB->start_delegated_transaction();
@@ -124,10 +130,7 @@ class card_api extends \core_external\external_api {
                     $card->workflow_state = 'notstarted';
                 } else if ((int)$targetcolumn->id === (int)$workflowcolumns['done']) {
                     $card->workflow_state = 'completed';
-                } else if (
-                    (int)$targetcolumn->id === (int)$workflowcolumns['inprogress'] ||
-                    (int)$targetcolumn->id === (int)$workflowcolumns['review']
-                ) {
+                } else if ((int)$targetcolumn->id === (int)$workflowcolumns['inprogress']) {
                     $card->workflow_state = 'inprogress';
                 }
             }
