@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<XMLDB PATH="mod/kanban/db" VERSION="20261211" COMMENT="XMLDB file for Moodle mod_kanban"
+<XMLDB PATH="mod/kanban/db" VERSION="20261218" COMMENT="XMLDB file for Moodle mod_kanban"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xsi:noNamespaceSchemaLocation="../../../lib/xmldb/xmldb.xsd"
 >
@@ -10,6 +10,9 @@
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="course" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Moodle Course ID"/>
         <FIELD NAME="assignmentid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Linked mod_assign instance ID in the same course (0 = none)"/>
+        <FIELD NAME="boarddeadline" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="sharedwork" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="finalsubmissionpolicy" TYPE="char" LENGTH="10" NOTNULL="true" DEFAULT="leader" SEQUENCE="false" COMMENT="leader or members"/>
         <FIELD NAME="contrib_w_subtask" TYPE="int" LENGTH="3" NOTNULL="true" DEFAULT="50" SEQUENCE="false"/>
         <FIELD NAME="contrib_w_time" TYPE="int" LENGTH="3" NOTNULL="true" DEFAULT="30" SEQUENCE="false"/>
         <FIELD NAME="contrib_w_activity" TYPE="int" LENGTH="3" NOTNULL="true" DEFAULT="20" SEQUENCE="false"/>
@@ -24,6 +27,37 @@
       </FIELDS>
       <KEYS><KEY NAME="primary" TYPE="primary" FIELDS="id"/></KEYS>
       <INDEXES><INDEX NAME="course" UNIQUE="false" FIELDS="course"/></INDEXES>
+    </TABLE>
+
+    <TABLE NAME="kanban_terms" COMMENT="Academic terms used to organize courses on the teacher dashboard">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="name" TYPE="char" LENGTH="100" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="academicyear" TYPE="char" LENGTH="20" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="sortorder" TYPE="int" LENGTH="5" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS><KEY NAME="primary" TYPE="primary" FIELDS="id"/></KEYS>
+      <INDEXES>
+        <INDEX NAME="term_year_unique" UNIQUE="true" FIELDS="name, academicyear"/>
+      </INDEXES>
+    </TABLE>
+
+    <TABLE NAME="kanban_term_courses" COMMENT="Course membership in a teacher dashboard academic term">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="termid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="courseid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+        <KEY NAME="term_fk" TYPE="foreign" FIELDS="termid" REFTABLE="kanban_terms" REFFIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="course_term_unique" UNIQUE="true" FIELDS="courseid"/>
+        <INDEX NAME="term_course_idx" UNIQUE="false" FIELDS="termid, courseid"/>
+      </INDEXES>
     </TABLE>
 
     <!-- Bảng 2: Các cột (Trạng thái Status) -->
@@ -59,6 +93,8 @@
         <FIELD NAME="duedate" TYPE="int" LENGTH="10" NOTNULL="false" DEFAULT="0" SEQUENCE="false" COMMENT="due_date (Hạn chót)"/>
         <FIELD NAME="priority" TYPE="char" LENGTH="20" NOTNULL="true" DEFAULT="medium" SEQUENCE="false"/>
         <FIELD NAME="sortorder" TYPE="int" LENGTH="5" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="display_order (Thứ tự hiển thị)"/>
+        <FIELD NAME="coverkey" TYPE="char" LENGTH="40" NOTNULL="false" SEQUENCE="false" COMMENT="NULL auto task image, none hidden, otherwise file key"/>
+        <FIELD NAME="pinned" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Whether the card is pinned to the top of its column"/>
         <FIELD NAME="time_allocated" TYPE="int" LENGTH="10" NOTNULL="false" DEFAULT="0" SEQUENCE="false" COMMENT="Thời gian dự kiến (phút)"/>
         <FIELD NAME="time_spent" TYPE="int" LENGTH="10" NOTNULL="false" DEFAULT="0" SEQUENCE="false" COMMENT="Thời gian thực tế làm (phút)"/>
         <FIELD NAME="task_url" TYPE="char" LENGTH="255" NOTNULL="false" SEQUENCE="false" COMMENT="Link mở chi tiết bên ngoài"/>
@@ -95,6 +131,21 @@
     </TABLE>
 
     <!-- Bảng 4: Thành viên & Tự đánh giá (Course_Members mapping) -->
+    <TABLE NAME="kanban_team_limits" COMMENT="Team size limits independent of leader assignments">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="kanbanid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="groupid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="teamlimit" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+        <KEY NAME="kanban_fk" TYPE="foreign" FIELDS="kanbanid" REFTABLE="kanban" REFFIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="board_group" UNIQUE="true" FIELDS="kanbanid, groupid"/>
+      </INDEXES>
+    </TABLE>
     <TABLE NAME="kanban_members" COMMENT="Lưu vai trò và tự đánh giá của SV">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>

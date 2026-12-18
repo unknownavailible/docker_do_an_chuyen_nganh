@@ -66,6 +66,22 @@ class mod_kanban_mod_form extends moodleform_mod {
         $mform->setDefault('assignmentid', 0);
         $mform->addHelpButton('assignmentid', 'linkedassignment', 'mod_kanban');
 
+        $submissionpolicyoptions = [
+            'leader' => get_string('finalsubmission_leader', 'mod_kanban'),
+            'members' => get_string('finalsubmission_members', 'mod_kanban'),
+        ];
+        $mform->addElement(
+            'select',
+            'finalsubmissionpolicy',
+            get_string('finalsubmission_policy', 'mod_kanban'),
+            $submissionpolicyoptions
+        );
+        $mform->setType('finalsubmissionpolicy', PARAM_ALPHA);
+        $mform->setDefault('finalsubmissionpolicy', 'leader');
+        $mform->addElement('advcheckbox', 'sharedwork', get_string('sharedwork', 'mod_kanban'));
+        $mform->setDefault('sharedwork', 0);
+        $mform->addHelpButton('finalsubmissionpolicy', 'finalsubmission_policy', 'mod_kanban');
+
         // 3. Các cài đặt chung của Moodle (Nhóm sinh viên, Ẩn/Hiện, Điều kiện hoàn thành...)
         $this->standard_coursemodule_elements();
 

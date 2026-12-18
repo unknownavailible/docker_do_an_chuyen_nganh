@@ -89,6 +89,7 @@ function kanban_update_instance($kanban, $mform = null) {
     global $DB;
 
     $kanban->timemodified = time();
+    unset($kanban->boarddeadline); // Only the dedicated teacher action changes the deadline.
     $kanban->id = $kanban->instance;
     $courseid = isset($kanban->course) ? (int)$kanban->course : 0;
     if (!$courseid && !empty($kanban->id)) {
@@ -774,6 +775,7 @@ function kanban_delete_instance($id) {
         $fs->delete_area_files($context->id, 'mod_kanban', 'card_attachments');
         $fs->delete_area_files($context->id, 'mod_kanban', 'submission_files');
         $fs->delete_area_files($context->id, 'mod_kanban', 'member_work_submission');
+        $fs->delete_area_files($context->id, 'mod_kanban', 'final_submissions');
     }
 
     $cardids = $DB->get_fieldset_select('kanban_cards', 'id', 'kanbanid = :kanbanid', ['kanbanid' => $id]);
@@ -792,6 +794,7 @@ function kanban_delete_instance($id) {
         }
     }
 
+    $DB->delete_records('kanban_team_limits', ['kanbanid' => $id]);
     $DB->delete_records('kanban_members', ['kanbanid' => $id]);
     $DB->delete_records('kanban_cards', ['kanbanid' => $id]);
     $DB->delete_records('kanban_columns', ['kanbanid' => $id]);
@@ -824,7 +827,63 @@ function kanban_supports($feature) {
 }
 
 /**
- * Check whether the current user can access a Kanban card's group.
+ * Get courses where a user can update course settings, for semester management.
+ *
+ * @param int|null $userid User ID, or null for the current user.
+ * @return array
+ */
+function kanban_get_term_manageable_courses(?int $userid = null): array {
+    global $DB, $USER;
+
+    $userid = $userid ?: (int)$USER->id;
+    $courses = get_user_capability_course(
+        'moodle/course:update',
+        $userid,
+        true,
+        'fullname, shortname, visible, category',
+        'fullname ASC'
+    );
+    $manageable = [];
+    foreach ($courses ?: [] as $course) {
+        if ((int)$course->id !== SITEID) {
+            $manageable[(int)$course->id] = $course;
+        }
+    }
+
+    $boardrecords = $DB->get_records_sql(
+        "SELECT cm.id AS cmid, c.id, c.fullname, c.shortname, c.visible, c.category
+           FROM {course_modules} cm
+           JOIN {modules} m ON m.id = cm.module
+           JOIN {course} c ON c.id = cm.course
+          WHERE m.name = :modname AND cm.deletioninprogress = 0",
+        ['modname' => 'kanban']
+    );
+    foreach ($boardrecords as $board) {
+        if ((int)$board->id === SITEID) {
+            continue;
+        }
+        $coursecontext = context_course::instance((int)$board->id);
+        if (!is_enrolled($coursecontext, $userid, '', true) && !has_capability('moodle/course:view', $coursecontext, $userid)) {
+            continue;
+        }
+        $modulecontext = context_module::instance((int)$board->cmid);
+        if (
+            !has_capability('moodle/course:update', $coursecontext, $userid) &&
+                !has_capability('mod/kanban:managecards', $modulecontext, $userid)
+        ) {
+            continue;
+        }
+        $manageable[(int)$board->id] = $board;
+    }
+
+    uasort($manageable, function ($a, $b) {
+        return strcasecmp($a->fullname, $b->fullname);
+    });
+    return $manageable;
+}
+
+/**
+ * Check whether the user can access this group.
  */
 function kanban_user_has_group_access($cm, $groupid, $context = null, $userid = null) {
     global $USER;
@@ -892,10 +951,84 @@ function kanban_build_contribution_csv(array $rows): string {
             $row['lastactive'],
         ], ',', '"', '\\');
     }
+
     rewind($out);
     $csv = stream_get_contents($out);
     fclose($out);
     return $csv;
+}
+
+/**
+ * Aggregate card states first by Kanban activity and then by course.
+ *
+ * @param array $boards Boards keyed by Kanban ID and containing a courseid.
+ * @param array $cards Card records belonging to those boards.
+ * @param array $columnstates Column state keys keyed by column ID.
+ * @param array $donecolumnids Completed column IDs keyed by Kanban ID.
+ * @param int $now Current timestamp used for overdue calculations.
+ * @return array
+ */
+function kanban_aggregate_course_dashboard_stats(
+    array $boards,
+    array $cards,
+    array $columnstates,
+    array $donecolumnids,
+    int $now
+): array {
+    foreach ($boards as &$board) {
+        $board['stats'] = [
+            'cards' => 0,
+            'completed' => 0,
+            'inprogress' => 0,
+            'review' => 0,
+            'overdue' => 0,
+        ];
+    }
+    unset($board);
+
+    foreach ($cards as $card) {
+        $boardid = (int)$card->kanbanid;
+        if (!isset($boards[$boardid])) {
+            continue;
+        }
+
+        $workflowstate = $card->workflow_state ?? '';
+        $state = $workflowstate ?: ($columnstates[(int)$card->columnid] ?? 'notstarted');
+        $completed = $state === 'completed' ||
+            (!$workflowstate && (int)($donecolumnids[$boardid] ?? 0) === (int)$card->columnid);
+        $boards[$boardid]['stats']['cards']++;
+        if ($completed) {
+            $boards[$boardid]['stats']['completed']++;
+        } else if ($state === 'inprogress') {
+            $boards[$boardid]['stats']['inprogress']++;
+        } else if ($state === 'review') {
+            $boards[$boardid]['stats']['review']++;
+        }
+        if (!$completed && !empty($card->duedate) && (int)$card->duedate < $now) {
+            $boards[$boardid]['stats']['overdue']++;
+        }
+    }
+
+    $courses = [];
+    foreach ($boards as $board) {
+        $courseid = (int)$board['courseid'];
+        if (!isset($courses[$courseid])) {
+            $courses[$courseid] = [
+                'boards' => 0,
+                'cards' => 0,
+                'completed' => 0,
+                'inprogress' => 0,
+                'review' => 0,
+                'overdue' => 0,
+            ];
+        }
+        $courses[$courseid]['boards']++;
+        foreach (['cards', 'completed', 'inprogress', 'review', 'overdue'] as $stat) {
+            $courses[$courseid][$stat] += $board['stats'][$stat];
+        }
+    }
+
+    return ['boards' => $boards, 'courses' => $courses];
 }
 
 /**
@@ -1082,6 +1215,138 @@ function kanban_can_submit_group_work($card, $cm, $context = null) {
 }
 
 /**
+ * Serialize filename allocation and storage for an already validated batch.
+ */
+function kanban_store_final_files($context, int $groupid, array $files): int {
+    global $DB, $USER;
+    $factory = \core\lock\lock_config::get_lock_factory('mod_kanban');
+    $lock = $factory->get_lock("final-files:{$context->id}:{$groupid}", 10);
+    if (!$lock) {
+        throw new moodle_exception('finalsubmission_retry', 'mod_kanban');
+    }
+    try {
+        $fs = get_file_storage();
+        $transaction = $DB->start_delegated_transaction();
+        try {
+            $saved = 0;
+            foreach ($files as $file) {
+                $filename = $file['name'];
+                $suffix = 1;
+                while ($fs->file_exists($context->id, 'mod_kanban', 'final_submissions', $groupid, '/', $filename)) {
+                    $filename = pathinfo($file['name'], PATHINFO_FILENAME) . ' (' . $suffix++ . ').' .
+                        pathinfo($file['name'], PATHINFO_EXTENSION);
+                }
+                $fs->create_file_from_pathname([
+                    'contextid' => $context->id,
+                    'component' => 'mod_kanban',
+                    'filearea' => 'final_submissions',
+                    'itemid' => $groupid,
+                    'userid' => (int)$USER->id,
+                    'filepath' => '/',
+                    'filename' => $filename,
+                ], $file['tmpname']);
+                $saved++;
+            }
+            $transaction->allow_commit();
+            return $saved;
+        } catch (Throwable $e) {
+            $transaction->rollback($e);
+            throw $e;
+        }
+    } finally {
+        $lock->release();
+    }
+}
+
+/**
+ * Apply the same activity scope to final uploads, listings and downloads.
+ */
+function kanban_final_group_access($cm, int $groupid, $context): bool {
+    global $DB;
+    if (!$groupid) {
+        return !groups_get_activity_groupmode($cm) || has_capability('moodle/site:accessallgroups', $context);
+    }
+    if ($groupid < 0 || !kanban_user_has_group_access($cm, $groupid, $context)) {
+        return false;
+    }
+    if (!$DB->record_exists('groups', ['id' => $groupid, 'courseid' => $cm->course])) {
+        return false;
+    }
+    return empty($cm->groupingid) || $DB->record_exists('groupings_groups', [
+        'groupingid' => $cm->groupingid,
+        'groupid' => $groupid,
+    ]);
+}
+
+/**
+ * Check whether the current learner may submit the final files for a group.
+ *
+ * @param stdClass $kanban Kanban instance.
+ * @param stdClass $cm Course module.
+ * @param int $groupid Group submitting the work, or zero for no-group activities.
+ * @param context_module|null $context Module context.
+ * @return bool
+ */
+function kanban_can_submit_final_work($kanban, $cm, int $groupid, $context = null): bool {
+    global $DB, $USER;
+
+    $context = $context ?: context_module::instance($cm->id);
+    $isteacher = has_capability('mod/kanban:managecards', $context);
+    if (
+        (!$isteacher && !has_capability('mod/kanban:updateprogress', $context)) ||
+        !kanban_final_group_access($cm, $groupid, $context)
+    ) {
+        return false;
+    }
+
+    if ($isteacher) {
+        return true;
+    }
+
+    if (($kanban->finalsubmissionpolicy ?? 'leader') === 'members') {
+        return true;
+    }
+
+    return $DB->record_exists('kanban_cards', [
+        'kanbanid' => (int)$kanban->id,
+        'groupid' => $groupid,
+        'group_leaderid' => (int)$USER->id,
+    ]);
+}
+
+/**
+ * Check that a group has at least one card and every card is complete.
+ *
+ * @param int $kanbanid Kanban instance ID.
+ * @param int $groupid Group ID, or zero for no-group activities.
+ * @return bool
+ */
+function kanban_group_work_is_complete(int $kanbanid, int $groupid): bool {
+    return isset(kanban_completed_groups($kanbanid, $groupid)[$groupid]);
+}
+
+/**
+ * Return nonempty groups with no unfinished cards in a single query.
+ */
+function kanban_completed_groups(int $kanbanid, ?int $groupid = null): array {
+    global $DB;
+    $params = ['board' => $kanbanid, 'done' => 'completed'];
+    $filter = '';
+    if ($groupid !== null) {
+        $filter = 'AND groupid = :groupid';
+        $params['groupid'] = $groupid;
+    }
+    return $DB->get_records_sql(
+        "SELECT groupid, COUNT(*) AS cardcount
+           FROM {kanban_cards}
+          WHERE kanbanid = :board $filter
+       GROUP BY groupid
+         HAVING COUNT(*) = SUM(CASE WHEN workflow_state = :done THEN 1 ELSE 0 END)",
+        $params
+    );
+}
+
+/**
  * Check whether the current user may remove a stored card file.
  */
 function kanban_can_delete_card_file($card, $file, $cm, $context = null) {
@@ -1198,6 +1463,30 @@ function kanban_get_accessible_card_attachment($course, $cm, $context, $filearea
         return false;
     }
 
+    if ($filearea === 'final_submissions') {
+        require_login($course, false, $cm);
+        require_capability('mod/kanban:view', $context);
+        kanban_require_single_group_membership($cm);
+        $groupid = (int)array_shift($args);
+        if (!kanban_final_group_access($cm, $groupid, $context)) {
+            return false;
+        }
+
+        $filename = array_pop($args);
+        if ($filename === null) {
+            return false;
+        }
+        $filepath = $args ? '/' . implode('/', $args) . '/' : '/';
+        return get_file_storage()->get_file(
+            $context->id,
+            'mod_kanban',
+            $filearea,
+            $groupid,
+            $filepath,
+            $filename
+        );
+    }
+
     if (!in_array($filearea, ['card_attachments', 'submission_files', 'member_work_submission'], true)) {
         return false;
     }
@@ -1211,15 +1500,17 @@ function kanban_get_accessible_card_attachment($course, $cm, $context, $filearea
         $card = $DB->get_record('kanban_cards', ['id' => $work->cardid], '*', MUST_EXIST);
         $isassignee = (int)$work->assigneeid === (int)$USER->id;
         $isleader = !empty($card->group_leaderid) && (int)$card->group_leaderid === (int)$USER->id;
+        $isgroupmember = !empty($card->groupid) && groups_is_member((int)$card->groupid, (int)$USER->id);
         $isteacher = has_capability('mod/kanban:reviewmemberwork', $context) ||
             has_capability('mod/kanban:viewcontribution', $context) ||
             has_capability('mod/kanban:managecards', $context) ||
             has_capability('mod/kanban:viewdashboard', $context) ||
             has_capability('moodle/site:accessallgroups', $context);
-        if ($isteacher && $work->status !== 'accepted') {
+        $shared = $DB->get_field('kanban', 'sharedwork', ['id' => $card->kanbanid]);
+        if (!$shared && $isteacher && $work->status !== 'accepted') {
             return false;
         }
-        if (!$isassignee && !$isleader && !$isteacher) {
+        if (!$isassignee && !$isleader && !($shared && $isgroupmember) && !$isteacher) {
             return false;
         }
     } else {
@@ -1578,4 +1869,90 @@ function kanban_log_card_change($cardid, $action, $details = '') {
     $record->details = $details;
     $record->timecreated = time();
     return $DB->insert_record('kanban_card_history', $record);
+}
+
+/**
+ * All child work must be approved, including work hidden from the current viewer.
+ */
+function kanban_ready_for_review(int $cardid): bool {
+    global $DB;
+    return !$DB->record_exists_select(
+        'kanban_card_subtasks',
+        'cardid = ? AND (status IS NULL OR status <> ?)',
+        [$cardid, 'accepted']
+    );
+}
+
+/**
+ * Stable across course restores where file and context IDs change.
+ */
+function kanban_cover_key(string $area, string $path, string $name): string {
+    return sha1($area . $path . $name);
+}
+
+/**
+ * An unset cover defaults to the first task image. An explicit removal hides all images.
+ */
+function kanban_cover_matches($card, string $area, string $path, string $name): bool {
+    return empty($card->coverkey) ? $area === 'card_attachments'
+        : $card->coverkey === kanban_cover_key($area, $path, $name);
+}
+
+/**
+ * Only a manager or the designated group representative can curate a cover.
+ */
+function kanban_can_choose_cover($card, $cm, $context, string $area, bool $remove): bool {
+    global $USER;
+    return has_capability('mod/kanban:managecards', $context) ||
+        (($remove || $area === 'submission_files') && (int)$card->group_leaderid === (int)$USER->id &&
+            kanban_can_submit_group_work($card, $cm, $context));
+}
+
+/**
+ * Group final files by their actual item id, including empty groups in the teacher overview.
+ */
+function kanban_final_file_rows($cm, int $groupid): array {
+    global $USER;
+    $context = context_module::instance($cm->id);
+    $all = !$groupid && groups_get_activity_groupmode($cm) && has_capability('mod/kanban:managecards', $context);
+    if (!$all && !kanban_final_group_access($cm, $groupid, $context)) {
+        return [];
+    }
+    $rows = [];
+    if ($all) {
+        $userid = has_capability('moodle/site:accessallgroups', $context) ? 0 : $USER->id;
+        foreach (groups_get_all_groups($cm->course, $userid, $cm->groupingid) as $group) {
+            $rows[$group->id] = ['groupname' => format_string($group->name), 'files' => [], 'submitted' => false];
+        }
+    }
+    $files = get_file_storage()->get_area_files(
+        $context->id,
+        'mod_kanban',
+        'final_submissions',
+        $all ? false : $groupid,
+        'itemid, filename',
+        false
+    );
+    foreach ($files as $file) {
+        $id = (int)$file->get_itemid();
+        if ($all && !isset($rows[$id]) && ($id || $userid)) {
+            continue;
+        }
+        if (!isset($rows[$id])) {
+            $rows[$id] = ['groupname' => $all ? get_string('final_group_none', 'mod_kanban') : '', 'files' => []];
+        }
+        $rows[$id]['submitted'] = true;
+        $rows[$id]['files'][] = [
+            'filename' => $file->get_filename(),
+            'url' => moodle_url::make_pluginfile_url(
+                $context->id,
+                'mod_kanban',
+                'final_submissions',
+                $id,
+                $file->get_filepath(),
+                $file->get_filename()
+            )->out(false),
+        ];
+    }
+    return array_values($rows);
 }

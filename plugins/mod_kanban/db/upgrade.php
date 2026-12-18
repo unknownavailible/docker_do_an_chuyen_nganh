@@ -375,7 +375,11 @@ function xmldb_kanban_upgrade($oldversion) {
         }
         // Remove the legacy FK declaration if a partially completed attempt left it behind.
         $subtaskcardkey = new xmldb_key('fk_subtask_card', XMLDB_KEY_FOREIGN, ['cardid'], 'kanban_cards', ['id']);
-        if ($dbman->table_exists($subtasks) && $dbman->key_exists($subtasks, $subtaskcardkey)) {
+        if (
+            $dbman->table_exists($subtasks)
+                && method_exists($dbman, 'key_exists')
+                && $dbman->key_exists($subtasks, $subtaskcardkey)
+        ) {
             $dbman->drop_key($subtasks, $subtaskcardkey);
         }
         // A failed earlier upgrade can leave the table present but without its index.
@@ -506,6 +510,130 @@ function xmldb_kanban_upgrade($oldversion) {
         // Register common-work submission, revision, and completion providers.
         message_update_providers('mod_kanban');
         upgrade_mod_savepoint(true, 2026121304, 'kanban');
+    }
+
+    if ($oldversion < 2026121600) {
+        $table = new xmldb_table('kanban');
+        $field = new xmldb_field(
+            'finalsubmissionpolicy',
+            XMLDB_TYPE_CHAR,
+            '10',
+            null,
+            XMLDB_NOTNULL,
+            null,
+            'leader',
+            'assignmentid'
+        );
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+        upgrade_mod_savepoint(true, 2026121600, 'kanban');
+    }
+
+    if ($oldversion < 2026121601) {
+        $table = new xmldb_table('kanban_terms');
+        $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE);
+        $table->add_field('name', XMLDB_TYPE_CHAR, '100', null, XMLDB_NOTNULL);
+        $table->add_field('academicyear', XMLDB_TYPE_CHAR, '20', null, XMLDB_NOTNULL);
+        $table->add_field('sortorder', XMLDB_TYPE_INTEGER, '5', null, XMLDB_NOTNULL, null, 0);
+        $table->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, 0);
+        $table->add_field('timemodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, 0);
+        $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+        $table->add_index('term_year_unique', XMLDB_INDEX_UNIQUE, ['name', 'academicyear']);
+        if (!$dbman->table_exists($table)) {
+            $dbman->create_table($table);
+        }
+
+        $table = new xmldb_table('kanban_term_courses');
+        $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE);
+        $table->add_field('termid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL);
+        $table->add_field('courseid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL);
+        $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+        $table->add_key('term_fk', XMLDB_KEY_FOREIGN, ['termid'], 'kanban_terms', ['id']);
+        $table->add_index('course_term_unique', XMLDB_INDEX_UNIQUE, ['courseid']);
+        $table->add_index('term_course_idx', XMLDB_INDEX_NOTUNIQUE, ['termid', 'courseid']);
+        if (!$dbman->table_exists($table)) {
+            $dbman->create_table($table);
+        }
+
+        upgrade_mod_savepoint(true, 2026121601, 'kanban');
+    }
+
+    if ($oldversion < 2026121701) {
+        upgrade_mod_savepoint(true, 2026121701, 'kanban');
+    }
+
+    if ($oldversion < 2026121702) {
+        $table = new xmldb_table('kanban_cards');
+        $field = new xmldb_field('pinned', XMLDB_TYPE_INTEGER, '1', null, XMLDB_NOTNULL, null, 0, 'sortorder');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+
+        upgrade_mod_savepoint(true, 2026121702, 'kanban');
+    }
+
+    if ($oldversion < 2026121800) {
+        $table = new xmldb_table('kanban');
+        $field = new xmldb_field('sharedwork', XMLDB_TYPE_INTEGER, '1', null, XMLDB_NOTNULL, null, 0, 'assignmentid');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+        upgrade_mod_savepoint(true, 2026121800, 'kanban');
+    }
+
+    if ($oldversion < 2026121801) {
+        $table = new xmldb_table('kanban_cards');
+        $field = new xmldb_field('coverkey', XMLDB_TYPE_CHAR, '40', null, null, null, null, 'sortorder');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+        upgrade_mod_savepoint(true, 2026121801, 'kanban');
+    }
+
+    if ($oldversion < 2026121802) {
+        $table = new xmldb_table('kanban');
+        $field = new xmldb_field('boarddeadline', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, 0, 'assignmentid');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+        upgrade_mod_savepoint(true, 2026121802, 'kanban');
+    }
+    if ($oldversion < 2026121803) {
+        $table = new xmldb_table('kanban_members');
+        $field = new xmldb_field('teamlimit', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, 0, 'groupid');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+        upgrade_mod_savepoint(true, 2026121803, 'kanban');
+    }
+
+    if ($oldversion < 2026121804) {
+        $limits = new xmldb_table('kanban_team_limits');
+        if (!$dbman->table_exists($limits)) {
+            $limits->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE);
+            $limits->add_field('kanbanid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL);
+            $limits->add_field('groupid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, 0);
+            $limits->add_field('teamlimit', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, 0);
+            $limits->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+            $limits->add_key('kanban_fk', XMLDB_KEY_FOREIGN, ['kanbanid'], 'kanban', ['id']);
+            $limits->add_index('board_group', XMLDB_INDEX_UNIQUE, ['kanbanid', 'groupid']);
+            $dbman->create_table($limits);
+        }
+        $members = new xmldb_table('kanban_members');
+        $legacy = new xmldb_field('teamlimit');
+        if ($dbman->field_exists($members, $legacy)) {
+            // Ignore already migrated pairs if a previous upgrade stopped before dropping the field.
+            $DB->execute("INSERT INTO {kanban_team_limits} (kanbanid, groupid, teamlimit)
+                          SELECT m.kanbanid, COALESCE(m.groupid, 0), MAX(m.teamlimit)
+                            FROM {kanban_members} m
+                       LEFT JOIN {kanban_team_limits} l
+                              ON l.kanbanid = m.kanbanid AND l.groupid = COALESCE(m.groupid, 0)
+                           WHERE m.student_role = ? AND m.teamlimit > 0 AND l.id IS NULL
+                        GROUP BY m.kanbanid, COALESCE(m.groupid, 0)", ['leader']);
+            $dbman->drop_field($members, $legacy);
+        }
+        upgrade_mod_savepoint(true, 2026121804, 'kanban');
     }
 
     return true;

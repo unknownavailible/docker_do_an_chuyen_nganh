@@ -1,0 +1,115 @@
+<div class="container-fluid px-0 mt-3 kanban-teacher-overview">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+        <div>
+            <h2 class="h4 mb-1">{{#str}}teacher_overview, mod_kanban{{/str}}</h2>
+            <p class="text-muted mb-0">{{strings.description}}</p>
+        </div>
+        {{#hasmanageablecourses}}
+            <a class="btn btn-primary" href="{{manageurl}}">
+                <i class="fa fa-calendar me-1" aria-hidden="true"></i>{{strings.manageterms}}
+            </a>
+        {{/hasmanageablecourses}}
+    </div>
+
+    <form method="get" class="kanban-term-filter mb-4">
+        <label for="kanban-academic-year" class="form-label fw-semibold">{{strings.filteryear}}</label>
+        <select id="kanban-academic-year" class="form-select" name="year">
+            {{#yearoptions}}<option value="{{value}}"{{#selected}} selected{{/selected}}>{{label}}</option>{{/yearoptions}}
+        </select>
+    </form>
+
+    {{#hasterms}}
+        {{#terms}}
+            <section class="card shadow-sm border-0 mb-4 kanban-term-card">
+                <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div>
+                        <h3 class="h5 mb-0">{{name}}</h3>
+                        <span class="text-muted">{{academicyear}}</span>
+                    </div>
+                    <div class="kanban-term-summary">
+                        <span>{{coursecount}} {{strings.courses}}</span>
+                        <span>{{boardcount}} {{strings.boards}}</span>
+                        <span>{{cards}} {{strings.cards}}</span>
+                        <span>{{completed}} {{strings.completed}}</span>
+                        <span>{{progress}}% {{strings.progress}}</span>
+                        <span>{{overdue}} {{strings.overdue}}</span>
+                    </div>
+                </div>
+                <div class="card-body p-0">
+                    {{#courses}}
+                        <article class="kanban-term-course">
+                            <div class="kanban-term-course-header">
+                                <div>
+                                    <a class="fw-semibold" href="{{courseurl}}">{{name}}</a>
+                                    <span class="text-muted small ms-1">{{shortname}}</span>
+                                </div>
+                                <div class="kanban-term-course-stats">
+                                    <span>{{boardcount}} {{strings.boards}}</span>
+                                    <span>{{cards}} {{strings.cards}}</span>
+                                    <span>{{completed}} {{strings.completed}}</span>
+                                    <span>{{progress}}% {{strings.progress}}</span>
+                                    <span>{{overdue}} {{strings.overdue}}</span>
+                                </div>
+                            </div>
+                            {{#hasboards}}
+                                <ul class="kanban-term-board-list">
+                                    {{#boards}}
+                                        <li>
+                                            <a href="{{viewurl}}">{{name}}</a>
+                                            <span class="text-muted small">{{cards}} {{strings.cards}} · {{completed}} {{strings.completed}} · {{progress}}%</span>
+                                            <a class="small" href="{{dashboardurl}}">{{strings.activityreport}}</a>
+                                        </li>
+                                    {{/boards}}
+                                </ul>
+                            {{/hasboards}}
+                            {{^hasboards}}<p class="text-muted small mb-0">{{strings.noboards}}</p>{{/hasboards}}
+                        </article>
+                    {{/courses}}
+                </div>
+            </section>
+        {{/terms}}
+    {{/hasterms}}
+
+    {{#hasunassignedcourses}}
+        <section class="card shadow-sm border-0 mb-4 kanban-term-card">
+            <div class="card-header bg-white"><h3 class="h5 mb-0">{{strings.unassigned}}</h3></div>
+            <div class="card-body p-0">
+                {{#unassignedcourses}}
+                    <article class="kanban-term-course">
+                        <div class="kanban-term-course-header">
+                            <div>
+                                <a class="fw-semibold" href="{{courseurl}}">{{name}}</a>
+                                <span class="text-muted small ms-1">{{shortname}}</span>
+                            </div>
+                            <div class="kanban-term-course-stats">
+                                <span>{{boardcount}} {{strings.boards}}</span>
+                                <span>{{cards}} {{strings.cards}}</span>
+                                <span>{{completed}} {{strings.completed}}</span>
+                                <span>{{progress}}% {{strings.progress}}</span>
+                                <span>{{overdue}} {{strings.overdue}}</span>
+                            </div>
+                        </div>
+                        <ul class="kanban-term-board-list">
+                            {{#boards}}
+                                <li>
+                                    <a href="{{viewurl}}">{{name}}</a>
+                                    <span class="text-muted small">{{cards}} {{strings.cards}} · {{completed}} {{strings.completed}} · {{progress}}%</span>
+                                    <a class="small" href="{{dashboardurl}}">{{strings.activityreport}}</a>
+                                </li>
+                            {{/boards}}
+                        </ul>
+                    </article>
+                {{/unassignedcourses}}
+            </div>
+        </section>
+    {{/hasunassignedcourses}}
+
+    {{^hasvisiblecourses}}
+        <div class="alert alert-info">{{strings.nocourses}}</div>
+    {{/hasvisiblecourses}}
+    {{#hasvisiblecourses}}
+        {{^hasterms}}{{^hasunassignedcourses}}
+            <div class="alert alert-info">{{strings.noreports}}</div>
+        {{/hasunassignedcourses}}{{/hasterms}}
+    {{/hasvisiblecourses}}
+</div>

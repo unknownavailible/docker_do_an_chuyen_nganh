@@ -48,7 +48,7 @@ class board_repository {
                 'kanban_cards',
                 'kanbanid = :kanbanid AND groupid = :groupid',
                 $params,
-                'sortorder ASC, id ASC'
+                'pinned DESC, sortorder ASC, id ASC'
             );
         } else if ($allowedgroupids !== null) {
             $groupids = array_values(array_unique(array_map('intval', $allowedgroupids)));
@@ -58,13 +58,17 @@ class board_repository {
                     'kanban_cards',
                     'kanbanid = :kanbanid AND (groupid = 0 OR groupid ' . $groupsql . ')',
                     array_merge($params, $groupparams),
-                    'sortorder ASC, id ASC'
+                    'pinned DESC, sortorder ASC, id ASC'
                 );
             } else {
-                $cards = $DB->get_records('kanban_cards', ['kanbanid' => $kanbanid, 'groupid' => 0], 'sortorder ASC, id ASC');
+                $cards = $DB->get_records(
+                    'kanban_cards',
+                    ['kanbanid' => $kanbanid, 'groupid' => 0],
+                    'pinned DESC, sortorder ASC, id ASC'
+                );
             }
         } else {
-            $cards = $DB->get_records('kanban_cards', $params, 'sortorder ASC, id ASC');
+            $cards = $DB->get_records('kanban_cards', $params, 'pinned DESC, sortorder ASC, id ASC');
         }
         if (empty($cards)) {
             return [
@@ -72,6 +76,7 @@ class board_repository {
                 'assignees' => [],
                 'commentcounts' => [],
                 'attachmentcounts' => [],
+                'covers' => [],
                 'users' => [],
                 'groups' => [],
             ];
@@ -129,6 +134,30 @@ class board_repository {
             $attachmentcounts[(int)$row->itemid] = (int)$row->cnt;
         }
 
+        // Only explicitly selected submission images can appear on visible cards.
+        $covers = [];
+        $images = $DB->get_records_sql(
+            "SELECT id, itemid, filearea, filepath, filename FROM {files}
+              WHERE contextid = :contextid AND component = 'mod_kanban'
+                AND filearea IN ('card_attachments', 'submission_files') AND itemid $insql
+                AND mimetype IN ('image/jpeg', 'image/png', 'image/webp')
+           ORDER BY id",
+            array_merge($inparams, ['contextid' => $context->id])
+        );
+        foreach ($images as $image) {
+            if (!kanban_cover_matches($cards[$image->itemid], $image->filearea, $image->filepath, $image->filename)) {
+                continue;
+            }
+            $covers[$image->itemid] ??= \moodle_url::make_pluginfile_url(
+                $context->id,
+                'mod_kanban',
+                $image->filearea,
+                $image->itemid,
+                $image->filepath,
+                $image->filename
+            )->out(false);
+        }
+
         // 4. Batch users.
         $users = [];
         if (!empty($userids)) {
@@ -138,7 +167,7 @@ class board_repository {
                 "id $uinsql",
                 $uinparams,
                 '',
-                'id, firstname, lastname, firstnamephonetic, lastnamephonetic, middlename, alternatename'
+                implode(',', \core_user\fields::for_userpic()->get_required_fields())
             );
         }
 
@@ -160,6 +189,7 @@ class board_repository {
             'assignees' => $assignees,
             'commentcounts' => $commentcounts,
             'attachmentcounts' => $attachmentcounts,
+            'covers' => $covers,
             'users' => $users,
             'groups' => $groups,
         ];

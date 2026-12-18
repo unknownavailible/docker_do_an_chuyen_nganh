@@ -50,16 +50,21 @@ class workflow_service {
                 break;
             case 'inprogress':
             case 'revision':
-                if ($cansubmit || $canmanage) {
+                if (($cansubmit || $canmanage) && kanban_ready_for_review($card->id)) {
                     $allowed[] = 'review';
-                }
-                if ($canmanage) {
-                    $allowed[] = 'completed';
+                    if ($canmanage) {
+                        $allowed[] = 'completed';
+                    }
                 }
                 break;
             case 'review':
-                if ($canmanage) {
+                if (
+                    ($canmanage || board_team::is_leader($cm, (int)$card->groupid)) &&
+                    kanban_ready_for_review($card->id)
+                ) {
                     $allowed[] = 'completed';
+                }
+                if ($canmanage) {
                     $allowed[] = 'revision';
                 }
                 if ($cansubmit || $canmanage) {
@@ -99,8 +104,55 @@ class workflow_service {
         string $comment = '',
         ?string $submissionurl = null
     ): \stdClass {
+        $factory = \core\lock\lock_config::get_lock_factory('mod_kanban');
+        $lock = $factory->get_lock('card-transition:' . $card->id, 10);
+        if (!$lock) {
+            throw new \moodle_exception('error_conflict', 'mod_kanban');
+        }
+        try {
+            $capability = $tostate === 'revision' ? 'mod/kanban:managecards' : 'mod/kanban:updateprogress';
+            $fresh = \kanban_validate_and_get_card($card->id, $cm, $kanban, $capability);
+            if (
+                (int)$fresh->timemodified !== (int)$card->timemodified ||
+                $fresh->workflow_state !== $card->workflow_state ||
+                (int)$fresh->groupid !== (int)$card->groupid
+            ) {
+                throw new \moodle_exception('error_conflict', 'mod_kanban');
+            }
+            return self::apply_locked_transition(
+                $fresh,
+                $kanban,
+                $cm,
+                $context,
+                $tostate,
+                $expectedmodified,
+                $comment,
+                $submissionurl
+            );
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * Validate and commit a transition while holding the card lock.
+     */
+    private static function apply_locked_transition(
+        \stdClass $card,
+        \stdClass $kanban,
+        \stdClass $cm,
+        \context_module $context,
+        string $tostate,
+        int $expectedmodified = 0,
+        string $comment = '',
+        ?string $submissionurl = null
+    ): \stdClass {
         global $DB, $USER;
 
+        board_team::require_open($kanban, $context);
+        if ($tostate === 'completed' && !kanban_ready_for_review($card->id)) {
+            throw new \moodle_exception('reviewblocked', 'mod_kanban');
+        }
         if (!in_array($tostate, self::STATES, true)) {
             throw new \invalid_parameter_exception('Invalid workflow state');
         }
@@ -109,6 +161,9 @@ class workflow_service {
             throw new \moodle_exception('error_conflict', 'mod_kanban');
         }
 
+        if ($tostate === 'review' && !kanban_ready_for_review($card->id)) {
+            throw new \moodle_exception('reviewblocked', 'mod_kanban');
+        }
         $allowed = self::get_allowed_transitions($card, $cm, $context);
         if (!in_array($tostate, $allowed, true)) {
             throw new \required_capability_exception($context, 'mod/kanban:updateprogress', 'nopermissions', '');
@@ -168,7 +223,7 @@ class workflow_service {
 
         $now = time();
         $card->workflow_state = $tostate;
-        if ($submissionurl !== null) {
+        if ($submissionurl !== null && $tostate !== 'completed') {
             $card->submission_url = trim($submissionurl);
         }
         if ($tostate === 'review') {
@@ -181,7 +236,8 @@ class workflow_service {
                 $card->revisioncount = (int)($card->revisioncount ?? 0) + 1;
             }
         }
-        $card->timemodified = $now;
+        // Distinguish consecutive decisions made in the same second.
+        $card->timemodified = max($now, (int)$card->timemodified + 1);
         $DB->update_record('kanban_cards', $card);
 
         $commentid = 0;

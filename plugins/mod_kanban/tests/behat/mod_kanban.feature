@@ -39,9 +39,31 @@ Feature: Kanban permissions and WIP enforcement
     And a submitted card is waiting for review in group "Group A"
     When I click the review action for that card
     Then the submitted card detail should open automatically
+    And ".kb-reviewing .kb-decision" "css_element" should be visible
+    When I click on "button[data-contrib-tab='feedback']" "css_element"
+    Then "#detail-card-comment-input" "css_element" should be visible
+    When I click on "button[data-contrib-tab='subtasks']" "css_element"
+    Then "#detail-subtasks-pane" "css_element" should be visible
+    When I click on "button[data-contrib-tab='overview']" "css_element"
+    Then "#detail-approve" "css_element" should be visible
+    And ".kb-review .kanban-card" "css_element" should exist
+    And ".kb-review .kanban-card-list" "css_element" should not exist
 
   Scenario: Teacher dashboard shows the selected group's review queue and export action
     Given I am logged in as a teacher
     And a submitted card is waiting for review in group "Group A"
     When I open the teacher dashboard for group "Group A"
     Then the dashboard shows the submitted card and CSV export link
+    And ".kb-charts .kb-ring" "css_element" should be visible
+    And ".kb-charts .kb-stack" "css_element" should be visible
+    And ".kb-charts + #kb-members table" "css_element" should exist
+    And ".kb-queues a[href*='cardid=']" "css_element" should exist
+    When I click on ".kb-tabs a[href*='view.php']" "css_element"
+    Then ".kb-review .kanban-card" "css_element" should be visible
+    When I click on "button[data-kanban-filter='mine']" "css_element"
+    Then ".kb-review" "css_element" should not be visible
+    When I click on "button[data-kanban-filter='all']" "css_element"
+    Then ".kb-review .kanban-card" "css_element" should be visible
+    When I click on ".kb-controls .btn-open-modal" "css_element"
+    Then "#card-title-input" "css_element" should be visible
+    And "#card-assignee-input" "css_element" should exist

@@ -34,6 +34,7 @@ require_sesskey();
 $context = context_module::instance($cm->id);
 $subtask = $DB->get_record('kanban_card_subtasks', ['id' => $subtaskid], '*', MUST_EXIST);
 $kanban = $DB->get_record('kanban', ['id' => $cm->instance], '*', MUST_EXIST);
+\mod_kanban\local\board_team::require_open($kanban, $context);
 $card = kanban_validate_and_get_card((int)$subtask->cardid, $cm, $kanban, 'mod/kanban:updateprogress');
 require_capability('mod/kanban:updateprogress', $context);
 $isteacher = has_capability('mod/kanban:managecards', $context) ||

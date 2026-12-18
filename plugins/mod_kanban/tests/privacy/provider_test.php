@@ -400,4 +400,28 @@ final class provider_test extends \core_privacy\tests\provider_testcase {
         $this->assertSame(0, (int)$board->creatorid);
         $this->assertSame('Shared task', $DB->get_field('kanban_cards', 'title', ['id' => $cardid]));
     }
+
+    /**
+     * Final submissions belong to their own activity context.
+     */
+    public function test_purge_final_submissions_is_scoped_to_board(): void {
+        [, , , $first] = $this->create_board();
+        [, , , $second] = $this->create_board();
+        $fs = get_file_storage();
+        $hashes = [];
+        foreach ([$first, $second] as $cm) {
+            $file = $fs->create_file_from_string([
+                'contextid' => \context_module::instance($cm->id)->id,
+                'component' => 'mod_kanban',
+                'filearea' => 'final_submissions',
+                'itemid' => 1,
+                'filepath' => '/',
+                'filename' => 'work.zip',
+            ], 'Shared content');
+            $hashes[] = $file->get_pathnamehash();
+        }
+        provider::delete_data_for_all_users_in_context(\context_module::instance($first->id));
+        $this->assertFalse($fs->get_file_by_hash($hashes[0]));
+        $this->assertNotFalse($fs->get_file_by_hash($hashes[1]));
+    }
 }
