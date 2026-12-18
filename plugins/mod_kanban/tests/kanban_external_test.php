@@ -1775,6 +1775,28 @@ class kanban_external_test extends advanced_testcase {
         $SESSION->activegroup[$course->id][SEPARATEGROUPS][0] = $groupa->id;
         $DB->insert_record('kanban_card_subtasks', ['cardid' => $cardid, 'title' => 'First', 'status' => 'accepted']);
         $second = $DB->insert_record('kanban_card_subtasks', ['cardid' => $cardid, 'title' => 'Second', 'status' => 'submitted']);
+        $this->setUser($teacher);
+        $columns = kanban_get_workflow_column_ids($cm->instance);
+        foreach (['update_progress', 'transition_card'] as $method) {
+            try {
+                \mod_kanban\external\card_api::$method($cardid, $cm->id, 'completed');
+                $this->fail('Completion must require approval of all child work');
+            } catch (\moodle_exception $error) {
+                $this->assertSame('reviewblocked', $error->errorcode);
+            }
+        }
+        foreach (['inprogress' => 'reviewblocked', 'review' => 'reviewmoveblocked'] as $state => $expected) {
+            $DB->set_field('kanban_cards', 'workflow_state', $state, ['id' => $cardid]);
+            try {
+                \mod_kanban\external\card_api::move_card($cardid, $columns['done'], $cm->id);
+                $this->fail('Dragging must not bypass review');
+            } catch (\moodle_exception $error) {
+                $this->assertSame($expected, $error->errorcode);
+            }
+            $this->assertEquals($column1->id, $DB->get_field('kanban_cards', 'columnid', ['id' => $cardid]));
+        }
+        $DB->set_field('kanban_cards', 'workflow_state', 'inprogress', ['id' => $cardid]);
+        $this->setUser($studenta);
         foreach (['update_progress', 'transition_card'] as $method) {
             try {
                 \mod_kanban\external\card_api::$method($cardid, $cm->id, 'review');
@@ -1918,6 +1940,7 @@ class kanban_external_test extends advanced_testcase {
         $this->setUser($teacher);
         $this->assertSame(get_string('boardteam', 'mod_kanban'), $team::navigation($cm, $group->id)['teamtitle']);
         $this->assertTrue($team::save($cm, $group->id, $a->id, [], 1));
+        $this->assertCount(1, $team::members($cm, $group->id));
         $team::save($cm, $group->id, $a->id, [], 1);
         $this->setUser($b);
         $this->assertSame([], $team::members($cm, $group->id));
@@ -1949,5 +1972,16 @@ class kanban_external_test extends advanced_testcase {
         $team::save($cm, $group->id, $b->id, [$a->id]);
         $this->assertCount(2, $sink->get_messages());
         $sink->close();
+    }
+
+    /**
+     * Spreadsheet formula prefixes must be escaped even after leading whitespace.
+     */
+    public function test_csv_formula_prefixes(): void {
+        require_once(__DIR__ . '/../lib.php');
+        foreach (['=1', '+1', '-1', '@a', " \t=1"] as $cell) {
+            $this->assertSame("'" . $cell, kanban_csv_safe_cell($cell));
+        }
+        $this->assertSame('Plain text', kanban_csv_safe_cell('Plain text'));
     }
 }

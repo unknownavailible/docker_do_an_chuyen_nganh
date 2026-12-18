@@ -75,7 +75,7 @@
                                         {{#courses}}<li>{{name}} <span class="text-muted">{{shortname}}</span></li>{{/courses}}
                                     </ul>
                                 {{/hascourses}}
-                                {{^hascourses}}<span class="small text-muted">{{strings.empty}}</span>{{/hascourses}}
+                                {{^hascourses}}<span class="small text-muted">{{emptylabel}}</span>{{/hascourses}}
                                 {{^canedit}}<div class="small text-warning mt-1">{{strings.readonly}}</div>{{/canedit}}
                             </div>
                             {{#canedit}}

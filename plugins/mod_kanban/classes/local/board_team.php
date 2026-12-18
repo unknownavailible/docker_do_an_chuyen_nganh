@@ -85,13 +85,15 @@ final class board_team {
         global $DB, $USER;
         $scope = ['kanbanid' => $cm->instance, 'groupid' => $groupid];
         $roles = $DB->get_records_menu('kanban_members', $scope, '', 'userid,student_role');
-        if (
+        $context = \context_module::instance($cm->id);
+        if (has_capability('mod/kanban:managecards', $context)) {
+            self::validate_group($cm, $groupid, $context);
+        } else if (
             !in_array($roles[$USER->id] ?? '', ['leader', 'member'], true) ||
-                ($groupid && !groups_is_member($groupid, $USER->id))
+            ($groupid && !groups_is_member($groupid, $USER->id))
         ) {
             return [];
         }
-        $context = \context_module::instance($cm->id);
         $people = [];
         foreach (
             get_enrolled_users(
@@ -114,14 +116,9 @@ final class board_team {
     }
 
     /**
-     * Load the group roster and board roles.
+     * Enforce the same course and grouping boundaries for team reads and writes.
      */
-    public static function roster($cm, int $groupid): array {
-        $context = \context_module::instance($cm->id);
-        $teacher = has_capability('mod/kanban:managecards', $context);
-        if (!$teacher && !self::is_leader($cm, $groupid)) {
-            throw new \moodle_exception('teamdenied', 'mod_kanban');
-        }
+    private static function validate_group($cm, int $groupid, $context): void {
         if ($groupid && !groups_get_activity_groupmode($cm)) {
             throw new \moodle_exception('teamdenied', 'mod_kanban');
         }
@@ -133,6 +130,18 @@ final class board_team {
         } else if (groups_get_activity_groupmode($cm) && groups_get_all_groups($cm->course, 0, $cm->groupingid)) {
             throw new \moodle_exception('teamchoosegroup', 'mod_kanban');
         }
+    }
+
+    /**
+     * Load the group roster and board roles.
+     */
+    public static function roster($cm, int $groupid): array {
+        $context = \context_module::instance($cm->id);
+        $teacher = has_capability('mod/kanban:managecards', $context);
+        if (!$teacher && !self::is_leader($cm, $groupid)) {
+            throw new \moodle_exception('teamdenied', 'mod_kanban');
+        }
+        self::validate_group($cm, $groupid, $context);
         $fields = 'u.id,u.firstname,u.lastname,u.firstnamephonetic,u.lastnamephonetic,u.middlename,u.alternatename';
         $users = get_enrolled_users($context, 'mod/kanban:updateprogress', $groupid, $fields, 'u.lastname,u.firstname', 0, 0, true);
         $staff = get_enrolled_users($context, 'mod/kanban:managecards', 0, 'u.id');
@@ -188,7 +197,12 @@ final class board_team {
                 $teacher && $leader && $leader !== (int)($previous->userid ?? 0) &&
                     get_config('mod_kanban', 'enablenotifications')
             ) {
-                return self::notify_leader($cm, $board, $groupid, $leader);
+                try {
+                    return self::notify_leader($cm, $board, $groupid, $leader);
+                } catch (\Throwable $error) {
+                    // Membership has already been committed. Report only the delivery failure.
+                    return false;
+                }
             }
             return true;
         } finally {

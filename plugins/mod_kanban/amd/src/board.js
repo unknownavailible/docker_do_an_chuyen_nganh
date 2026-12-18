@@ -596,9 +596,14 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
 
             function updateReviewOption(blocked) {
                 var select = document.getElementById('detail-workflow-state');
+                var approve = document.getElementById('detail-approve');
+                if (approve) { approve.disabled = blocked; }
                 if (!select) { return; }
-                select.querySelector('option[value="review"]').disabled = blocked;
-                document.getElementById('kb-review-blocked').hidden = !blocked || select.classList.contains('d-none');
+                select.querySelectorAll('option[value="review"], option[value="completed"]').forEach(function(option) {
+                    option.disabled = blocked;
+                });
+                var hint = document.getElementById('kb-review-blocked');
+                if (hint) { hint.hidden = !blocked || select.classList.contains('d-none'); }
             }
 
             function refreshCardFiles(cardElement) {
@@ -674,15 +679,23 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                     detailModal.querySelectorAll('textarea, input').forEach(function(field) {
                         field.value = '';
                     });
-                    var addWork = document.getElementById('detail-subtask-add');
-                    delete addWork.dataset.editSubtaskid;
-                    addWork.textContent = 'Giao phần việc';
-                    document.getElementById('detail-memberwork-create').open = false;
                     ['kb-team-progress', 'kb-review-summary', 'detail-action-message', 'detail-contribution-message']
                         .forEach(function(id) {
                             var element = document.getElementById(id);
                             if (element) { element.textContent = ''; }
                         });
+                }
+                var workForm = document.getElementById('detail-memberwork-create');
+                if (workForm) {
+                    workForm.open = false;
+                    workForm.querySelectorAll('input, textarea, select').forEach(function(field) {
+                        field.value = '';
+                    });
+                }
+                var addWork = document.getElementById('detail-subtask-add');
+                if (addWork) {
+                    delete addWork.dataset.editSubtaskid;
+                    addWork.textContent = addWork.dataset.create;
                 }
                 detailModal.dataset.cardid = cardId;
                 detailModal.dataset.modified = cardElement.dataset.timemodifiedraw || '0';
@@ -692,7 +705,8 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                 detailModal.classList.toggle('kb-reviewing', reviewing);
                 if (decision) {
                     decision.hidden = !reviewing;
-                    document.getElementById('kb-review-note').value = '';
+                    var reviewNote = document.getElementById('kb-review-note');
+                    if (reviewNote) { reviewNote.value = ''; }
                 }
                 selectPane(pane || 'overview');
                 detailModal.querySelector('.modal-body').scrollTop = 0;
@@ -1306,7 +1320,7 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                             cardid: parseInt(detailModal.dataset.cardid, 10),
                             cmid: parseInt(cmid, 10),
                             to: 'completed',
-                            comment: document.getElementById('kb-review-note').value.trim(),
+                            comment: (document.getElementById('kb-review-note')?.value || '').trim(),
                             expectedmodified: Number(detailModal.dataset.modified || 0)
                         }
                     }])[0].done(function() {
@@ -1468,13 +1482,15 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                     var editId = parseInt(editMemberWork.dataset.editMemberwork, 10);
                     var editItem = currentContribution.subtasks.find(function(item) { return item.id === editId; });
                     if (editItem) {
+                        var editButton = document.getElementById('detail-subtask-add');
+                        if (!editButton) { return; }
                         document.getElementById('detail-subtask-title').value = editItem.title;
                         document.getElementById('detail-subtask-description').value = editItem.description;
                         document.getElementById('detail-subtask-assignee').value = editItem.assigneeid;
                         document.getElementById('detail-subtask-duedate').value = editItem.duedate
                             ? memberworkHelpers.formatDateInput(editItem.duedate) : '';
-                        document.getElementById('detail-subtask-add').dataset.editSubtaskid = editId;
-                        document.getElementById('detail-subtask-add').textContent = 'Lưu thay đổi';
+                        editButton.dataset.editSubtaskid = editId;
+                        editButton.textContent = editButton.dataset.save;
                         document.getElementById('detail-memberwork-create').open = true;
                         document.getElementById('detail-memberwork-create').scrollIntoView({behavior: 'smooth', block: 'center'});
                     }
@@ -1499,7 +1515,7 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                             document.getElementById('detail-subtask-description').value = '';
                             document.getElementById('detail-subtask-duedate').value = '';
                             delete saveButton.dataset.editSubtaskid;
-                            saveButton.textContent = 'Giao phần việc';
+                            saveButton.textContent = saveButton.dataset.create;
                             showContributionMessage(getString(editSubtaskId ? 'memberwork_updated' : 'subtask_saved'), false);
                             loadContribution(detailModal.dataset.cardid);
                         })

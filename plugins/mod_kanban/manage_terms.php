@@ -47,9 +47,7 @@ $canmanageassignedterm = function ($links) use ($DB, $manageablecourseids, $issi
     $hasmanageablecourse = false;
     foreach ($links as $link) {
         if (!$DB->record_exists('course', ['id' => $link->courseid])) {
-            if (!$issiteadmin) {
-                return false;
-            }
+            // Deleted courses no longer participate in permission checks.
             continue;
         }
         if (!isset($manageablecourseids[(int)$link->courseid])) {
@@ -230,6 +228,7 @@ foreach ($allterms as $term) {
         'academicyear' => format_string($term->academicyear),
         'courses' => $termcourses,
         'hascourses' => !empty($termcourses),
+        'emptylabel' => get_string($termlinks ? 'term_novisible' : 'term_unlinked', 'mod_kanban'),
         'canedit' => $canedit,
         'editurl' => (new moodle_url('/mod/kanban/manage_terms.php', ['edit' => $term->id]))->out(false),
     ];

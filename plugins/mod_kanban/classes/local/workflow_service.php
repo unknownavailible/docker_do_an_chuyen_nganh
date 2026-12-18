@@ -52,13 +52,16 @@ class workflow_service {
             case 'revision':
                 if (($cansubmit || $canmanage) && kanban_ready_for_review($card->id)) {
                     $allowed[] = 'review';
-                }
-                if ($canmanage) {
-                    $allowed[] = 'completed';
+                    if ($canmanage) {
+                        $allowed[] = 'completed';
+                    }
                 }
                 break;
             case 'review':
-                if ($canmanage || (board_team::is_leader($cm, (int)$card->groupid) && kanban_ready_for_review($card->id))) {
+                if (
+                    ($canmanage || board_team::is_leader($cm, (int)$card->groupid)) &&
+                    kanban_ready_for_review($card->id)
+                ) {
                     $allowed[] = 'completed';
                 }
                 if ($canmanage) {
@@ -104,7 +107,7 @@ class workflow_service {
         global $DB, $USER;
 
         board_team::require_open($kanban, $context);
-        if ($tostate === 'completed' && ($card->workflow_state ?? '') === 'review' && !kanban_ready_for_review($card->id)) {
+        if ($tostate === 'completed' && !kanban_ready_for_review($card->id)) {
             throw new \moodle_exception('reviewblocked', 'mod_kanban');
         }
         if (!in_array($tostate, self::STATES, true)) {

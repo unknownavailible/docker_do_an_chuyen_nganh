@@ -389,10 +389,10 @@
                 <div class="kb-context" id="kb-context"></div>
                 <h3 id="detail-card-title"></h3>
                 <nav class="kb-switch" aria-label="{{#str}}detail_title, mod_kanban{{/str}}">
-                    <button type="button" data-contrib-tab="overview" class="active">Chi tiết</button>
-                    {{#can_read_work}}<button type="button" data-contrib-tab="subtasks">Phần việc thành viên</button>{{/can_read_work}}
-                    <button type="button" data-contrib-tab="feedback">Góp ý</button>
-                    {{#can_view_contribution}}<button type="button" data-contrib-tab="contribution">Đóng góp</button>{{/can_view_contribution}}
+                    <button type="button" data-contrib-tab="overview" class="active">{{#str}}kb_tabdetails, mod_kanban{{/str}}</button>
+                    {{#can_read_work}}<button type="button" data-contrib-tab="subtasks">{{#str}}kb_tabwork, mod_kanban{{/str}}</button>{{/can_read_work}}
+                    <button type="button" data-contrib-tab="feedback">{{#str}}kb_tabfeedback, mod_kanban{{/str}}</button>
+                    {{#can_view_contribution}}<button type="button" data-contrib-tab="contribution">{{#str}}kb_tabcontribution, mod_kanban{{/str}}</button>{{/can_view_contribution}}
                 </nav>
                 <div id="detail-contribution-message" class="d-none mb-3" role="alert" aria-live="polite"></div>
                 <section data-kb-pane="overview">
@@ -461,7 +461,7 @@
                     {{#can_manage}}<button type="button" id="detail-task-file-submit" class="btn btn-outline-secondary btn-sm">{{#str}}uploadtaskfile, mod_kanban{{/str}}</button>{{/can_manage}}
                     {{#can_confirm_any}}
                     <div class="kb-decision" hidden>
-                        <label for="kb-review-note">Nhận xét</label>
+                        <label for="kb-review-note">{{#str}}kb_reviewnote, mod_kanban{{/str}}</label>
                         <textarea id="kb-review-note" class="form-control mb-3" rows="2"></textarea>
                     {{#can_manage}}<button type="button" id="detail-request-revision" class="btn btn-outline-warning btn-sm">{{#str}}requestrevision, mod_kanban{{/str}}</button>{{/can_manage}}
                     <button type="button" id="detail-approve" class="btn btn-success btn-sm">{{#str}}confirmreview, mod_kanban{{/str}}</button>
@@ -474,14 +474,14 @@
                 <section id="detail-subtasks-pane" data-kb-pane="subtasks" hidden>
                     <div id="kb-team-progress"></div>
                     <details id="detail-memberwork-create" class="kb-assignment d-none">
-                        <summary><i class="fa fa-user-plus"></i> Giao phần việc</summary>
+                        <summary><i class="fa fa-user-plus"></i> {{#str}}kb_addwork, mod_kanban{{/str}}</summary>
                         {{#sharedwork}}<p class="small text-muted" id="detail-subtask-help"></p>{{/sharedwork}}
                         <div class="row g-2 align-items-end mt-1">
-                            <div class="col-12"><label for="detail-subtask-title" class="form-label">Tên phần việc</label><input id="detail-subtask-title" class="form-control" maxlength="255"></div>
-                            <div class="col-md-6"><label for="detail-subtask-assignee" class="form-label">Người phụ trách</label><select id="detail-subtask-assignee" class="form-select"><option value="">Chọn thành viên</option></select></div>
-                            <div class="col-md-6"><label for="detail-subtask-duedate" class="form-label">Hạn hoàn thành</label><input id="detail-subtask-duedate" type="date" class="form-control"></div>
-                            <div class="col-12"><label for="detail-subtask-description" class="form-label">Mô tả yêu cầu</label><textarea id="detail-subtask-description" class="form-control" rows="2"></textarea></div>
-                            <div class="col-12"><button type="button" class="btn btn-primary" id="detail-subtask-add">Giao phần việc</button></div>
+                            <div class="col-12"><label for="detail-subtask-title" class="form-label">{{#str}}kb_workname, mod_kanban{{/str}}</label><input id="detail-subtask-title" class="form-control" maxlength="255"></div>
+                            <div class="col-md-6"><label for="detail-subtask-assignee" class="form-label">{{#str}}kb_workowner, mod_kanban{{/str}}</label><select id="detail-subtask-assignee" class="form-select"><option value="">{{#str}}kb_workchoose, mod_kanban{{/str}}</option></select></div>
+                            <div class="col-md-6"><label for="detail-subtask-duedate" class="form-label">{{#str}}kb_workdue, mod_kanban{{/str}}</label><input id="detail-subtask-duedate" type="date" class="form-control"></div>
+                            <div class="col-12"><label for="detail-subtask-description" class="form-label">{{#str}}kb_workdesc, mod_kanban{{/str}}</label><textarea id="detail-subtask-description" class="form-control" rows="2"></textarea></div>
+                            <div class="col-12"><button type="button" class="btn btn-primary" id="detail-subtask-add" data-create="{{#str}}kb_addwork, mod_kanban{{/str}}" data-save="{{#str}}kb_savework, mod_kanban{{/str}}">{{#str}}kb_addwork, mod_kanban{{/str}}</button></div>
                         </div>
                     </details>
                     <div id="detail-subtasks" class="mb-2"></div>
@@ -494,7 +494,7 @@
                 <div id="detail-card-comments" class="mb-3"></div>
                 {{#can_update_progress}}
                     <div class="input-group mb-3">
-                        <textarea rows="3" class="form-control" id="detail-card-comment-input" aria-label="Góp ý" placeholder="{{#str}}comment_ph, mod_kanban{{/str}}"></textarea>
+                        <textarea rows="3" class="form-control" id="detail-card-comment-input" aria-label="{{#str}}kb_tabfeedback, mod_kanban{{/str}}" placeholder="{{#str}}comment_ph, mod_kanban{{/str}}"></textarea>
                         <button type="button" class="btn btn-primary" id="detail-card-comment-submit" title="{{#str}}comments_title, mod_kanban{{/str}}">
                             <i class="fa fa-send"></i> Gửi góp ý
                         </button>

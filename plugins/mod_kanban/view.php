@@ -239,6 +239,7 @@ foreach ($columns as $col) {
             'timemodified_formatted' => userdate($card->timemodified),
         ];
         if (($card->workflow_state ?? '') === 'review' || ($col->statekey ?? '') === 'review') {
+            $item['can_update_progress'] = false;
             $reviewcards[] = $item;
         } else {
             $cardlist[] = $item;

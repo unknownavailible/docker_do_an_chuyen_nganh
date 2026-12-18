@@ -285,13 +285,13 @@ foreach ($groupcards as $gid => $groupcardslist) {
     $latest = 0;
     foreach ($groupcardslist as $gc) {
         $segments[$chartstates[$gc->id]]++;
-        if (($gc->workflow_state ?? '') === 'completed') {
+        if ($chartstates[$gc->id] === 'completed') {
             $groupdone++;
         }
-        if (($gc->workflow_state ?? '') === 'review') {
+        if ($chartstates[$gc->id] === 'review') {
             $groupreview++;
         }
-        if (!empty($gc->duedate) && (int)$gc->duedate < $now && ($gc->workflow_state ?? '') !== 'completed') {
+        if (!empty($gc->duedate) && (int)$gc->duedate < $now && $chartstates[$gc->id] !== 'completed') {
             $groupoverdue++;
         }
         if (!empty($gc->timecreated)) {
@@ -319,7 +319,7 @@ foreach ($groupcards as $gid => $groupcardslist) {
             return ['key' => $key, 'count' => $segments[$key],
                 'label' => get_string('workflow_' . $key, 'mod_kanban')];
         }, array_reverse(array_keys($segments))),
-        'chartpercent' => round(100 * $segments['completed'] / max(1, $grouptotal)),
+        'chartpercent' => $progress,
         'cards' => $grouptotal, 'done' => $groupdone, 'review' => $groupreview, 'overdue' => $groupoverdue, 'state' => $state,
         'healthclass' => $state === 'late' ? 'bg-danger' : ($state === 'risk' ? 'bg-warning text-dark' : 'bg-success'),
         'healthlabel' => $state === 'late' ? 'Trễ' : ($state === 'risk' ? 'Có rủi ro' : 'Đúng tiến độ'),

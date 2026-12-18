@@ -91,12 +91,17 @@ class card_api extends \core_external\external_api {
         $oldcolumnid = (int)$card->columnid;
         $workflowcolumns = kanban_get_workflow_column_ids($kanban->id);
         $oldworkflowstate = $card->workflow_state ?? 'notstarted';
-        if (($targetcolumn->statekey ?? '') === 'review' && !kanban_ready_for_review($card->id)) {
+        $sourcekey = $DB->get_field('kanban_columns', 'statekey', ['id' => $oldcolumnid]);
+        if ($oldworkflowstate === 'review' || $sourcekey === 'review') {
+            throw new \moodle_exception('reviewmoveblocked', 'mod_kanban');
+        }
+        $finishing = (int)$targetcolumn->id === (int)($workflowcolumns['done'] ?? 0);
+        if (($finishing || ($targetcolumn->statekey ?? '') === 'review') && !kanban_ready_for_review($card->id)) {
             throw new \moodle_exception('reviewblocked', 'mod_kanban');
         }
         if (
             $oldcolumnid !== (int)$targetcolumn->id &&
-                kanban_is_done_column($targetcolumn, $kanban->id) &&
+                ($finishing || kanban_is_done_column($targetcolumn, $kanban->id)) &&
                 !has_capability('mod/kanban:managecards', $context)
         ) {
             throw new \required_capability_exception($context, 'mod/kanban:managecards', 'nopermissions', '');
@@ -1118,7 +1123,10 @@ class card_api extends \core_external\external_api {
             throw new \required_capability_exception($context, 'mod/kanban:managecards', 'nopermissions', '');
         }
 
-        if ($params['workflowstate'] === 'review' && !kanban_ready_for_review($card->id)) {
+        if (
+            in_array($params['workflowstate'], ['review', 'completed'], true) &&
+            !kanban_ready_for_review($card->id)
+        ) {
             throw new \moodle_exception('reviewblocked', 'mod_kanban');
         }
 

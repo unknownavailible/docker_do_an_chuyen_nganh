@@ -164,7 +164,7 @@ if ($kanbanids) {
     );
     foreach ($cards as $cardid => $card) {
         $allowed = $restrictedgroups[(int)$card->kanbanid] ?? null;
-        if ($allowed !== null && !in_array((int)$card->groupid, $allowed, true)) {
+        if ($allowed !== null && (int)$card->groupid !== 0 && !in_array((int)$card->groupid, $allowed, true)) {
             unset($cards[$cardid]);
         }
     }
