@@ -278,18 +278,18 @@ array_splice($columndata, $position === false ? count($columndata) : max(1, $pos
 $finalsubmissionactions = [];
 $cansubmitfinal = false;
 $isteacher = has_capability('mod/kanban:managecards', $context);
-if ($isteacher && empty($currentgroup) && !empty($cm->groupmode)) {
-    foreach (groups_get_all_groups($course->id, 0, $cm->groupingid) as $submissiongroup) {
+if ($isteacher && empty($currentgroup) && groups_get_activity_groupmode($cm)) {
+    $useridfilter = has_capability('moodle/site:accessallgroups', $context) ? 0 : $USER->id;
+    $completedgroups = kanban_completed_groups((int)$kanban->id);
+    foreach (groups_get_all_groups($course->id, $useridfilter, $cm->groupingid) as $submissiongroup) {
         $submissiongroupid = (int)$submissiongroup->id;
-        if (kanban_can_submit_final_work($kanban, $cm, $submissiongroupid, $context)) {
-            $iscomplete = kanban_group_work_is_complete((int)$kanban->id, $submissiongroupid);
-            $finalsubmissionactions[] = [
-                'groupid' => $submissiongroupid,
-                'label' => get_string('finalsubmission_button_group', 'mod_kanban', format_string($submissiongroup->name)),
-                'is_complete' => $iscomplete,
-            ];
-            $cansubmitfinal = $cansubmitfinal || $iscomplete;
-        }
+        $iscomplete = isset($completedgroups[$submissiongroupid]);
+        $finalsubmissionactions[] = [
+            'groupid' => $submissiongroupid,
+            'label' => get_string('finalsubmission_button_group', 'mod_kanban', format_string($submissiongroup->name)),
+            'is_complete' => $iscomplete,
+        ];
+        $cansubmitfinal = $cansubmitfinal || $iscomplete;
     }
 } else if (kanban_can_submit_final_work($kanban, $cm, (int)$currentgroup, $context)) {
     $iscomplete = kanban_group_work_is_complete((int)$kanban->id, (int)$currentgroup);

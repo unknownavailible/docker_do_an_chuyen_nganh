@@ -1215,6 +1215,70 @@ function kanban_can_submit_group_work($card, $cm, $context = null) {
 }
 
 /**
+ * Serialize filename allocation and storage for an already validated batch.
+ */
+function kanban_store_final_files($context, int $groupid, array $files): int {
+    global $DB, $USER;
+    $factory = \core\lock\lock_config::get_lock_factory('mod_kanban');
+    $lock = $factory->get_lock("final-files:{$context->id}:{$groupid}", 10);
+    if (!$lock) {
+        throw new moodle_exception('finalsubmission_retry', 'mod_kanban');
+    }
+    try {
+        $fs = get_file_storage();
+        $transaction = $DB->start_delegated_transaction();
+        try {
+            $saved = 0;
+            foreach ($files as $file) {
+                $filename = $file['name'];
+                $suffix = 1;
+                while ($fs->file_exists($context->id, 'mod_kanban', 'final_submissions', $groupid, '/', $filename)) {
+                    $filename = pathinfo($file['name'], PATHINFO_FILENAME) . ' (' . $suffix++ . ').' .
+                        pathinfo($file['name'], PATHINFO_EXTENSION);
+                }
+                $fs->create_file_from_pathname([
+                    'contextid' => $context->id,
+                    'component' => 'mod_kanban',
+                    'filearea' => 'final_submissions',
+                    'itemid' => $groupid,
+                    'userid' => (int)$USER->id,
+                    'filepath' => '/',
+                    'filename' => $filename,
+                ], $file['tmpname']);
+                $saved++;
+            }
+            $transaction->allow_commit();
+            return $saved;
+        } catch (Throwable $e) {
+            $transaction->rollback($e);
+            throw $e;
+        }
+    } finally {
+        $lock->release();
+    }
+}
+
+/**
+ * Apply the same activity scope to final uploads, listings and downloads.
+ */
+function kanban_final_group_access($cm, int $groupid, $context): bool {
+    global $DB;
+    if (!$groupid) {
+        return !groups_get_activity_groupmode($cm) || has_capability('moodle/site:accessallgroups', $context);
+    }
+    if ($groupid < 0 || !kanban_user_has_group_access($cm, $groupid, $context)) {
+        return false;
+    }
+    if (!$DB->record_exists('groups', ['id' => $groupid, 'courseid' => $cm->course])) {
+        return false;
+    }
+    return empty($cm->groupingid) || $DB->record_exists('groupings_groups', [
+        'groupingid' => $cm->groupingid,
+        'groupid' => $groupid,
+    ]);
+}
+
+/**
  * Check whether the current learner may submit the final files for a group.
  *
  * @param stdClass $kanban Kanban instance.
@@ -1230,17 +1294,8 @@ function kanban_can_submit_final_work($kanban, $cm, int $groupid, $context = nul
     $isteacher = has_capability('mod/kanban:managecards', $context);
     if (
         (!$isteacher && !has_capability('mod/kanban:updateprogress', $context)) ||
-            !kanban_user_has_group_access($cm, $groupid, $context)
+        !kanban_final_group_access($cm, $groupid, $context)
     ) {
-        return false;
-    }
-
-    if ($groupid > 0) {
-        $group = $DB->get_record('groups', ['id' => $groupid, 'courseid' => $cm->course]);
-        if (!$group) {
-            return false;
-        }
-    } else if (!empty($cm->groupmode) && !has_capability('moodle/site:accessallgroups', $context)) {
         return false;
     }
 
@@ -1267,19 +1322,28 @@ function kanban_can_submit_final_work($kanban, $cm, int $groupid, $context = nul
  * @return bool
  */
 function kanban_group_work_is_complete(int $kanbanid, int $groupid): bool {
+    return isset(kanban_completed_groups($kanbanid, $groupid)[$groupid]);
+}
+
+/**
+ * Return nonempty groups with no unfinished cards in a single query.
+ */
+function kanban_completed_groups(int $kanbanid, ?int $groupid = null): array {
     global $DB;
-
-    $params = ['kanbanid' => $kanbanid, 'groupid' => $groupid];
-    $total = $DB->count_records('kanban_cards', $params);
-    if (!$total) {
-        return false;
+    $params = ['board' => $kanbanid, 'done' => 'completed'];
+    $filter = '';
+    if ($groupid !== null) {
+        $filter = 'AND groupid = :groupid';
+        $params['groupid'] = $groupid;
     }
-
-    return $DB->count_records_select(
-        'kanban_cards',
-        'kanbanid = :kanbanid AND groupid = :groupid AND workflow_state <> :completed',
-        $params + ['completed' => 'completed']
-    ) === 0;
+    return $DB->get_records_sql(
+        "SELECT groupid, COUNT(*) AS cardcount
+           FROM {kanban_cards}
+          WHERE kanbanid = :board $filter
+       GROUP BY groupid
+         HAVING COUNT(*) = SUM(CASE WHEN workflow_state = :done THEN 1 ELSE 0 END)",
+        $params
+    );
 }
 
 /**
@@ -1404,13 +1468,7 @@ function kanban_get_accessible_card_attachment($course, $cm, $context, $filearea
         require_capability('mod/kanban:view', $context);
         kanban_require_single_group_membership($cm);
         $groupid = (int)array_shift($args);
-        if (
-            $groupid > 0 &&
-                !$DB->record_exists('groups', ['id' => $groupid, 'courseid' => $cm->course])
-        ) {
-            return false;
-        }
-        if (!kanban_user_has_group_access($cm, $groupid, $context)) {
+        if (!kanban_final_group_access($cm, $groupid, $context)) {
             return false;
         }
 
@@ -1857,7 +1915,7 @@ function kanban_final_file_rows($cm, int $groupid): array {
     global $USER;
     $context = context_module::instance($cm->id);
     $all = !$groupid && groups_get_activity_groupmode($cm) && has_capability('mod/kanban:managecards', $context);
-    if (!kanban_user_has_group_access($cm, $groupid, $context)) {
+    if (!$all && !kanban_final_group_access($cm, $groupid, $context)) {
         return [];
     }
     $rows = [];
@@ -1877,7 +1935,7 @@ function kanban_final_file_rows($cm, int $groupid): array {
     );
     foreach ($files as $file) {
         $id = (int)$file->get_itemid();
-        if ($all && $id && !isset($rows[$id])) {
+        if ($all && !isset($rows[$id]) && ($id || $userid)) {
             continue;
         }
         if (!isset($rows[$id])) {

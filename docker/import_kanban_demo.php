@@ -34,10 +34,18 @@ function demo_rows(string $path): Generator {
         rewind($fp);
     }
     $keys = fgetcsv($fp, 0, ',', '"', '');
+    if (!$keys || $keys === [null]) {
+        fwrite(STDERR, "Missing CSV header: $path\n");
+        exit(1);
+    }
     $line = 1;
     while ($row = fgetcsv($fp, 0, ',', '"', '')) {
         $line++;
         if ($row !== [null]) {
+            if (count($keys) !== count($row)) {
+                fwrite(STDERR, sprintf("%s record %d: expected %d fields, got %d\n", $path, $line, count($keys), count($row)));
+                exit(1);
+            }
             yield $line => array_combine($keys, $row);
         }
     }

@@ -35,8 +35,13 @@ $fail = static function (string $key, ?int $error = null, int $status = 400): vo
 };
 
 try {
-    $cmid = required_param('cmid', PARAM_INT);
-    $groupid = required_param('groupid', PARAM_INT);
+    $cmid = required_param('cmid', PARAM_RAW);
+    $groupid = required_param('groupid', PARAM_RAW);
+    if (!ctype_digit((string)$cmid) || !(int)$cmid || !ctype_digit((string)$groupid)) {
+        $fail('finalsubmission_invalidrequest');
+    }
+    $cmid = (int)$cmid;
+    $groupid = (int)$groupid;
     $cm = get_coursemodule_from_id('kanban', $cmid, 0, false, MUST_EXIST);
     $course = get_course($cm->course);
     require_login($course, false, $cm, true, true);
@@ -51,6 +56,12 @@ try {
         throw new required_capability_exception($context, 'mod/kanban:updateprogress', 'nopermissions', '');
     }
 } catch (moodle_exception $e) {
+    if (in_array($e->errorcode, ['missingparam', 'invalidparameter', 'invalidcoursemodule'], true)) {
+        $fail('finalsubmission_invalidrequest');
+    }
+    if ($e instanceof require_login_exception && !isloggedin()) {
+        $fail('finalsubmission_denied', null, 401);
+    }
     $fail($e->errorcode === 'boardclosed' ? 'boardclosed' : 'finalsubmission_denied', null, 403);
 }
 if (!kanban_group_work_is_complete((int)$kanban->id, $groupid)) {
@@ -99,28 +110,11 @@ if (!$files) {
     $fail('error_upload_empty');
 }
 
-$fs = get_file_storage();
-$transaction = $DB->start_delegated_transaction();
-$saved = 0;
-foreach ($files as $file) {
-    $filename = $file['name'];
-    $suffix = 1;
-    while ($fs->file_exists($context->id, 'mod_kanban', 'final_submissions', $groupid, '/', $filename)) {
-        $filename = pathinfo($file['name'], PATHINFO_FILENAME) . ' (' . $suffix++ . ').' .
-            pathinfo($file['name'], PATHINFO_EXTENSION);
-    }
-    $fs->create_file_from_pathname([
-        'contextid' => $context->id,
-        'component' => 'mod_kanban',
-        'filearea' => 'final_submissions',
-        'itemid' => $groupid,
-        'userid' => (int)$USER->id,
-        'filepath' => '/',
-        'filename' => $filename,
-    ], $file['tmpname']);
-    $saved++;
+try {
+    $saved = kanban_store_final_files($context, $groupid, $files);
+} catch (Throwable $e) {
+    $fail('finalsubmission_retry', null, 500);
 }
-$transaction->allow_commit();
 
 echo json_encode([
     'status' => true,
