@@ -35,7 +35,8 @@ class backup_kanban_activity_structure_step extends backup_activity_structure_st
      */
     protected function define_structure() {
         $kanban = new backup_nested_element('kanban', ['id'], [
-            'course', 'assignmentid', 'boarddeadline', 'sharedwork', 'finalsubmissionpolicy', 'contrib_w_subtask', 'contrib_w_time', 'contrib_w_activity',
+            'course', 'assignmentid', 'boarddeadline', 'sharedwork', 'finalsubmissionpolicy',
+            'contrib_w_subtask', 'contrib_w_time', 'contrib_w_activity',
             'contrib_show_students', 'contrib_silent_days', 'creatorid', 'name', 'intro', 'introformat',
             'timecreated', 'timemodified',
         ]);

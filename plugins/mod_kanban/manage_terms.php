@@ -5,6 +5,14 @@
 // it under the terms of the GNU General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
  * Create and manage academic terms and their courses.
@@ -31,7 +39,7 @@ $PAGE->requires->js_call_amd('mod_kanban/terms', 'init');
 $manageablecourses = kanban_get_term_manageable_courses();
 $manageablecourseids = array_fill_keys(array_keys($manageablecourses), true);
 $issiteadmin = has_capability('moodle/site:config', $systemcontext);
-$canmanageassignedterm = function($links) use ($DB, $manageablecourseids, $issiteadmin) {
+$canmanageassignedterm = function ($links) use ($DB, $manageablecourseids, $issiteadmin) {
     if (!$links) {
         return $issiteadmin;
     }
@@ -67,7 +75,7 @@ if ($action === 'save') {
     $sortorder = optional_param('sortorder', 1, PARAM_INT);
     $selectedcourseids = array_values(array_unique(array_filter(
         array_map('intval', optional_param_array('courseids', [], PARAM_INT)),
-        function($courseid) {
+        function ($courseid) {
             return $courseid > 0;
         }
     )));

@@ -1,5 +1,27 @@
 <?php
 // This file is part of Moodle - https://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+/**
+ * Manage board teams and the board deadline.
+ *
+ * @package    mod_kanban
+ * @copyright  2026 Huynh Thanh
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+
 use mod_kanban\local\board_team;
 
 require_once(__DIR__ . '/../../config.php');
@@ -43,7 +65,7 @@ if ($deadline) {
     $zone = core_date::get_user_timezone_object();
     $data['zone'] = $zone->getName();
     $data['time'] = $board->boarddeadline ?
-        (new DateTimeImmutable('@'.$board->boarddeadline))->setTimezone($zone)->format('Y-m-d\TH:i') : '';
+        (new DateTimeImmutable('@' . $board->boarddeadline))->setTimezone($zone)->format('Y-m-d\TH:i') : '';
     if (data_submitted()) {
         require_sesskey();
         $value = required_param('deadline', PARAM_RAW_TRIMMED);
@@ -62,8 +84,11 @@ if ($deadline) {
     $data['people'] = board_team::members($cm, $groupid);
     $data['count'] = count($data['people']);
 } else {
-    $groups = groups_get_activity_groupmode($cm) ? groups_get_all_groups($course->id,
-        has_capability('moodle/site:accessallgroups', $context) ? 0 : $USER->id, $cm->groupingid) : [];
+    $groups = groups_get_activity_groupmode($cm) ? groups_get_all_groups(
+        $course->id,
+        has_capability('moodle/site:accessallgroups', $context) ? 0 : $USER->id,
+        $cm->groupingid
+    ) : [];
     if ($teacher && $groups) {
         foreach ($groups as $g) {
             $data['groups'][] = ['name' => format_string($g->name), 'selected' => $groupid === (int)$g->id,
@@ -76,13 +101,26 @@ if ($deadline) {
         $users = board_team::roster($cm, $groupid);
         if (data_submitted()) {
             require_sesskey();
-            $ok = board_team::save($cm, $groupid, $teacher ? required_param('leader', PARAM_INT) : (int)$USER->id,
-                optional_param_array('members', [], PARAM_INT), $teacher ? optional_param('teamlimit', 0, PARAM_INT) : null);
-            redirect($PAGE->url, get_string($ok ? 'teamsaved' : 'teamnosend', 'mod_kanban'), null,
-                $ok ? \core\output\notification::NOTIFY_SUCCESS : \core\output\notification::NOTIFY_WARNING);
+            $ok = board_team::save(
+                $cm,
+                $groupid,
+                $teacher ? required_param('leader', PARAM_INT) : (int)$USER->id,
+                optional_param_array('members', [], PARAM_INT),
+                $teacher ? optional_param('teamlimit', 0, PARAM_INT) : null
+            );
+            redirect(
+                $PAGE->url,
+                get_string($ok ? 'teamsaved' : 'teamnosend', 'mod_kanban'),
+                null,
+                $ok ? \core\output\notification::NOTIFY_SUCCESS : \core\output\notification::NOTIFY_WARNING
+            );
         }
-        $roles = $DB->get_records_menu('kanban_members', ['kanbanid' => $board->id, 'groupid' => $groupid],
-            '', 'userid,student_role');
+        $roles = $DB->get_records_menu(
+            'kanban_members',
+            ['kanbanid' => $board->id, 'groupid' => $groupid],
+            '',
+            'userid,student_role'
+        );
         $data['unassigned'] = !array_intersect_key(array_intersect($roles, ['leader']), $users);
         $data['count'] = count(array_intersect_key(array_intersect($roles, ['leader', 'member']), $users));
         foreach ($users as $user) {

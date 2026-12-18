@@ -703,26 +703,40 @@ class card_api extends \core_external\external_api {
         ]);
     }
 
+    /**
+     * Find the default image when no cover preference is stored.
+     */
     private static function first_task_image($context, $card): int {
         global $DB;
         if (!empty($card->coverkey)) {
             return 0;
         }
-        return (int)$DB->get_field_sql("SELECT MIN(id) FROM {files}
+        return (int)$DB->get_field_sql(
+            "SELECT MIN(id) FROM {files}
             WHERE contextid = ? AND component = 'mod_kanban' AND filearea = 'card_attachments'
               AND itemid = ? AND mimetype IN ('image/jpeg', 'image/png', 'image/webp')",
-            [$context->id, $card->id]);
+            [$context->id, $card->id]
+        );
     }
 
+    /**
+     * Check whether the file has a supported cover image type.
+     */
     private static function is_cover_image($file): bool {
         return in_array($file->get_mimetype(), ['image/jpeg', 'image/png', 'image/webp'], true);
     }
 
+    /**
+     * Check whether the file is the explicit or default cover.
+     */
     private static function is_current_cover($card, $file, int $firstimage): bool {
         return empty($card->coverkey) ? (int)$file->get_id() === $firstimage :
             kanban_cover_matches($card, $file->get_filearea(), $file->get_filepath(), $file->get_filename());
     }
 
+    /**
+     * Describe the parameters for changing a card cover.
+     */
     public static function set_card_cover_parameters() {
         return new external_function_parameters([
             'cardid' => new external_value(PARAM_INT),
@@ -732,6 +746,9 @@ class card_api extends \core_external\external_api {
         ]);
     }
 
+    /**
+     * Select or remove a card cover.
+     */
     public static function set_card_cover($cardid, $cmid, $filehash, $remove) {
         global $DB;
         $params = self::validate_parameters(self::set_card_cover_parameters(), compact('cardid', 'cmid', 'filehash', 'remove'));
@@ -743,10 +760,12 @@ class card_api extends \core_external\external_api {
         \mod_kanban\local\board_team::require_open($kanban, $context);
         $card = kanban_validate_and_get_card($params['cardid'], $cm, $kanban, 'mod/kanban:view');
         $file = get_file_storage()->get_file_by_hash($params['filehash']);
-        if (!$file || $file->is_directory() || $file->get_component() !== 'mod_kanban' ||
+        if (
+            !$file || $file->is_directory() || $file->get_component() !== 'mod_kanban' ||
                 (int)$file->get_contextid() !== (int)$context->id || (int)$file->get_itemid() !== (int)$card->id ||
                 !in_array($file->get_filearea(), ['card_attachments', 'submission_files'], true) ||
-                !self::is_cover_image($file)) {
+                !self::is_cover_image($file)
+        ) {
             throw new \moodle_exception('filenotfound', 'error');
         }
         if (!kanban_can_choose_cover($card, $cm, $context, $file->get_filearea(), $params['remove'])) {
@@ -761,6 +780,9 @@ class card_api extends \core_external\external_api {
         return true;
     }
 
+    /**
+     * Describe the response to a card cover change.
+     */
     public static function set_card_cover_returns() {
         return new external_value(PARAM_BOOL);
     }

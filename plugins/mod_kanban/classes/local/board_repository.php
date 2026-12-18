@@ -61,7 +61,11 @@ class board_repository {
                     'pinned DESC, sortorder ASC, id ASC'
                 );
             } else {
-                $cards = $DB->get_records('kanban_cards', ['kanbanid' => $kanbanid, 'groupid' => 0], 'pinned DESC, sortorder ASC, id ASC');
+                $cards = $DB->get_records(
+                    'kanban_cards',
+                    ['kanbanid' => $kanbanid, 'groupid' => 0],
+                    'pinned DESC, sortorder ASC, id ASC'
+                );
             }
         } else {
             $cards = $DB->get_records('kanban_cards', $params, 'pinned DESC, sortorder ASC, id ASC');

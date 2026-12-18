@@ -89,8 +89,10 @@ final class workspace_test extends \advanced_testcase {
                 ['id' => 7, 'groupid' => 8, 'is_pinned' => true, 'can_pin' => true],
             ]]],
         ]);
-        foreach (['btn-toggle-card-pin', 'kanban-card-pinned', 'btn-view-group-members',
-                'data-final-submission-groupid="8"', 'data-kanban-filter="soon"', 'kb-review'] as $marker) {
+        foreach (
+            ['btn-toggle-card-pin', 'kanban-card-pinned', 'btn-view-group-members',
+                'data-final-submission-groupid="8"', 'data-kanban-filter="soon"', 'kb-review'] as $marker
+        ) {
             $this->assertStringContainsString($marker, $html);
         }
         $this->assertStringNotContainsString('kanban-card-list', $html);

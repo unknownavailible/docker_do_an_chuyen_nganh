@@ -1454,7 +1454,7 @@ class kanban_external_test extends advanced_testcase {
         }
 
         $context = \context_module::instance($cm->id);
-        $getorderedids = function() use ($cm, $context, $groupa) {
+        $getorderedids = function () use ($cm, $context, $groupa) {
             $batch = \mod_kanban\local\board_repository::load_board_batch(
                 (int)$cm->instance,
                 $context,
@@ -1820,7 +1820,7 @@ class kanban_external_test extends advanced_testcase {
             ], base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='));
             $hashes[$area] = $file->get_pathnamehash();
         }
-        $cover = function() use ($cm, $context, $groupa, $cardid) {
+        $cover = function () use ($cm, $context, $groupa, $cardid) {
             $data = \mod_kanban\local\board_repository::load_board_batch($cm->instance, $context, $groupa->id);
             return $data['covers'][$cardid] ?? '';
         };

@@ -115,11 +115,13 @@ if ($currentgroup > 0 && kanban_user_has_group_access($cm, $currentgroup, $conte
     ], 'id, name');
     if ($currentgrouprecord) {
         $currentgroupname = format_string($currentgrouprecord->name);
-        foreach (groups_get_members(
-            $currentgroup,
-            'u.id, u.firstname, u.lastname, u.firstnamephonetic, u.lastnamephonetic, u.middlename, u.alternatename',
-            'u.lastname, u.firstname'
-        ) as $member) {
+        foreach (
+            groups_get_members(
+                $currentgroup,
+                'u.id, u.firstname, u.lastname, u.firstnamephonetic, u.lastnamephonetic, u.middlename, u.alternatename',
+                'u.lastname, u.firstname'
+            ) as $member
+        ) {
             $groupmembers[] = [
                 'fullname' => fullname($member),
                 'teamlead' => ($teamroles[$member->id] ?? '') === 'leader',
@@ -273,7 +275,7 @@ array_splice($columndata, $position === false ? count($columndata) : max(1, $pos
 ]]);
 
 $finalsubmissionactions = [];
-$can_submit_final = false;
+$cansubmitfinal = false;
 $isteacher = has_capability('mod/kanban:managecards', $context);
 if ($isteacher && empty($currentgroup) && !empty($cm->groupmode)) {
     foreach (groups_get_all_groups($course->id, 0, $cm->groupingid) as $submissiongroup) {
@@ -285,7 +287,7 @@ if ($isteacher && empty($currentgroup) && !empty($cm->groupmode)) {
                 'label' => get_string('finalsubmission_button_group', 'mod_kanban', format_string($submissiongroup->name)),
                 'is_complete' => $iscomplete,
             ];
-            $can_submit_final = $can_submit_final || $iscomplete;
+            $cansubmitfinal = $cansubmitfinal || $iscomplete;
         }
     }
 } else if (kanban_can_submit_final_work($kanban, $cm, (int)$currentgroup, $context)) {
@@ -295,7 +297,7 @@ if ($isteacher && empty($currentgroup) && !empty($cm->groupmode)) {
         'label' => get_string('finalsubmission_button', 'mod_kanban'),
         'is_complete' => $iscomplete,
     ];
-    $can_submit_final = $iscomplete;
+    $cansubmitfinal = $iscomplete;
 }
 $finalsubmissionfiles = [];
 $finalsubmissionstoredfiles = get_file_storage()->get_area_files(
@@ -400,7 +402,7 @@ $templatecontext = \mod_kanban\local\board_team::navigation($cm, $teamgroup) + [
     'editpicker' => ['picker_prefix' => 'edit-'],
     'first_column_id' => $columndata ? $columndata[0]['id'] : 0,
     'columns' => $columndata,
-    'can_submit_final' => $can_submit_final,
+    'can_submit_final' => $cansubmitfinal,
     'sharedwork' => !empty($kanban->sharedwork),
     'has_final_submission_access' => !$boardlocked && !empty($finalsubmissionactions),
     'final_submission_actions' => $finalsubmissionactions,

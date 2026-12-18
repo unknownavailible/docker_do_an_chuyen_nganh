@@ -878,12 +878,15 @@ function kanban_get_term_manageable_courses(?int $userid = null): array {
         $manageable[(int)$board->id] = $board;
     }
 
-    uasort($manageable, function($a, $b) {
+    uasort($manageable, function ($a, $b) {
         return strcasecmp($a->fullname, $b->fullname);
     });
     return $manageable;
 }
 
+/**
+ * Check whether the user can access this group.
+ */
 function kanban_user_has_group_access($cm, $groupid, $context = null, $userid = null) {
     global $USER;
 
@@ -1812,25 +1815,36 @@ function kanban_log_card_change($cardid, $action, $details = '') {
     return $DB->insert_record('kanban_card_history', $record);
 }
 
-/** All child work must be approved, including work hidden from the current viewer. */
+/**
+ * All child work must be approved, including work hidden from the current viewer.
+ */
 function kanban_ready_for_review(int $cardid): bool {
     global $DB;
-    return !$DB->record_exists_select('kanban_card_subtasks',
-        'cardid = ? AND (status IS NULL OR status <> ?)', [$cardid, 'accepted']);
+    return !$DB->record_exists_select(
+        'kanban_card_subtasks',
+        'cardid = ? AND (status IS NULL OR status <> ?)',
+        [$cardid, 'accepted']
+    );
 }
 
-/** Stable across course restores where file and context IDs change. */
+/**
+ * Stable across course restores where file and context IDs change.
+ */
 function kanban_cover_key(string $area, string $path, string $name): string {
     return sha1($area . $path . $name);
 }
 
-/** An unset cover defaults to the first task image. An explicit removal hides all images. */
+/**
+ * An unset cover defaults to the first task image. An explicit removal hides all images.
+ */
 function kanban_cover_matches($card, string $area, string $path, string $name): bool {
     return empty($card->coverkey) ? $area === 'card_attachments'
         : $card->coverkey === kanban_cover_key($area, $path, $name);
 }
 
-/** Only a manager or the designated group representative can curate a cover. */
+/**
+ * Only a manager or the designated group representative can curate a cover.
+ */
 function kanban_can_choose_cover($card, $cm, $context, string $area, bool $remove): bool {
     global $USER;
     return has_capability('mod/kanban:managecards', $context) ||

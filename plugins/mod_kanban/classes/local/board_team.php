@@ -1,22 +1,49 @@
 <?php
 // This file is part of Moodle - https://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
 namespace mod_kanban\local;
 
-defined('MOODLE_INTERNAL') || die();
-
-/** Permissions are scoped to this activity and Moodle group, never course-wide roles. */
+/**
+ * Manage permissions and membership within a Kanban activity and Moodle group.
+ *
+ * @package    mod_kanban
+ * @copyright  2026 Huynh Thanh
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
 final class board_team {
+    /**
+     * Check whether the deadline blocks changes by the current user.
+     */
     public static function locked($board, $context): bool {
         return !empty($board->boarddeadline) && time() >= $board->boarddeadline &&
             !has_capability('mod/kanban:managecards', $context);
     }
 
+    /**
+     * Reject changes after the board closes for this user.
+     */
     public static function require_open($board, $context): void {
         if (self::locked($board, $context)) {
             throw new \moodle_exception('boardclosed', 'mod_kanban');
         }
     }
 
+    /**
+     * Update the board deadline.
+     */
     public static function set_deadline($cm, int $timestamp): void {
         global $DB;
         require_capability('mod/kanban:managecards', \context_module::instance($cm->id));
@@ -26,6 +53,9 @@ final class board_team {
         $DB->update_record('kanban', ['id' => $cm->instance, 'boarddeadline' => $timestamp, 'timemodified' => time()]);
     }
 
+    /**
+     * Check whether the current user leads this group on this board.
+     */
     public static function is_leader($cm, int $groupid): bool {
         global $DB, $USER;
         $context = \context_module::instance($cm->id);
@@ -35,7 +65,9 @@ final class board_team {
             (!$groupid || groups_is_member($groupid, $USER->id));
     }
 
-    /** Both navigation surfaces use the same label, group scope and URL. */
+    /**
+     * Both navigation surfaces use the same label, group scope and URL.
+     */
     public static function navigation($cm, int $groupid): array {
         $teacher = has_capability('mod/kanban:managecards', \context_module::instance($cm->id));
         $leader = !$teacher && self::is_leader($cm, $groupid);
@@ -46,19 +78,33 @@ final class board_team {
         ];
     }
 
-    /** Never expose the selection directory to an ordinary student. */
+    /**
+     * Never expose the selection directory to an ordinary student.
+     */
     public static function members($cm, int $groupid): array {
         global $DB, $USER;
         $scope = ['kanbanid' => $cm->instance, 'groupid' => $groupid];
         $roles = $DB->get_records_menu('kanban_members', $scope, '', 'userid,student_role');
-        if (!in_array($roles[$USER->id] ?? '', ['leader', 'member'], true) ||
-                ($groupid && !groups_is_member($groupid, $USER->id))) {
+        if (
+            !in_array($roles[$USER->id] ?? '', ['leader', 'member'], true) ||
+                ($groupid && !groups_is_member($groupid, $USER->id))
+        ) {
             return [];
         }
         $context = \context_module::instance($cm->id);
         $people = [];
-        foreach (get_enrolled_users($context, 'mod/kanban:updateprogress', $groupid, 'u.*', 'u.lastname,u.firstname',
-                0, 0, true) as $person) {
+        foreach (
+            get_enrolled_users(
+                $context,
+                'mod/kanban:updateprogress',
+                $groupid,
+                'u.*',
+                'u.lastname,u.firstname',
+                0,
+                0,
+                true
+            ) as $person
+        ) {
             $role = $roles[$person->id] ?? '';
             if (in_array($role, ['leader', 'member'], true)) {
                 $people[] = ['name' => fullname($person), 'leader' => $role === 'leader'];
@@ -67,6 +113,9 @@ final class board_team {
         return $people;
     }
 
+    /**
+     * Load the group roster and board roles.
+     */
     public static function roster($cm, int $groupid): array {
         $context = \context_module::instance($cm->id);
         $teacher = has_capability('mod/kanban:managecards', $context);
@@ -90,6 +139,9 @@ final class board_team {
         return array_diff_key($users, $staff);
     }
 
+    /**
+     * Validate and save team membership and notify a newly appointed leader.
+     */
     public static function save($cm, int $groupid, int $leader, array $members, ?int $limit = null): bool {
         global $DB, $USER;
         $context = \context_module::instance($cm->id);
@@ -132,8 +184,10 @@ final class board_team {
                     'teamlimit' => $role === 'leader' ? $limit : 0]);
             }
             $transaction->allow_commit();
-            if ($teacher && $leader && $leader !== (int)($previous->userid ?? 0) &&
-                    get_config('mod_kanban', 'enablenotifications')) {
+            if (
+                $teacher && $leader && $leader !== (int)($previous->userid ?? 0) &&
+                    get_config('mod_kanban', 'enablenotifications')
+            ) {
                 return self::notify_leader($cm, $board, $groupid, $leader);
             }
             return true;
@@ -142,6 +196,9 @@ final class board_team {
         }
     }
 
+    /**
+     * Send the new leader a link to team management.
+     */
     private static function notify_leader($cm, $board, int $groupid, int $leader): bool {
         $recipient = \core_user::get_user($leader, '*', MUST_EXIST);
         $lang = $recipient->lang;
@@ -150,9 +207,13 @@ final class board_team {
             'group' => format_string($groupid ? groups_get_group_name($groupid) : get_course($cm->course)->fullname),
         ];
         $url = new \moodle_url('/mod/kanban/team.php', ['id' => $cm->id, 'groupid' => $groupid]);
-        return kanban_send_message_to_users([$recipient], 'teamappointed',
+        return kanban_send_message_to_users(
+            [$recipient],
+            'teamappointed',
             get_string_manager()->get_string('teamappointedsubject', 'mod_kanban', $info->board, $lang),
             get_string_manager()->get_string('teamappointedbody', 'mod_kanban', $info, $lang),
-            $url, get_string_manager()->get_string('managemine', 'mod_kanban', null, $lang)) === 1;
+            $url,
+            get_string_manager()->get_string('managemine', 'mod_kanban', null, $lang)
+        ) === 1;
     }
 }

@@ -5,6 +5,14 @@
 // it under the terms of the GNU General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
  * Cross-course teacher dashboard, grouped by academic term.
@@ -132,13 +140,15 @@ $columnstates = [];
 $donecolumnids = [];
 $cards = [];
 if ($kanbanids) {
-    foreach ($DB->get_records_list(
-        'kanban_columns',
-        'kanbanid',
-        $kanbanids,
-        'sortorder ASC, id ASC',
-        'id, kanbanid, sortorder, statekey'
-    ) as $column) {
+    foreach (
+        $DB->get_records_list(
+            'kanban_columns',
+            'kanbanid',
+            $kanbanids,
+            'sortorder ASC, id ASC',
+            'id, kanbanid, sortorder, statekey'
+        ) as $column
+    ) {
         $columnstates[(int)$column->id] = $column->statekey;
         if ($column->statekey === 'completed') {
             $donecolumnids[(int)$column->kanbanid] = (int)$column->id;
@@ -245,7 +255,7 @@ foreach ($termrecords as $term) {
     if (!$termcourses) {
         continue;
     }
-    usort($termcourses, function($a, $b) {
+    usort($termcourses, function ($a, $b) {
         return strcasecmp($a['name'], $b['name']);
     });
     $termcontexts[] = [
