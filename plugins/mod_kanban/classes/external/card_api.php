@@ -95,43 +95,45 @@ class card_api extends \core_external\external_api {
         if ($oldworkflowstate === 'review' || $sourcekey === 'review') {
             throw new \moodle_exception('reviewmoveblocked', 'mod_kanban');
         }
-        $finishing = (int)$targetcolumn->id === (int)($workflowcolumns['done'] ?? 0);
-        if (($finishing || ($targetcolumn->statekey ?? '') === 'review') && !kanban_ready_for_review($card->id)) {
-            throw new \moodle_exception('reviewblocked', 'mod_kanban');
-        }
-        if (
-            $oldcolumnid !== (int)$targetcolumn->id &&
+        $changingcolumn = $oldcolumnid !== (int)$targetcolumn->id;
+        // Reordering never grants approval or changes the workflow state.
+        if ($changingcolumn) {
+            $finishing = (int)$targetcolumn->id === (int)($workflowcolumns['done'] ?? 0);
+            if (($finishing || ($targetcolumn->statekey ?? '') === 'review') && !kanban_ready_for_review($card->id)) {
+                throw new \moodle_exception('reviewblocked', 'mod_kanban');
+            }
+            if (
                 ($finishing || kanban_is_done_column($targetcolumn, $kanban->id)) &&
-                !has_capability('mod/kanban:managecards', $context)
-        ) {
-            throw new \required_capability_exception($context, 'mod/kanban:managecards', 'nopermissions', '');
-        }
-        $transaction = $DB->start_delegated_transaction();
-        if (
-            $oldcolumnid !== (int)$targetcolumn->id &&
-                !kanban_check_wip_limit($targetcolumn, $kanban->id, $card->groupid)
-        ) {
-            throw new \moodle_exception('errorwiplimit', 'mod_kanban', '', (object)[
-                'column' => format_string($targetcolumn->title),
-                'limit' => (int)$targetcolumn->wip_limit,
-            ]);
-        }
-        $card->columnid = $params['targetcolumnid'];
-        $card->workflow_state = $oldworkflowstate;
-        if ($workflowcolumns) {
-            if ((int)$targetcolumn->id === (int)$workflowcolumns['todo']) {
-                $card->workflow_state = 'notstarted';
-            } else if ((int)$targetcolumn->id === (int)$workflowcolumns['done']) {
-                $card->workflow_state = 'completed';
-            } else if (
-                (int)$targetcolumn->id === (int)$workflowcolumns['inprogress'] ||
-                (int)$targetcolumn->id === (int)$workflowcolumns['review']
+                    !has_capability('mod/kanban:managecards', $context)
             ) {
-                $card->workflow_state = 'inprogress';
+                throw new \required_capability_exception($context, 'mod/kanban:managecards', 'nopermissions', '');
             }
         }
-        $card->timemodified = time();
-        $DB->update_record('kanban_cards', $card);
+        $transaction = $DB->start_delegated_transaction();
+        if ($changingcolumn) {
+            if (!kanban_check_wip_limit($targetcolumn, $kanban->id, $card->groupid)) {
+                throw new \moodle_exception('errorwiplimit', 'mod_kanban', '', (object)[
+                    'column' => format_string($targetcolumn->title),
+                    'limit' => (int)$targetcolumn->wip_limit,
+                ]);
+            }
+            $card->columnid = $params['targetcolumnid'];
+            $card->workflow_state = $oldworkflowstate;
+            if ($workflowcolumns) {
+                if ((int)$targetcolumn->id === (int)$workflowcolumns['todo']) {
+                    $card->workflow_state = 'notstarted';
+                } else if ((int)$targetcolumn->id === (int)$workflowcolumns['done']) {
+                    $card->workflow_state = 'completed';
+                } else if (
+                    (int)$targetcolumn->id === (int)$workflowcolumns['inprogress'] ||
+                    (int)$targetcolumn->id === (int)$workflowcolumns['review']
+                ) {
+                    $card->workflow_state = 'inprogress';
+                }
+            }
+            $card->timemodified = time();
+            $DB->update_record('kanban_cards', $card);
+        }
 
         // Sắp xếp lại sortorder trong cột đích (cùng group để khớp hiển thị đã lọc).
         $siblings = $DB->get_records('kanban_cards', [
@@ -160,7 +162,7 @@ class card_api extends \core_external\external_api {
             $order++;
         }
         // Dồn lại thứ tự cột cũ khi chuyển cột.
-        if ($oldcolumnid !== (int)$targetcolumn->id) {
+        if ($changingcolumn) {
             $oldsiblings = $DB->get_records('kanban_cards', [
                 'kanbanid' => $kanban->id,
                 'columnid' => $oldcolumnid,
@@ -176,7 +178,7 @@ class card_api extends \core_external\external_api {
         $transaction->allow_commit();
 
         if (
-            $workflowcolumns && $oldcolumnid !== (int)$targetcolumn->id &&
+            $workflowcolumns && $changingcolumn &&
                 (int)$targetcolumn->id === (int)$workflowcolumns['inprogress'] &&
                 $oldworkflowstate === 'notstarted'
         ) {

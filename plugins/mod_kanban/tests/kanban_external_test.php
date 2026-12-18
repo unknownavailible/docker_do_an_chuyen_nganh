@@ -757,6 +757,85 @@ class kanban_external_test extends advanced_testcase {
     }
 
     /**
+     * Reordering an unfinished card already in Done must not approve it.
+     */
+    public function test_student_reorder_in_done_preserves_workflow(): void {
+        [$course, $teacher, $studenta, $studentb, $groupa, $groupb, $cm] = $this->create_kanban_data();
+        global $DB, $SESSION;
+
+        $this->setUser($studenta);
+        $SESSION->activegroup[$course->id][SEPARATEGROUPS][0] = $groupa->id;
+
+        $doneid = kanban_get_workflow_column_ids($cm->instance)['done'];
+        $cardids = [];
+        foreach (['First', 'Second', 'Third'] as $index => $title) {
+            $cardids[] = $DB->insert_record('kanban_cards', (object)[
+                'kanbanid' => $cm->instance,
+                'columnid' => $doneid,
+                'groupid' => $groupa->id,
+                'title' => $title,
+                'description' => '',
+                'assigned_to' => $studenta->id,
+                'duedate' => 0,
+                'sortorder' => $index,
+                'timecreated' => time(),
+                'timemodified' => time(),
+            ]);
+        }
+
+        $filter = ['id' => $cardids[2]];
+        foreach (['inprogress', 'notstarted', 'revision', 'completed'] as $state) {
+            $DB->set_field('kanban_cards', 'workflow_state', $state, $filter);
+            $before = $DB->get_record('kanban_cards', $filter);
+            $position = (int)$before->sortorder === 0 ? 1 : 0;
+            $result = \mod_kanban\external\card_api::move_card($cardids[2], $doneid, $cm->id, $position);
+            $this->assertSame($state, $result['workflowstate']);
+            $before->sortorder = (string)$position;
+            $this->assertEquals($before, $DB->get_record('kanban_cards', $filter));
+        }
+    }
+
+    /**
+     * A learner cannot move an unfinished card into Done from a different column.
+     */
+    public function test_student_cannot_move_into_done(): void {
+        global $DB, $SESSION;
+        [$course, $teacher, $student, , $group, , $cm, $column] = $this->create_kanban_data();
+        $this->setUser($student);
+        $SESSION->activegroup[$course->id][SEPARATEGROUPS][0] = $group->id;
+        $doneid = kanban_get_workflow_column_ids($cm->instance)['done'];
+        $cardid = $DB->insert_record('kanban_cards', [
+            'kanbanid' => $cm->instance,
+            'columnid' => $column->id,
+            'groupid' => $group->id,
+            'title' => 'Awaiting approval',
+            'description' => '',
+            'assigned_to' => $student->id,
+            'creatorid' => $teacher->id,
+            'workflow_state' => 'inprogress',
+            'duedate' => 0,
+            'sortorder' => 0,
+            'timecreated' => time(),
+            'timemodified' => time(),
+        ]);
+        $this->expectException(\required_capability_exception::class);
+        \mod_kanban\external\card_api::move_card($cardid, $doneid, $cm->id, 0);
+    }
+
+    /**
+     * Ensure translated labels render punctuation without literal escape characters.
+     */
+    public function test_english_label_punctuation(): void {
+        $strings = get_string_manager();
+        foreach (['finalsubmission_button_group', 'teamappointedsubject'] as $key) {
+            $label = $strings->get_string($key, 'mod_kanban', 'Alpha', 'en');
+            $this->assertStringContainsString(' · Alpha', $label);
+        }
+        $message = $strings->get_string('term_course_already_assigned', 'mod_kanban', 'Alpha', 'en');
+        $this->assertStringContainsString('"Alpha"', $message);
+    }
+
+    /**
      * Test moving card within column updates contiguous order.
      */
     public function test_moving_card_within_column_updates_contiguous_order(): void {

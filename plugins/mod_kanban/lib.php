@@ -827,9 +827,6 @@ function kanban_supports($feature) {
 }
 
 /**
- * Check whether the current user can access a Kanban card's group.
- */
-/**
  * Get courses where a user can update course settings, for semester management.
  *
  * @param int|null $userid User ID, or null for the current user.

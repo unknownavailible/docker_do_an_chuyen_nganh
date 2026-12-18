@@ -27,6 +27,12 @@ require_once(__DIR__ . '/lib.php');
 
 header('Content-Type: application/json; charset=utf-8');
 
+$fail = static function (string $key, ?int $error = null): void {
+    http_response_code(400);
+    echo json_encode(['status' => false, 'message' => get_string($key, 'mod_kanban', $error)]);
+    exit;
+};
+
 $cmid = required_param('cmid', PARAM_INT);
 $groupid = required_param('groupid', PARAM_INT);
 $cm = get_coursemodule_from_id('kanban', $cmid, 0, false, MUST_EXIST);
@@ -43,16 +49,12 @@ if (!kanban_can_submit_final_work($kanban, $cm, $groupid, $context)) {
     throw new required_capability_exception($context, 'mod/kanban:updateprogress', 'nopermissions', '');
 }
 if (!kanban_group_work_is_complete((int)$kanban->id, $groupid)) {
-    http_response_code(400);
-    echo json_encode(['status' => false, 'message' => get_string('finalsubmission_notready', 'mod_kanban')]);
-    exit;
+    $fail('finalsubmission_notready');
 }
 
 $upload = $_FILES['finalfiles'] ?? null;
 if (!$upload || empty($upload['name'])) {
-    http_response_code(400);
-    echo json_encode(['status' => false, 'message' => get_string('error_upload_empty', 'mod_kanban')]);
-    exit;
+    $fail('error_upload_empty');
 }
 
 $allowedextensions = [
@@ -70,9 +72,7 @@ foreach ($names as $index => $filename) {
         continue;
     }
     if ($error !== UPLOAD_ERR_OK) {
-        http_response_code(400);
-        echo json_encode(['status' => false, 'message' => get_string('error_upload_failed', 'mod_kanban', $error)]);
-        exit;
+        $fail('error_upload_failed', $error);
     }
 
     $tmpname = $tmpnames[$index] ?? '';
@@ -81,23 +81,17 @@ foreach ($names as $index => $filename) {
         !$tmpname || !is_uploaded_file($tmpname) ||
             !in_array($extension, $allowedextensions, true)
     ) {
-        http_response_code(400);
-        echo json_encode(['status' => false, 'message' => get_string('finalsubmission_invalidtype', 'mod_kanban')]);
-        exit;
+        $fail('finalsubmission_invalidtype');
     }
     $cleanfilename = clean_param(basename($filename), PARAM_FILE);
     if ($cleanfilename === '') {
-        http_response_code(400);
-        echo json_encode(['status' => false, 'message' => get_string('finalsubmission_invalidtype', 'mod_kanban')]);
-        exit;
+        $fail('finalsubmission_invalidtype');
     }
     $files[] = ['name' => $cleanfilename, 'tmpname' => $tmpname];
 }
 
 if (!$files) {
-    http_response_code(400);
-    echo json_encode(['status' => false, 'message' => get_string('error_upload_empty', 'mod_kanban')]);
-    exit;
+    $fail('error_upload_empty');
 }
 
 $fs = get_file_storage();
