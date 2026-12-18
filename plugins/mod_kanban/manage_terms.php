@@ -39,14 +39,15 @@ $PAGE->requires->js_call_amd('mod_kanban/terms', 'init');
 $manageablecourses = kanban_get_term_manageable_courses();
 $manageablecourseids = array_fill_keys(array_keys($manageablecourses), true);
 $issiteadmin = has_capability('moodle/site:config', $systemcontext);
-$canmanageassignedterm = function ($links) use ($DB, $manageablecourseids, $issiteadmin) {
+$canmanageassignedterm = function ($links, ?array $courses = null) use ($DB, $manageablecourseids, $issiteadmin) {
     if (!$links) {
         return $issiteadmin;
     }
 
+    $courses ??= $DB->get_records_list('course', 'id', array_column($links, 'courseid'), '', 'id');
     $hasmanageablecourse = false;
     foreach ($links as $link) {
-        if (!$DB->record_exists('course', ['id' => $link->courseid])) {
+        if (!isset($courses[(int)$link->courseid])) {
             // Deleted courses no longer participate in permission checks.
             continue;
         }
@@ -106,13 +107,21 @@ if (in_array($action, ['save', 'delete'], true)) {
 
             $orphanids = [];
             if (!$error) {
+                [$insql, $params] = $DB->get_in_or_equal($selectedcourseids);
+                $assignments = $DB->get_records_sql(
+                    "SELECT tc.courseid, tc.id, tc.termid, t.id AS validterm
+                       FROM {kanban_term_courses} tc
+                  LEFT JOIN {kanban_terms} t ON t.id = tc.termid
+                      WHERE tc.courseid $insql",
+                    $params
+                );
                 foreach ($selectedcourseids as $courseid) {
                     if (!isset($manageablecourseids[$courseid])) {
                         $error = get_string('term_course_permission_error', 'mod_kanban');
                         break;
                     }
-                    $existinglink = $DB->get_record('kanban_term_courses', ['courseid' => $courseid]);
-                    if ($existinglink && !$DB->record_exists('kanban_terms', ['id' => $existinglink->termid])) {
+                    $existinglink = $assignments[$courseid] ?? null;
+                    if ($existinglink && !$existinglink->validterm) {
                         $orphanids[] = $existinglink->id;
                     } else if ($existinglink && (int)$existinglink->termid !== $termid) {
                         $course = $manageablecourses[$courseid];
@@ -220,7 +229,7 @@ $linkedcourses = $alllinkedcourseids
 foreach ($allterms as $term) {
     $termcourses = [];
     $termlinks = $linksbyterm[(int)$term->id] ?? [];
-    $canedit = $canmanageassignedterm($termlinks);
+    $canedit = $canmanageassignedterm($termlinks, $linkedcourses);
     foreach ($termlinks as $link) {
         if (!isset($linkedcourses[(int)$link->courseid])) {
             continue;

@@ -826,7 +826,8 @@ class card_api extends \core_external\external_api {
         $fs = get_file_storage();
         $file = $fs->get_file_by_hash($params['filehash']);
         if (
-            !$file || (int)$file->get_itemid() !== (int)$card->id ||
+            !$file || $file->is_directory() || $file->get_component() !== 'mod_kanban' ||
+                (int)$file->get_itemid() !== (int)$card->id ||
                 (int)$file->get_contextid() !== (int)$context->id ||
                 !in_array($file->get_filearea(), ['card_attachments', 'submission_files'], true)
         ) {

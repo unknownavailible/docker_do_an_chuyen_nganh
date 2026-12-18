@@ -507,6 +507,7 @@ class provider implements
         self::delete_data_for_kanban((int)$cm->instance);
         get_file_storage()->delete_area_files($context->id, 'mod_kanban', 'card_attachments');
         get_file_storage()->delete_area_files($context->id, 'mod_kanban', 'submission_files');
+        get_file_storage()->delete_area_files($context->id, 'mod_kanban', 'final_submissions');
         get_file_storage()->delete_area_files($context->id, 'mod_kanban', 'intro');
         helper::delete_data_for_all_users_in_context('mod_kanban', $context);
     }

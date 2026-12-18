@@ -22,31 +22,36 @@
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+define('AJAX_SCRIPT', true);
 require_once(__DIR__ . '/../../config.php');
 require_once(__DIR__ . '/lib.php');
 
 header('Content-Type: application/json; charset=utf-8');
 
-$fail = static function (string $key, ?int $error = null): void {
-    http_response_code(400);
+$fail = static function (string $key, ?int $error = null, int $status = 400): void {
+    http_response_code($status);
     echo json_encode(['status' => false, 'message' => get_string($key, 'mod_kanban', $error)]);
     exit;
 };
 
-$cmid = required_param('cmid', PARAM_INT);
-$groupid = required_param('groupid', PARAM_INT);
-$cm = get_coursemodule_from_id('kanban', $cmid, 0, false, MUST_EXIST);
-$course = get_course($cm->course);
-require_login($course, false, $cm);
-require_sesskey();
+try {
+    $cmid = required_param('cmid', PARAM_INT);
+    $groupid = required_param('groupid', PARAM_INT);
+    $cm = get_coursemodule_from_id('kanban', $cmid, 0, false, MUST_EXIST);
+    $course = get_course($cm->course);
+    require_login($course, false, $cm, true, true);
+    require_sesskey();
 
-$context = context_module::instance($cm->id);
-require_capability('mod/kanban:view', $context);
-kanban_require_single_group_membership($cm);
-$kanban = $DB->get_record('kanban', ['id' => $cm->instance], '*', MUST_EXIST);
-\mod_kanban\local\board_team::require_open($kanban, $context);
-if (!kanban_can_submit_final_work($kanban, $cm, $groupid, $context)) {
-    throw new required_capability_exception($context, 'mod/kanban:updateprogress', 'nopermissions', '');
+    $context = context_module::instance($cm->id);
+    require_capability('mod/kanban:view', $context);
+    kanban_require_single_group_membership($cm);
+    $kanban = $DB->get_record('kanban', ['id' => $cm->instance], '*', MUST_EXIST);
+    \mod_kanban\local\board_team::require_open($kanban, $context);
+    if (!kanban_can_submit_final_work($kanban, $cm, $groupid, $context)) {
+        throw new required_capability_exception($context, 'mod/kanban:updateprogress', 'nopermissions', '');
+    }
+} catch (moodle_exception $e) {
+    $fail($e->errorcode === 'boardclosed' ? 'boardclosed' : 'finalsubmission_denied', null, 403);
 }
 if (!kanban_group_work_is_complete((int)$kanban->id, $groupid)) {
     $fail('finalsubmission_notready');

@@ -984,6 +984,28 @@ class kanban_external_test extends advanced_testcase {
         $this->assertSame($file->get_pathnamehash(), $result['files'][0]['hash']);
         $this->assertTrue($result['files'][0]['candelete']);
 
+        $fs = get_file_storage();
+        $foreign = $fs->create_file_from_string([
+            'contextid' => $context->id,
+            'component' => 'mod_assign',
+            'filearea' => 'submission_files',
+            'itemid' => $cardid,
+            'userid' => $studenta->id,
+            'filepath' => '/',
+            'filename' => 'attachment.txt',
+        ], 'Foreign content');
+        $directory = $fs->get_file($context->id, 'mod_kanban', 'submission_files', $cardid, '/', '.');
+        foreach ([$foreign, $directory] as $invalid) {
+            $hash = $invalid->get_pathnamehash();
+            try {
+                \mod_kanban\external\card_api::delete_card_file($cardid, $cm->id, $hash);
+                $this->fail('Only Kanban files may be deleted.');
+            } catch (\moodle_exception $e) {
+                $this->assertSame('filenotfound', $e->errorcode);
+            }
+            $this->assertNotFalse($fs->get_file_by_hash($hash));
+        }
+
         $delete = \mod_kanban\external\card_api::delete_card_file(
             $cardid,
             $cm->id,
@@ -2006,6 +2028,38 @@ class kanban_external_test extends advanced_testcase {
         $this->assertSame('completed', $card->workflow_state);
         $this->assertEquals($a->id, $card->reviewedby);
         $this->assertSame('https://example.test/work', $card->submission_url);
+    }
+
+    public function test_stale_leader_approval_preserves_teacher_revision(): void {
+        global $DB, $SESSION;
+        [$course, $teacher, $leader, , $group, , $cm, , $doing] = $this->create_kanban_data();
+        $this->setUser($teacher);
+        \mod_kanban\local\board_team::save($cm, $group->id, $leader->id, []);
+        $cardid = $DB->insert_record('kanban_cards', [
+            'kanbanid' => $cm->instance, 'columnid' => $doing->id, 'groupid' => $group->id,
+            'creatorid' => $teacher->id, 'title' => 'Review', 'assigned_to' => $leader->id,
+            'workflow_state' => 'review', 'timecreated' => time(), 'timemodified' => time(),
+        ]);
+        $snapshot = $DB->get_record('kanban_cards', ['id' => $cardid]);
+        $board = $DB->get_record('kanban', ['id' => $cm->instance]);
+        \mod_kanban\external\card_api::request_revision($cardid, $cm->id, 'Please revise', $snapshot->timemodified);
+        $this->setUser($leader);
+        $SESSION->activegroup[$course->id][SEPARATEGROUPS][0] = $group->id;
+        try {
+            \mod_kanban\local\workflow_service::apply_transition(
+                $snapshot,
+                $board,
+                $cm,
+                \context_module::instance($cm->id),
+                'completed'
+            );
+            $this->fail('A stale approval must be rejected.');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('error_conflict', $e->errorcode);
+        }
+        $current = $DB->get_record('kanban_cards', ['id' => $cardid]);
+        $this->assertSame('revision', $current->workflow_state);
+        $this->assertGreaterThan($snapshot->timemodified, $current->timemodified);
     }
 
     public function test_team_navigation_membership_capacity_and_appointment_notice(): void {

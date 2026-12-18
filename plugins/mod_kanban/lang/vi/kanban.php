@@ -444,6 +444,7 @@ $string['card_pinned'] = 'Thẻ đã ghim';
 $string['history_card_pinned'] = 'Đã ghim thẻ lên đầu cột';
 $string['history_card_unpinned'] = 'Đã bỏ ghim thẻ';
 $string['pin_error'] = 'Không thể cập nhật trạng thái ghim của thẻ.';
+$string['finalsubmission_denied'] = 'Vui lòng kiểm tra phiên đăng nhập và quyền nộp bài cho nhóm này.';
 $string['finalsubmission_policy'] = 'Quyền nộp bài cuối cùng';
 $string['finalsubmission_policy_help'] = 'Mặc định chỉ thành viên được chọn làm nhóm trưởng/đại diện trên thẻ mới có thể nộp. Có thể cho phép mọi thành viên trong nhóm nộp.';
 $string['finalsubmission_leader'] = 'Chỉ nhóm trưởng/đại diện được giao trên thẻ';

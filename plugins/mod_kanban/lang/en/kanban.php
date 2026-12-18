@@ -435,6 +435,7 @@ $string['card_pinned'] = 'Pinned card';
 $string['history_card_pinned'] = 'Pinned the card to the top of its column';
 $string['history_card_unpinned'] = 'Unpinned the card';
 $string['pin_error'] = 'Could not update the card pin.';
+$string['finalsubmission_denied'] = 'Check your session and permission to submit for this group.';
 $string['finalsubmission_policy'] = 'Final submission permissions';
 $string['finalsubmission_policy_help'] = 'By default, only a learner selected as a group leader/representative on a card can submit. You can allow every group member to submit.';
 $string['finalsubmission_leader'] = 'Only the group leader/representative assigned on a card';

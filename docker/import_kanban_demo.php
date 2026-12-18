@@ -3,6 +3,16 @@
 if (PHP_SAPI !== 'cli') {
     exit;
 }
+if (!isset($argv[1], $argv[2])) {
+    fwrite(STDERR, "Usage: php import_kanban_demo.php users.csv tasks.csv [--apply]\n");
+    exit(1);
+}
+foreach ([$argv[1], $argv[2]] as $path) {
+    if (!is_file($path) || !is_readable($path)) {
+        fwrite(STDERR, "Cannot read CSV: $path\n");
+        exit(1);
+    }
+}
 define('CLI_SCRIPT', true);
 require '/var/www/html/config.php';
 require_once $CFG->dirroot . '/user/lib.php';
@@ -15,7 +25,11 @@ $admin = get_admin();
 \core\session\manager::set_user($admin);
 
 function demo_rows(string $path): Generator {
-    $fp = fopen($path, 'rb');
+    $fp = @fopen($path, 'rb');
+    if (!$fp) {
+        fwrite(STDERR, "Cannot open CSV: $path\n");
+        exit(1);
+    }
     if (fread($fp, 3) !== "\xEF\xBB\xBF") {
         rewind($fp);
     }

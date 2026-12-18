@@ -300,6 +300,11 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                     formData.append('finalfiles[]', file);
                 });
                 submitFinalButton.disabled = true;
+                function showUploadError(reason) {
+                    message.className = 'alert alert-danger mt-3 mb-0';
+                    message.textContent = reason || getString('errorgeneric');
+                    submitFinalButton.disabled = false;
+                }
                 fetch(M.cfg.wwwroot + '/mod/kanban/upload_final_submission.php', {
                     method: 'POST',
                     body: formData,
@@ -307,16 +312,15 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                 }).then(function(response) {
                     return response.json().then(function(data) {
                         if (!response.ok || !data.status) {
-                            throw new Error(data.message || getString('errorgeneric'));
+                            showUploadError(data.status === false && typeof data.message === 'string' ? data.message : '');
+                            return;
                         }
                         message.className = 'alert alert-success mt-3 mb-0';
                         message.textContent = data.message;
                         window.location.reload();
                     });
-                }).catch(function(error) {
-                    message.className = 'alert alert-danger mt-3 mb-0';
-                    message.textContent = error.message || getString('errorgeneric');
-                    submitFinalButton.disabled = false;
+                }).catch(function() {
+                    showUploadError();
                 });
             });
             function getSelectedGroupLeaderId(containerId) {
@@ -1353,7 +1357,8 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                         args: {
                             cardid: parseInt(detailModal.dataset.cardid, 10),
                             cmid: parseInt(cmid, 10),
-                            comment: feedback
+                            comment: feedback,
+                            expectedmodified: Number(detailModal.dataset.modified || 0)
                         }
                     }])[0].done(function() {
                         window.location.href = M.cfg.wwwroot + '/mod/kanban/dashboard.php?id=' +
