@@ -1428,4 +1428,526 @@ class kanban_external_test extends advanced_testcase {
         $this->assertFalse($DB->record_exists('kanban_card_subtasks', ['id' => $subtaskid]));
         $this->assertFalse($DB->record_exists('kanban_member_work_messages', ['subtaskid' => $subtaskid]));
     }
+
+    public function test_pinned_cards_sort_first_and_respect_drag_positions(): void {
+        global $DB;
+
+        [$course, $teacher, $studenta, $studentb, $groupa, $groupb, $cm, $column1] = $this->create_kanban_data();
+        $this->setUser($teacher);
+        $cardids = [];
+        foreach (['First', 'Second', 'Third'] as $position => $title) {
+            $cardids[] = $DB->insert_record('kanban_cards', (object)[
+                'kanbanid' => $cm->instance,
+                'columnid' => $column1->id,
+                'groupid' => $groupa->id,
+                'creatorid' => $teacher->id,
+                'title' => $title,
+                'description' => '',
+                'assigned_to' => 0,
+                'group_leaderid' => 0,
+                'duedate' => 0,
+                'sortorder' => $position,
+                'workflow_state' => 'notstarted',
+                'timecreated' => time(),
+                'timemodified' => time(),
+            ]);
+        }
+
+        $context = \context_module::instance($cm->id);
+        $getorderedids = function() use ($cm, $context, $groupa) {
+            $batch = \mod_kanban\local\board_repository::load_board_batch(
+                (int)$cm->instance,
+                $context,
+                (int)$groupa->id
+            );
+            return array_map('intval', array_keys($batch['cards']));
+        };
+        $this->assertSame($cardids, $getorderedids());
+
+        $pinned = \mod_kanban\external\card_api::toggle_card_pin($cardids[1], $cm->id);
+        $this->assertTrue($pinned['status']);
+        $this->assertTrue($pinned['pinned']);
+        $this->assertSame([$cardids[1], $cardids[0], $cardids[2]], $getorderedids());
+
+        $unpinned = \mod_kanban\external\card_api::toggle_card_pin($cardids[1], $cm->id);
+        $this->assertFalse($unpinned['pinned']);
+        $this->assertSame($cardids, $getorderedids());
+
+        \mod_kanban\external\card_api::toggle_card_pin($cardids[1], $cm->id);
+        \mod_kanban\external\card_api::move_card($cardids[2], $column1->id, $cm->id, 0);
+        $this->assertSame([$cardids[1], $cardids[2], $cardids[0]], $getorderedids());
+
+        \mod_kanban\external\card_api::move_card($cardids[1], $column1->id, $cm->id, 2);
+        $this->assertSame([$cardids[1], $cardids[2], $cardids[0]], $getorderedids());
+    }
+
+    public function test_member_work_group_visibility_file_delete_and_cleanup(): void {
+        global $DB, $SESSION;
+        [$course, $teacher, $leader, $assignee, $groupa, $groupb, $cm, $column1] = $this->create_kanban_data();
+        $DB->set_field('kanban', 'sharedwork', 1, ['id' => $cm->instance]);
+        groups_remove_member($groupb->id, $assignee->id);
+        groups_add_member($groupa->id, $assignee->id);
+        $generator = $this->getDataGenerator();
+        $observer = $generator->create_user(['firstname' => 'Student', 'lastname' => 'Observer']);
+        $studentrole = $DB->get_record('role', ['shortname' => 'student'], '*', MUST_EXIST);
+        $generator->enrol_user($observer->id, $course->id, $studentrole->id);
+        groups_add_member($groupa->id, $observer->id);
+        $SESSION->activegroup[$course->id][SEPARATEGROUPS][0] = $groupa->id;
+        $cardid = $DB->insert_record('kanban_cards', (object)[
+            'kanbanid' => $cm->instance,
+            'columnid' => $column1->id,
+            'groupid' => $groupa->id,
+            'creatorid' => $teacher->id,
+            'title' => 'Member work coverage card',
+            'description' => '',
+            'assigned_to' => $leader->id,
+            'group_leaderid' => $leader->id,
+            'duedate' => time() + DAYSECS,
+            'sortorder' => 0,
+            'workflow_state' => 'notstarted',
+            'timecreated' => time(),
+            'timemodified' => time(),
+        ]);
+        kanban_set_card_assignees($cardid, [$leader->id, $assignee->id]);
+
+        $this->setUser($leader);
+        $saved = \mod_kanban\external\card_api::save_subtask(
+            $cardid,
+            $cm->id,
+            0,
+            'Prepare a member deliverable',
+            $assignee->id
+        );
+        $subtaskid = (int)$saved['id'];
+
+        $this->setUser($assignee);
+        $membercreated = \mod_kanban\external\card_api::save_subtask(
+            $cardid,
+            $cm->id,
+            0,
+            'Member-created deliverable',
+            $leader->id
+        );
+        $this->assertGreaterThan(0, (int)$membercreated['id']);
+        $message = \mod_kanban\external\card_api::send_member_work_message(
+            $subtaskid,
+            $cm->id,
+            'Shared work discussion'
+        );
+        $this->assertTrue($message['status']);
+        $this->assertSame('Shared work discussion', $DB->get_field(
+            'kanban_member_work_messages',
+            'message',
+            ['id' => $message['id']]
+        ));
+        $assigneeview = \mod_kanban\external\card_api::get_card_contribution($cardid, $cm->id);
+        $this->assertCount(2, $assigneeview['subtasks']);
+        $this->assertTrue($assigneeview['canmanagework']);
+        $this->assertSame('Shared work discussion', $assigneeview['subtasks'][0]['messages'][0]['message']);
+
+        $context = \context_module::instance($cm->id);
+        $file = get_file_storage()->create_file_from_string([
+            'contextid' => $context->id,
+            'component' => 'mod_kanban',
+            'filearea' => 'member_work_submission',
+            'itemid' => $subtaskid,
+            'userid' => $assignee->id,
+            'filepath' => '/',
+            'filename' => 'member-evidence.txt',
+        ], 'Evidence content');
+        $this->setUser($observer);
+        $SESSION->activegroup[$course->id][SEPARATEGROUPS][0] = $groupa->id;
+        $observerview = \mod_kanban\external\card_api::get_card_contribution($cardid, $cm->id);
+        $this->assertCount(2, $observerview['subtasks']);
+        $this->assertSame('Shared work discussion', $observerview['subtasks'][0]['messages'][0]['message']);
+        $this->assertTrue($observerview['subtasks'][0]['cancomment']);
+        $groupfile = kanban_get_accessible_card_attachment(
+            $course,
+            $cm,
+            $context,
+            'member_work_submission',
+            [$subtaskid, 'member-evidence.txt']
+        );
+        $this->assertNotFalse($groupfile);
+        $groupmessage = \mod_kanban\external\card_api::send_member_work_message(
+            $subtaskid,
+            $cm->id,
+            'A group member can comment'
+        );
+        $this->assertTrue($groupmessage['status']);
+
+        $this->setUser($assignee);
+        $SESSION->activegroup[$course->id][SEPARATEGROUPS][0] = $groupa->id;
+        $deletedfile = \mod_kanban\external\card_api::delete_member_work_file(
+            $subtaskid,
+            $cm->id,
+            $file->get_pathnamehash()
+        );
+        $this->assertTrue($deletedfile['status']);
+        $this->assertFalse(get_file_storage()->file_exists(
+            $context->id,
+            'mod_kanban',
+            'member_work_submission',
+            $subtaskid,
+            '/',
+            'member-evidence.txt'
+        ));
+
+        $this->setUser($assignee);
+        $submission = \mod_kanban\external\card_api::submit_member_work(
+            $subtaskid,
+            $cm->id,
+            'Completed detailed deliverable',
+            'https://example.test/member-result'
+        );
+        $this->assertTrue($submission['status']);
+        $this->setUser($observer);
+        $observerview = \mod_kanban\external\card_api::get_card_contribution($cardid, $cm->id);
+        $this->assertSame('Completed detailed deliverable', $observerview['subtasks'][0]['submissioncontent']);
+        $this->assertSame('https://example.test/member-result', $observerview['subtasks'][0]['submissionurl']);
+        $this->setUser($leader);
+        $review = \mod_kanban\external\card_api::review_member_work($subtaskid, $cm->id, 'accepted');
+        $this->assertTrue($review['status']);
+        $accepted = $DB->get_record('kanban_card_subtasks', ['id' => $subtaskid], '*', MUST_EXIST);
+        $this->assertSame('accepted', $accepted->status);
+        $this->assertSame(1, (int)$accepted->done);
+
+        $this->setUser($teacher);
+        $teacherview = \mod_kanban\external\card_api::get_card_contribution($cardid, $cm->id);
+        $this->assertCount(2, $teacherview['subtasks']);
+        $this->assertTrue($teacherview['canmanagework']);
+        $this->assertSame('Completed detailed deliverable', $teacherview['subtasks'][0]['submissioncontent']);
+        $this->assertCount(2, $teacherview['subtasks'][0]['messages']);
+        $this->assertSame('', $teacherview['subtasks'][0]['reviewcomment']);
+
+        $this->setUser($leader);
+        $revision = \mod_kanban\external\card_api::review_member_work(
+            $subtaskid,
+            $cm->id,
+            'revision',
+            'Please refine the evidence.'
+        );
+        $this->assertTrue($revision['status']);
+        $this->setUser($assignee);
+        $memberview = \mod_kanban\external\card_api::get_card_contribution($cardid, $cm->id);
+        $this->assertSame('Please refine the evidence.', $memberview['subtasks'][0]['reviewcomment']);
+        $this->setUser($teacher);
+        $teacherview = \mod_kanban\external\card_api::get_card_contribution($cardid, $cm->id);
+        $this->assertSame('Please refine the evidence.', $teacherview['subtasks'][0]['reviewcomment']);
+        $this->setUser($leader);
+        $deletedwork = \mod_kanban\external\card_api::delete_subtask($subtaskid, $cm->id);
+        $this->assertTrue($deletedwork['status']);
+        $this->assertFalse($DB->record_exists('kanban_card_subtasks', ['id' => $subtaskid]));
+        $this->assertFalse($DB->record_exists('kanban_member_work_messages', ['subtaskid' => $subtaskid]));
+    }
+
+    public function test_child_task_creation_permissions_and_visibility(): void {
+        global $DB, $SESSION;
+        [$course, $teacher, $leader, $assignee, $groupa, $groupb, $cm, $column1] = $this->create_kanban_data();
+        $DB->set_field('kanban', 'sharedwork', 1, ['id' => $cm->instance]);
+        groups_remove_member($groupb->id, $assignee->id);
+        groups_add_member($groupa->id, $assignee->id);
+        $generator = $this->getDataGenerator();
+        $observer = $generator->create_user(['firstname' => 'Student', 'lastname' => 'Observer']);
+        $studentrole = $DB->get_record('role', ['shortname' => 'student'], '*', MUST_EXIST);
+        $generator->enrol_user($observer->id, $course->id, $studentrole->id);
+        groups_add_member($groupa->id, $observer->id);
+        $SESSION->activegroup[$course->id][SEPARATEGROUPS][0] = $groupa->id;
+        $cardid = $DB->insert_record('kanban_cards', (object)[
+            'kanbanid' => $cm->instance,
+            'columnid' => $column1->id,
+            'groupid' => $groupa->id,
+            'creatorid' => $teacher->id,
+            'title' => 'Parent card',
+            'description' => '',
+            'assigned_to' => $assignee->id,
+            'group_leaderid' => $leader->id,
+            'duedate' => time() + DAYSECS,
+            'sortorder' => 0,
+            'workflow_state' => 'notstarted',
+            'timecreated' => time(),
+            'timemodified' => time(),
+        ]);
+        kanban_set_card_assignees($cardid, [$assignee->id]);
+
+        $this->setUser($leader);
+        $leadercreated = \mod_kanban\external\card_api::save_subtask(
+            $cardid,
+            $cm->id,
+            0,
+            'Leader-created child',
+            $assignee->id
+        );
+        $this->assertGreaterThan(0, (int)$leadercreated['id']);
+
+        $this->setUser($assignee);
+        $membercreated = \mod_kanban\external\card_api::save_subtask(
+            $cardid,
+            $cm->id,
+            0,
+            'Member-created child',
+            $assignee->id
+        );
+        $this->assertGreaterThan(0, (int)$membercreated['id']);
+        $memberview = \mod_kanban\external\card_api::get_card_contribution($cardid, $cm->id);
+        $this->assertTrue($memberview['canmanagework']);
+        $this->assertCount(2, $memberview['subtasks']);
+        $this->setUser($observer);
+        $observerview = \mod_kanban\external\card_api::get_card_contribution($cardid, $cm->id);
+        $this->assertTrue($observerview['canmanagework']);
+        $this->assertCount(2, $observerview['subtasks']);
+        $this->assertSame([(int)$assignee->id], array_column($observerview['assignees'], 'userid'));
+        $observercreated = \mod_kanban\external\card_api::save_subtask(
+            $cardid,
+            $cm->id,
+            0,
+            'Group-member-created child',
+            $assignee->id
+        );
+        $this->assertGreaterThan(0, (int)$observercreated['id']);
+        $invalidassignment = false;
+        try {
+            \mod_kanban\external\card_api::save_subtask(
+                $cardid,
+                $cm->id,
+                0,
+                'Unassigned child',
+                $observer->id
+            );
+        } catch (invalid_parameter_exception $exception) {
+            $invalidassignment = true;
+        }
+        $this->assertTrue($invalidassignment);
+
+        $this->setUser($teacher);
+        $teachercreated = \mod_kanban\external\card_api::save_subtask(
+            $cardid,
+            $cm->id,
+            0,
+            'Teacher-created child',
+            $assignee->id
+        );
+        $this->assertGreaterThan(0, (int)$teachercreated['id']);
+        $teacherview = \mod_kanban\external\card_api::get_card_contribution($cardid, $cm->id);
+        $this->assertTrue($teacherview['canmanagework']);
+        $this->assertCount(4, $teacherview['subtasks']);
+
+        $this->setUser($observer);
+        $observerview = \mod_kanban\external\card_api::get_card_contribution($cardid, $cm->id);
+        $this->assertTrue($observerview['canmanagework']);
+        $this->assertCount(4, $observerview['subtasks']);
+        $this->assertSame([(int)$assignee->id], array_column($observerview['assignees'], 'userid'));
+
+        $outsider = $generator->create_user(['firstname' => 'Outside', 'lastname' => 'Student']);
+        $generator->enrol_user($outsider->id, $course->id, $studentrole->id);
+        $this->setUser($outsider);
+        $this->expectException(moodle_exception::class);
+        \mod_kanban\external\card_api::save_subtask(
+            $cardid,
+            $cm->id,
+            0,
+            'Unauthorized child',
+            $assignee->id
+        );
+    }
+
+    public function test_review_requires_all_children_accepted(): void {
+        [$course, $teacher, $studenta, $studentb, $groupa, $groupb, $cm, $column1] = $this->create_kanban_data();
+        global $DB, $SESSION;
+
+        $cardid = $DB->insert_record('kanban_cards', (object)[
+            'kanbanid' => $cm->instance,
+            'columnid' => $column1->id,
+            'groupid' => $groupa->id,
+            'creatorid' => $teacher->id,
+            'title' => 'Teacher assignment',
+            'description' => '',
+            'assigned_to' => $studenta->id,
+            'duedate' => time() + DAYSECS,
+            'sortorder' => 0,
+            'submission_url' => '',
+            'workflow_state' => 'inprogress', 'group_leaderid' => $studenta->id,
+            'timecreated' => time(),
+            'timemodified' => time(),
+        ]);
+        kanban_set_card_assignees($cardid, [$studenta->id]);
+        $this->setUser($studenta);
+        $SESSION->activegroup[$course->id][SEPARATEGROUPS][0] = $groupa->id;
+        $DB->insert_record('kanban_card_subtasks', ['cardid' => $cardid, 'title' => 'First', 'status' => 'accepted']);
+        $second = $DB->insert_record('kanban_card_subtasks', ['cardid' => $cardid, 'title' => 'Second', 'status' => 'submitted']);
+        foreach (['update_progress', 'transition_card'] as $method) {
+            try {
+                \mod_kanban\external\card_api::$method($cardid, $cm->id, 'review');
+                $this->fail('Partial approval must block review');
+            } catch (\moodle_exception $e) {
+                $this->assertSame('reviewblocked', $e->errorcode);
+            }
+        }
+        $this->assertSame('inprogress', $DB->get_field('kanban_cards', 'workflow_state', ['id' => $cardid]));
+        $DB->set_field('kanban_card_subtasks', 'status', 'accepted', ['id' => $second]);
+        \mod_kanban\external\card_api::update_progress($cardid, $cm->id, 'review', 'https://example.test/done');
+        $this->assertSame('review', $DB->get_field('kanban_cards', 'workflow_state', ['id' => $cardid]));
+    }
+
+    public function test_select_submission_cover_and_remove_without_deleting(): void {
+        [$course, $teacher, $studenta, $studentb, $groupa, $groupb, $cm, $column1] = $this->create_kanban_data();
+        global $DB, $SESSION;
+
+        $cardid = $DB->insert_record('kanban_cards', (object)[
+            'kanbanid' => $cm->instance,
+            'columnid' => $column1->id,
+            'groupid' => $groupa->id,
+            'creatorid' => $teacher->id,
+            'title' => 'Teacher assignment',
+            'description' => '',
+            'assigned_to' => $studenta->id,
+            'duedate' => time() + DAYSECS,
+            'sortorder' => 0,
+            'submission_url' => '',
+            'workflow_state' => 'inprogress', 'group_leaderid' => $studenta->id,
+            'timecreated' => time(),
+            'timemodified' => time(),
+        ]);
+        kanban_set_card_assignees($cardid, [$studenta->id]);
+        $this->setUser($studenta);
+        $SESSION->activegroup[$course->id][SEPARATEGROUPS][0] = $groupa->id;
+        $context = \context_module::instance($cm->id);
+        $api = \mod_kanban\external\card_api::class;
+        foreach (['card_attachments', 'submission_files'] as $area) {
+            $file = get_file_storage()->create_file_from_string([
+                'contextid' => $context->id, 'component' => 'mod_kanban', 'filearea' => $area,
+                'itemid' => $cardid, 'filepath' => '/', 'filename' => 'photo.png',
+            ], base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='));
+            $hashes[$area] = $file->get_pathnamehash();
+        }
+        $cover = function() use ($cm, $context, $groupa, $cardid) {
+            $data = \mod_kanban\local\board_repository::load_board_batch($cm->instance, $context, $groupa->id);
+            return $data['covers'][$cardid] ?? '';
+        };
+        $this->assertStringContainsString('card_attachments', $cover());
+        $api::set_card_cover($cardid, $cm->id, $hashes['submission_files'], false);
+        $this->assertStringContainsString('submission_files', $cover());
+        $api::set_card_cover($cardid, $cm->id, $hashes['submission_files'], true);
+        $this->assertSame('', $cover());
+        $this->assertCount(2, $api::get_card_files($cardid, $cm->id)['files']);
+        try {
+            $api::set_card_cover($cardid, $cm->id, $hashes['card_attachments'], false);
+            $this->fail('Leader cannot set a task attachment');
+        } catch (\required_capability_exception $e) {
+            $this->assertSame('', $cover());
+        }
+        $this->setUser($teacher);
+        $api::set_card_cover($cardid, $cm->id, $hashes['card_attachments'], false);
+        $this->assertStringContainsString('card_attachments', $cover());
+    }
+
+    public function test_board_leader_confirms_only_own_review_and_deadline_locks_students(): void {
+        global $DB, $SESSION;
+        [$course, $teacher, $a, $b, $group, $other, $cm, $todo, $doing] = $this->create_kanban_data();
+        $team = \mod_kanban\local\board_team::class;
+        $api = \mod_kanban\external\card_api::class;
+        $this->setUser($teacher);
+        $team::save($cm, $group->id, $a->id, []);
+        $this->setUser($a);
+        $SESSION->activegroup[$course->id][SEPARATEGROUPS][0] = $group->id;
+        $this->assertTrue($team::is_leader($cm, $group->id));
+        $this->assertFalse($team::is_leader($cm, $other->id));
+        try {
+            $team::save($cm, $group->id, $a->id, [$b->id]);
+            $this->fail('Cross-group member');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('teamdenied', $e->errorcode);
+        }
+        groups_remove_member($other->id, $b->id);
+        groups_add_member($group->id, $b->id);
+        $team::save($cm, $group->id, $a->id, [$b->id]);
+        $this->assertTrue($DB->record_exists('kanban_members', ['userid' => $b->id, 'student_role' => 'member']));
+        try {
+            $team::save($cm, $group->id, $b->id, []);
+            $this->fail('Leader cannot transfer role');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('teamdenied', $e->errorcode);
+        }
+        try {
+            $team::set_deadline($cm, time() + 600);
+            $this->fail('Leader cannot change deadline');
+        } catch (\required_capability_exception $e) {
+            $this->assertFalse(has_capability('mod/kanban:managecards', \context_module::instance($cm->id)));
+        }
+        $cardid = $DB->insert_record('kanban_cards', [
+            'kanbanid' => $cm->instance, 'columnid' => $doing->id, 'groupid' => $group->id,
+            'creatorid' => $teacher->id, 'title' => 'Review', 'assigned_to' => $b->id,
+            'group_leaderid' => $b->id, 'workflow_state' => 'review', 'submission_url' => 'https://example.test/work',
+            'timecreated' => time(), 'timemodified' => time(),
+        ]);
+        kanban_set_card_assignees($cardid, [$b->id]);
+        $this->setUser($b);
+        try {
+            $api::transition_card($cardid, $cm->id, 'completed');
+            $this->fail('Card representative cannot approve');
+        } catch (\required_capability_exception $e) {
+            $this->assertFalse($team::is_leader($cm, $group->id));
+        }
+        $this->setUser($teacher);
+        $team::set_deadline($cm, time() - 30);
+        $this->setUser($a);
+        try {
+            $api::transition_card($cardid, $cm->id, 'completed');
+            $this->fail('Deadline must block approval');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('boardclosed', $e->errorcode);
+        }
+        $this->setUser($teacher);
+        $team::set_deadline($cm, time() + 600);
+        $this->setUser($a);
+        $api::transition_card($cardid, $cm->id, 'completed');
+        $card = $DB->get_record('kanban_cards', ['id' => $cardid]);
+        $this->assertSame('completed', $card->workflow_state);
+        $this->assertEquals($a->id, $card->reviewedby);
+        $this->assertSame('https://example.test/work', $card->submission_url);
+    }
+
+    public function test_team_navigation_membership_capacity_and_appointment_notice(): void {
+        global $OUTPUT;
+        [$course, $teacher, $a, $b, $group, $other, $cm] = $this->create_kanban_data();
+        $team = \mod_kanban\local\board_team::class;
+        groups_remove_member($other->id, $b->id);
+        groups_add_member($group->id, $b->id);
+        set_config('enablenotifications', 1, 'mod_kanban');
+        $sink = $this->redirectMessages();
+        $this->setUser($teacher);
+        $this->assertSame(get_string('boardteam', 'mod_kanban'), $team::navigation($cm, $group->id)['teamtitle']);
+        $this->assertTrue($team::save($cm, $group->id, $a->id, [], 1));
+        $team::save($cm, $group->id, $a->id, [], 1);
+        $this->setUser($b);
+        $this->assertSame([], $team::members($cm, $group->id));
+        $this->assertSame(get_string('myteam', 'mod_kanban'), $team::navigation($cm, $group->id)['teamtitle']);
+        $this->setUser($a);
+        $nav = $team::navigation($cm, $group->id);
+        $this->assertSame(get_string('managemine', 'mod_kanban'), $nav['teamtitle']);
+        $html = $OUTPUT->render_from_template('mod_kanban/navigation', $nav + ['cmid' => $cm->id, 'teamactive' => true]);
+        $this->assertSame(2, substr_count($html, 'team.php?'));
+        $this->assertSame(2, substr_count($html, 'aria-current="page"'));
+        try {
+            $team::save($cm, $group->id, $a->id, [$b->id], 5);
+            $this->fail('Leader cannot increase team size');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('teamfull', $e->errorcode);
+        }
+        $this->setUser($teacher);
+        $team::save($cm, $group->id, $a->id, [], 2);
+        $this->setUser($a);
+        $team::save($cm, $group->id, $a->id, [$b->id]);
+        $this->setUser($b);
+        $this->assertCount(2, $team::members($cm, $group->id));
+        $messages = $sink->get_messages();
+        $this->assertCount(1, $messages);
+        $this->assertEquals($a->id, $messages[0]->useridto);
+        $this->assertSame('teamappointed', $messages[0]->eventtype);
+        $this->assertSame($nav['teamurl'], $messages[0]->contexturl);
+        $this->setUser($teacher);
+        $team::save($cm, $group->id, $b->id, [$a->id]);
+        $this->assertCount(2, $sink->get_messages());
+        $sink->close();
+    }
 }

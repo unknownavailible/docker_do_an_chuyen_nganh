@@ -23,48 +23,307 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
             var filterStatus = document.getElementById('kanban-filter-status');
             var activeFilter = 'all';
 
-            function syncGroupLeaderOptions(assigneeBox, leaderBox) {
-                if (!assigneeBox || !leaderBox) {
+            var groupMembersModal = document.getElementById('group-members-modal');
+            function closeGroupMembersModal() {
+                if (!groupMembersModal) {
                     return;
                 }
-                var selectedIds = Array.from(assigneeBox.querySelectorAll('input[type="checkbox"]:checked'))
-                    .map(function(box) { return box.value; });
-                Array.from(leaderBox.querySelectorAll('input[type="checkbox"]')).forEach(function(option) {
-                    option.disabled = selectedIds.indexOf(option.value) === -1;
-                    if (option.disabled) {
-                        option.checked = false;
+                groupMembersModal.classList.remove('show');
+                groupMembersModal.style.display = 'none';
+                groupMembersModal.setAttribute('aria-hidden', 'true');
+                document.body.classList.remove('modal-open');
+            }
+
+            document.addEventListener('click', function(e) {
+                if (e.target.closest && e.target.closest('.btn-view-group-members') && groupMembersModal) {
+                    groupMembersModal.style.display = 'block';
+                    groupMembersModal.classList.add('show');
+                    groupMembersModal.setAttribute('aria-hidden', 'false');
+                    document.body.classList.add('modal-open');
+                    return;
+                }
+                if (
+                    (e.target.closest && e.target.closest('#group-members-modal [data-group-members-dismiss]')) ||
+                    (groupMembersModal && e.target === groupMembersModal)
+                ) {
+                    closeGroupMembersModal();
+                }
+            });
+
+            function normalizePersonName(value) {
+                return value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+                    .replace(/đ/g, 'd').trim().replace(/\s+/g, ' ');
+            }
+
+            function setupPicker(prefix) {
+                var list = document.getElementById(prefix + 'card-assignee-input');
+                var leaders = document.getElementById(prefix + 'card-group-leader');
+                if (!list || !leaders) { return function() {}; }
+                var root = list.closest('.kb-picker');
+                var search = root.querySelector('input[type="search"]');
+                var team = root.querySelector('[data-team]');
+                var all = root.querySelector('[data-all]');
+                var clear = root.querySelector('[data-clear]');
+                var chips = root.querySelectorAll('[data-scope]');
+                var scope = 'all';
+                var people = Array.from(list.querySelectorAll('[data-groups]')).map(function(row) {
+                    var box = row.querySelector('input');
+                    return {
+                        row: row,
+                        box: box,
+                        leader: document.getElementById(prefix + 'group-leader-' + box.value),
+                        name: normalizePersonName(row.querySelector('label').textContent),
+                        groups: row.dataset.groups ? row.dataset.groups.split(',') : []
+                    };
+                });
+
+                function render() {
+                    var query = normalizePersonName(search.value);
+                    var group = team && team.value;
+                    var total = 0;
+                    var matches = 0;
+                    var checked = 0;
+                    var eligible = 0;
+                    var selected = 0;
+                    var lastSelected;
+                    people.forEach(function(person) {
+                        var active = person.box.checked;
+                        person.leader.closest('.form-check').hidden = !active;
+                        person.leader.disabled = !active;
+                        if (active) {
+                            total++;
+                            lastSelected = person.leader;
+                        } else {
+                            person.leader.checked = false;
+                        }
+                        var inGroup = !group || (group === 'none' ? !person.groups.some(function(id) { return id !== 'team'; }) : person.groups.includes(group));
+                        var match = inGroup && person.name.includes(query);
+                        if (match) {
+                            eligible++;
+                            if (active) { selected++; }
+                        }
+                        person.row.hidden = !match || (scope === 'yes' && !active) || (scope === 'no' && active);
+                        if (!person.row.hidden) {
+                            matches++;
+                            if (active) { checked++; }
+                        }
+                    });
+                    if (total === 1) { lastSelected.checked = true; }
+                    leaders.querySelector('[data-leader-empty]').hidden = total > 0;
+                    root.querySelector('[data-tally]').textContent = total + '/' + people.length;
+                    root.querySelector('[data-yes]').textContent = selected;
+                    root.querySelector('[data-no]').textContent = eligible - selected;
+                    root.querySelector('[data-matches]').textContent = matches;
+                    root.querySelector('[data-empty]').hidden = matches > 0 || !people.length;
+                    chips.forEach(function(chip) {
+                        chip.setAttribute('aria-pressed', String(chip.dataset.scope === scope));
+                    });
+                    all.disabled = matches === 0;
+                    all.checked = matches > 0 && checked === matches;
+                    all.indeterminate = checked > 0 && checked < matches;
+                    clear.disabled = checked === 0;
+                }
+
+                function filter() {
+                    list.scrollTop = 0;
+                    render();
+                }
+
+                // Change only the current results before reapplying the selection filter.
+                function bulk(value) {
+                    people.forEach(function(person) {
+                        if (!person.row.hidden) { person.box.checked = value; }
+                    });
+                    render();
+                }
+
+                search.addEventListener('input', filter);
+                if (team) { team.addEventListener('change', filter); }
+                chips.forEach(function(chip) {
+                    chip.addEventListener('click', function() {
+                        scope = chip.dataset.scope;
+                        filter();
+                    });
+                });
+                list.addEventListener('change', render);
+                all.addEventListener('change', function() { bulk(all.checked); });
+                clear.addEventListener('click', function() { bulk(false); });
+
+                return function(ids, leaderId) {
+                    var chosen = new Set(ids);
+                    scope = 'all';
+                    search.value = '';
+                    if (team) { team.value = ''; }
+                    leaders.scrollTop = 0;
+                    people.forEach(function(person) {
+                        person.box.checked = chosen.has(person.box.value);
+                        person.leader.checked = person.box.value === leaderId;
+                    });
+                    filter();
+                };
+            }
+
+            var resetCreatePicker = setupPicker('');
+            var resetEditPicker = setupPicker('edit-');
+
+            var finalSubmissionModal = document.getElementById('modalFinalSubmission');
+            var finalSubmissionGroupId = 0;
+            function orderCardListByPinAndPosition(list) {
+                var cards = Array.from(list.querySelectorAll('.kanban-card'));
+                cards.sort(function(left, right) {
+                    var pinDifference = parseInt(right.dataset.pinned || '0', 10) -
+                        parseInt(left.dataset.pinned || '0', 10);
+                    if (pinDifference) {
+                        return pinDifference;
                     }
+                    var positionDifference = parseInt(left.dataset.sortorder || '0', 10) -
+                        parseInt(right.dataset.sortorder || '0', 10);
+                    return positionDifference || parseInt(left.dataset.cardid, 10) - parseInt(right.dataset.cardid, 10);
+                });
+                cards.forEach(function(card) {
+                    list.appendChild(card);
                 });
             }
 
+            document.addEventListener('click', function(e) {
+                var pinButton = e.target.closest && e.target.closest('.btn-toggle-card-pin');
+                if (!pinButton) {
+                    return;
+                }
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                pinButton.disabled = true;
+                ajax.call([{
+                    methodname: 'mod_kanban_toggle_card_pin',
+                    args: {
+                        cardid: parseInt(pinButton.dataset.cardid, 10),
+                        cmid: parseInt(cmid, 10)
+                    }
+                }])[0].done(function(response) {
+                    if (!response.status) {
+                        pinButton.disabled = false;
+                        notification.addNotification({
+                            message: getString('pin_error'),
+                            type: 'error'
+                        });
+                        return;
+                    }
+
+                    var card = pinButton.closest('.kanban-card');
+                    var pinned = Boolean(response.pinned);
+                    card.dataset.pinned = pinned ? '1' : '0';
+                    card.classList.toggle('kanban-card-pinned', pinned);
+                    pinButton.setAttribute('aria-pressed', pinned ? 'true' : 'false');
+                    pinButton.setAttribute('aria-label', getString(pinned ? 'unpin_card' : 'pin_card'));
+                    pinButton.title = getString(pinned ? 'unpin_card' : 'pin_card');
+                    pinButton.classList.toggle('text-primary', pinned);
+                    pinButton.classList.toggle('text-muted', !pinned);
+                    var indicator = card.querySelector('.kanban-card-pin-indicator');
+                    if (indicator) {
+                        indicator.hidden = !pinned;
+                    }
+                    orderCardListByPinAndPosition(card.closest('.kb-list'));
+                    pinButton.disabled = false;
+                }).fail(function(error) {
+                    pinButton.disabled = false;
+                    notification.exception(error);
+                });
+            });
+
+            function closeFinalSubmissionModal() {
+                if (!finalSubmissionModal) {
+                    return;
+                }
+                finalSubmissionModal.style.display = 'none';
+                finalSubmissionModal.classList.remove('show');
+                finalSubmissionModal.setAttribute('aria-hidden', 'true');
+                document.body.classList.remove('modal-open');
+                var backdrop = document.getElementById('final-submission-backdrop');
+                if (backdrop) {
+                    backdrop.remove();
+                }
+            }
+
+            document.addEventListener('click', function(e) {
+                var openFinalSubmissionButton = e.target.closest && e.target.closest('.btn-open-final-submission');
+                if (openFinalSubmissionButton) {
+                    finalSubmissionGroupId = parseInt(
+                        openFinalSubmissionButton.dataset.finalSubmissionGroupid || '0',
+                        10
+                    );
+                    finalSubmissionModal = document.getElementById('modalFinalSubmission');
+                    if (finalSubmissionModal) {
+                        finalSubmissionModal.style.display = 'block';
+                        finalSubmissionModal.classList.add('show');
+                        finalSubmissionModal.setAttribute('aria-hidden', 'false');
+                        document.body.classList.add('modal-open');
+                        if (!document.getElementById('final-submission-backdrop')) {
+                            var backdrop = document.createElement('div');
+                            backdrop.id = 'final-submission-backdrop';
+                            backdrop.className = 'modal-backdrop fade show';
+                            document.body.appendChild(backdrop);
+                        }
+                        var fileInput = document.getElementById('final-submission-files');
+                        if (fileInput) {
+                            fileInput.focus();
+                        }
+                    }
+                    return;
+                }
+                if (
+                    (e.target.closest && e.target.closest('[data-final-submission-close]')) ||
+                        (finalSubmissionModal && e.target === finalSubmissionModal)
+                ) {
+                    closeFinalSubmissionModal();
+                    return;
+                }
+
+                var submitFinalButton = e.target.closest && e.target.closest('#btn-submit-final-files');
+                if (!submitFinalButton) {
+                    return;
+                }
+                var input = document.getElementById('final-submission-files');
+                var message = document.getElementById('final-submission-message');
+                if (!input || !input.files || !input.files.length || !message) {
+                    if (message) {
+                        message.className = 'alert alert-danger mt-3 mb-0';
+                        message.textContent = getString('error_upload_empty');
+                    }
+                    return;
+                }
+
+                var formData = new FormData();
+                formData.append('cmid', cmid);
+                formData.append('groupid', finalSubmissionGroupId);
+                formData.append('sesskey', M.cfg.sesskey);
+                Array.from(input.files).forEach(function(file) {
+                    formData.append('finalfiles[]', file);
+                });
+                submitFinalButton.disabled = true;
+                fetch(M.cfg.wwwroot + '/mod/kanban/upload_final_submission.php', {
+                    method: 'POST',
+                    body: formData,
+                    credentials: 'same-origin'
+                }).then(function(response) {
+                    return response.json().then(function(data) {
+                        if (!response.ok || !data.status) {
+                            throw new Error(data.message || getString('errorgeneric'));
+                        }
+                        message.className = 'alert alert-success mt-3 mb-0';
+                        message.textContent = data.message;
+                        window.location.reload();
+                    });
+                }).catch(function(error) {
+                    message.className = 'alert alert-danger mt-3 mb-0';
+                    message.textContent = error.message || getString('errorgeneric');
+                    submitFinalButton.disabled = false;
+                });
+            });
             function getSelectedGroupLeaderId(containerId) {
-                var selected = document.querySelector('#' + containerId + ' input[type="checkbox"]:checked');
+                var selected = document.querySelector('#' + containerId + ' input[type="radio"]:checked');
                 return selected ? parseInt(selected.value, 10) || 0 : 0;
             }
 
-            document.addEventListener('change', function(e) {
-                if (e.target.matches('#card-group-leader input[type="checkbox"]:checked')) {
-                    e.target.closest('.kanban-assignee-list').querySelectorAll('input[type="checkbox"]')
-                        .forEach(function(box) {
-                            if (box !== e.target) {
-                                box.checked = false;
-                            }
-                        });
-                } else if (e.target.matches('#edit-card-group-leader input[type="checkbox"]:checked')) {
-                    e.target.closest('.kanban-assignee-list').querySelectorAll('input[type="checkbox"]')
-                        .forEach(function(box) {
-                            if (box !== e.target) {
-                                box.checked = false;
-                            }
-                        });
-                } else if (e.target.matches('#card-assignee-input input[type="checkbox"]')) {
-                    syncGroupLeaderOptions(document.getElementById('card-assignee-input'),
-                        document.getElementById('card-group-leader'));
-                } else if (e.target.matches('#edit-card-assignee-input input[type="checkbox"]')) {
-                    syncGroupLeaderOptions(document.getElementById('edit-card-assignee-input'),
-                        document.getElementById('edit-card-group-leader'));
-                }
-            });
 
             function applyBoardFilters() {
                 var taskQuery = searchInput ? searchInput.value.trim().toLocaleLowerCase() : '';
@@ -125,6 +384,7 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
             // ==========================================
             document.querySelectorAll('.kanban-card').forEach(function(card) {
                 card.addEventListener('keydown', function(e) {
+                    if (e.target !== this) { return; }
                     if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
                         openDetailModal(this);
@@ -152,13 +412,51 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                     e.preventDefault();
                     this.classList.add('dragover');
                     if (draggedCard) {
-                        var afterElement = Array.from(this.querySelectorAll('.kanban-card:not(.dragging)'))
+                        var groupId = draggedCard.dataset.groupid || '0';
+                        var isPinned = draggedCard.dataset.pinned === '1';
+                        var otherCards = Array.from(this.querySelectorAll('.kanban-card:not(.dragging)'));
+                        var groupCards = otherCards.filter(function(card) {
+                            return (card.dataset.groupid || '0') === groupId;
+                        });
+                        var samePositionCards = groupCards.filter(function(card) {
+                            return (card.dataset.pinned === '1') === isPinned;
+                        });
+                        var afterElement = samePositionCards
                             .find(function(card) {
                                 var rect = card.getBoundingClientRect();
                                 return e.clientY < rect.top + rect.height / 2;
                             });
                         if (afterElement) {
                             this.insertBefore(draggedCard, afterElement);
+                        } else if (isPinned) {
+                            var firstUnpinned = groupCards.find(function(card) {
+                                return card.dataset.pinned !== '1';
+                            });
+                            var lastGroupCard = groupCards[groupCards.length - 1];
+                            var nextCard = lastGroupCard && lastGroupCard.nextElementSibling;
+                            if (firstUnpinned) {
+                                this.insertBefore(draggedCard, firstUnpinned);
+                            } else if (nextCard && nextCard !== draggedCard) {
+                                this.insertBefore(draggedCard, nextCard);
+                            } else if (!nextCard) {
+                                this.appendChild(draggedCard);
+                            }
+                        } else if (samePositionCards.length) {
+                            var lastPositionCard = samePositionCards[samePositionCards.length - 1];
+                            var nextPositionCard = lastPositionCard.nextElementSibling;
+                            if (nextPositionCard && nextPositionCard !== draggedCard) {
+                                this.insertBefore(draggedCard, nextPositionCard);
+                            } else if (!nextPositionCard) {
+                                this.appendChild(draggedCard);
+                            }
+                        } else if (groupCards.length) {
+                            var lastGroupCardWithoutPeers = groupCards[groupCards.length - 1];
+                            var nextGroupCard = lastGroupCardWithoutPeers.nextElementSibling;
+                            if (nextGroupCard && nextGroupCard !== draggedCard) {
+                                this.insertBefore(draggedCard, nextGroupCard);
+                            } else if (!nextGroupCard) {
+                                this.appendChild(draggedCard);
+                            }
                         } else {
                             this.appendChild(draggedCard);
                         }
@@ -175,8 +473,10 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                     if (draggedCard) {
                         var targetColumnId = this.dataset.columnid;
                         var cardId = draggedCard.dataset.cardid;
-                        var newPosition = Array.from(this.querySelectorAll('.kanban-card'))
-                            .indexOf(draggedCard);
+                        var groupId = draggedCard.dataset.groupid;
+                        var newPosition = Array.from(this.querySelectorAll('.kanban-card')).filter(function(card) {
+                            return card.dataset.groupid === groupId;
+                        }).indexOf(draggedCard);
 
                         var placeholder = this.querySelector('.empty-column-placeholder');
                         if (placeholder) {
@@ -226,23 +526,11 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                 document.getElementById('card-desc-input').value = '';
                 document.getElementById('card-duedate-input').value = '';
                 document.getElementById('card-url-input').value = '';
-                var groupLeaderBox = document.getElementById('card-group-leader');
-                if (groupLeaderBox) {
-                    groupLeaderBox.querySelectorAll('input[type="checkbox"]').forEach(function(checkbox) {
-                        checkbox.checked = false;
-                    });
-                }
                 attachmentsInput = document.getElementById('card-attachments-input');
                 if (attachmentsInput) {
                     attachmentsInput.value = '';
                 }
-                var assigneeBox = document.getElementById('card-assignee-input');
-                if (assigneeBox) {
-                    Array.from(assigneeBox.querySelectorAll('input[type="checkbox"]')).forEach(function(box) {
-                        box.checked = false;
-                    });
-                }
-                syncGroupLeaderOptions(assigneeBox, groupLeaderBox);
+                resetCreatePicker([], '');
                 if (errorAlert) {
                     errorAlert.classList.add('d-none');
                     errorAlert.innerText = '';
@@ -306,6 +594,70 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                 });
             }
 
+            function updateReviewOption(blocked) {
+                var select = document.getElementById('detail-workflow-state');
+                if (!select) { return; }
+                select.querySelector('option[value="review"]').disabled = blocked;
+                document.getElementById('kb-review-blocked').hidden = !blocked || select.classList.contains('d-none');
+            }
+
+            function refreshCardFiles(cardElement) {
+                var cardId = cardElement.dataset.cardid;
+                var attachmentsEl = document.getElementById('detail-card-attachments');
+                ajax.call([{
+                    methodname: 'mod_kanban_get_card_files',
+                    args: {cardid: parseInt(cardId), cmid: parseInt(cmid)}
+                }])[0].done(function(response) {
+                    if (!attachmentsEl || detailModal.dataset.cardid !== cardId) {
+                        return;
+                    }
+                    var coverSlot = cardElement.querySelector('.kb-cover-slot');
+                    if (coverSlot) {
+                        coverSlot.textContent = '';
+                        var cover = (response.files || []).find(function(file) { return file.iscover; });
+                        if (cover) {
+                            var image = document.createElement('img');
+                            image.className = 'kb-cover';
+                            image.draggable = false;
+                            image.alt = '';
+                            image.src = cover.url;
+                            coverSlot.appendChild(image);
+                        }
+                    }
+                    if (!response.files || !response.files.length) {
+                        attachmentsEl.innerHTML = '<span class="text-muted">' + getString('nofiles') + '</span>';
+                        return;
+                    }
+                    attachmentsEl.innerHTML = response.files.map(function(file) {
+                        var deleteButton = '';
+                        if (file.candelete) {
+                            deleteButton = '<button type="button" class="btn btn-link btn-sm text-danger p-0 ms-2 ' +
+                            'delete-card-file" data-filehash="' + escapeHtml(file.hash) + '" data-cardid="' +
+                            cardId + '" title="' + getString('deletefile') + '"><i class="fa fa-trash"></i></button>';
+                        }
+                        var fileLabel = file.filearea === 'submission_files' ? getString('submissionfile') : getString('taskfile');
+                        var preview = /\.(png|jpe?g|webp)$/i.test(file.filename) ?
+                            '<img class="kb-cover" alt="" loading="lazy" src="' + escapeHtml(file.url) + '">' : '';
+                        if (file.cancover) {
+                            preview += '<button type="button" class="btn btn-sm btn-link p-0 kb-change-cover" ' +
+                                'data-filehash="' + escapeHtml(file.hash) + '" data-remove="' + (file.iscover ? '1' : '0') +
+                                '"><i class="fa fa-picture-o" aria-hidden="true"></i> ' +
+                                escapeHtml(getString(file.iscover ? 'removecover' : 'setcover')) + '</button>';
+                        }
+                        return preview + '<div class="kanban-file-row border-bottom py-2">' +
+                            '<a href="' + escapeHtml(file.url) + '" target="_blank" ' +
+                            'class="kanban-file-name text-primary text-decoration-underline">' +
+                            escapeHtml(file.filename) + '</a><small class="kanban-file-kind text-muted">' +
+                            escapeHtml(fileLabel) + ' (' + (file.size || 0) + ' bytes)</small>' +
+                            '<span class="kanban-file-actions">' + deleteButton + '</span></div>';
+                    }).join('');
+                }).fail(function() {
+                    if (attachmentsEl && detailModal.dataset.cardid === cardId) {
+                        attachmentsEl.innerHTML = '<span class="text-muted">' + getString('fileloaderror') + '</span>';
+                    }
+                });
+            }
+
             function openDetailModal(cardElement, pane) {
                 if (isDragging) {
                     return;
@@ -333,9 +685,15 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                         });
                 }
                 detailModal.dataset.cardid = cardId;
+                detailModal.dataset.modified = cardElement.dataset.timemodifiedraw || '0';
                 document.getElementById('kb-context').textContent = cardElement.dataset.group || '';
-                detailModal.classList.toggle('kb-reviewing', cardElement.dataset.workflowstate === 'review' &&
-                    Boolean(document.getElementById('detail-approve')));
+                var decision = detailModal.querySelector('.kb-decision');
+                var reviewing = cardElement.dataset.confirm === '1' && !!decision;
+                detailModal.classList.toggle('kb-reviewing', reviewing);
+                if (decision) {
+                    decision.hidden = !reviewing;
+                    document.getElementById('kb-review-note').value = '';
+                }
                 selectPane(pane || 'overview');
                 detailModal.querySelector('.modal-body').scrollTop = 0;
                 loadContribution(cardId);
@@ -378,39 +736,7 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                     commentsEl.innerHTML = '<div class="text-danger">' + getString('activityloaderror') + '</div>';
                 });
 
-                ajax.call([{
-                    methodname: 'mod_kanban_get_card_files',
-                    args: {cardid: parseInt(cardId), cmid: parseInt(cmid)}
-                }])[0].done(function(response) {
-                    if (!attachmentsEl || detailModal.dataset.cardid !== cardId) {
-                        return;
-                    }
-                    if (!response.files || !response.files.length) {
-                        attachmentsEl.innerHTML = '<span class="text-muted">' + getString('nofiles') + '</span>';
-                        return;
-                    }
-                    attachmentsEl.innerHTML = response.files.map(function(file) {
-                        var deleteButton = '';
-                        if (file.candelete) {
-                            deleteButton = '<button type="button" class="btn btn-link btn-sm text-danger p-0 ms-2 ' +
-                            'delete-card-file" data-filehash="' + escapeHtml(file.hash) + '" data-cardid="' +
-                            cardId + '" title="' + getString('deletefile') + '"><i class="fa fa-trash"></i></button>';
-                        }
-                        var fileLabel = file.filearea === 'submission_files' ? getString('submissionfile') : getString('taskfile');
-                        var preview = /\.(png|jpe?g|webp)$/i.test(file.filename) ?
-                            '<img class="kb-cover" alt="" loading="lazy" src="' + escapeHtml(file.url) + '">' : '';
-                        return preview + '<div class="kanban-file-row border-bottom py-2">' +
-                            '<a href="' + escapeHtml(file.url) + '" target="_blank" ' +
-                            'class="kanban-file-name text-primary text-decoration-underline">' +
-                            escapeHtml(file.filename) + '</a><small class="kanban-file-kind text-muted">' +
-                            escapeHtml(fileLabel) + ' (' + (file.size || 0) + ' bytes)</small>' +
-                            '<span class="kanban-file-actions">' + deleteButton + '</span></div>';
-                    }).join('');
-                }).fail(function() {
-                    if (attachmentsEl) {
-                        attachmentsEl.innerHTML = '<span class="text-muted">' + getString('fileloaderror') + '</span>';
-                    }
-                });
+                refreshCardFiles(cardElement);
                 var titleEl = cardElement.querySelector('.fw-bold.text-dark');
                 var descEl = cardElement.querySelector('.text-muted.small.text-truncate');
                 var title = titleEl ? titleEl.textContent.trim() : getString('notitle');
@@ -491,6 +817,7 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                 var workflowSelect = document.getElementById('detail-workflow-state');
                 if (workflowSelect) {
                     workflowSelect.value = cardElement.dataset.workflowstate || 'notstarted';
+                    updateReviewOption(cardElement.dataset.reviewblocked === '1');
                 }
                 var submissionInput = document.getElementById('detail-submission-url-input');
                 if (submissionInput) {
@@ -537,6 +864,7 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                     .done(function(data) {
                         if (String(cardId) !== detailModal.dataset.cardid) { return; }
                         currentContribution = data;
+                        updateReviewOption(!data.readyforreview);
                         var approved = data.subtasks.filter(function(work) { return work.status === 'accepted'; }).length;
                         var count = data.subtasks.length;
                         var progress = count ? '<strong>' + approved + '/' + count + ' đã duyệt</strong>' +
@@ -548,10 +876,22 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                                     '</b><br>' + escapeHtml(work.title) + ' · ' + escapeHtml(work.statuslabel) + '</div>';
                             }).join('') : '');
                         var assigneeselect = document.getElementById('detail-subtask-assignee');
+                        var availableAssignees = data.assignees || [];
                         if (assigneeselect) {
-                            assigneeselect.innerHTML = data.canmanagework ? data.members.map(function(m) {
-                                return '<option value="' + m.userid + '">' + escapeHtml(m.name) + '</option>';
-                            }).join('') : '<option value="">Chọn thành viên</option>';
+                            assigneeselect.innerHTML = '<option value="">' +
+                                escapeHtml(getString('memberwork_choose_assignee')) + '</option>' +
+                                availableAssignees.map(function(m) {
+                                    return '<option value="' + m.userid + '">' + escapeHtml(m.name) + '</option>';
+                                }).join('');
+                        }
+                        var createHelp = document.getElementById('detail-subtask-help');
+                        if (createHelp) {
+                            createHelp.textContent = availableAssignees.length
+                                ? getString('memberwork_create_help') : getString('memberwork_no_assignees');
+                        }
+                        var createButton = document.getElementById('detail-subtask-add');
+                        if (createButton) {
+                            createButton.disabled = availableAssignees.length === 0;
                         }
                         var createform = document.getElementById('detail-memberwork-create');
                         if (createform) {
@@ -742,19 +1082,7 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                 }).filter(function(s) {
                     return s !== '';
                 });
-                var editAssigneeBox = document.getElementById('edit-card-assignee-input');
-                if (editAssigneeBox) {
-                    Array.from(editAssigneeBox.querySelectorAll('input[type="checkbox"]')).forEach(function(box) {
-                        box.checked = selectedIds.indexOf(box.value) !== -1;
-                    });
-                }
-                var editLeaderBox = document.getElementById('edit-card-group-leader');
-                if (editLeaderBox) {
-                    editLeaderBox.querySelectorAll('input[type="checkbox"]').forEach(function(checkbox) {
-                        checkbox.checked = checkbox.value === (cardElement.dataset.groupleaderid || '');
-                    });
-                }
-                syncGroupLeaderOptions(editAssigneeBox, editLeaderBox);
+                resetEditPicker(selectedIds, cardElement.dataset.groupleaderid);
                 if (editErrorAlert) {
                     editErrorAlert.classList.add('d-none');
                     editErrorAlert.innerText = '';
@@ -818,6 +1146,10 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                 if (e.key === 'Escape') {
                     if (detailModal && detailModal.classList.contains('show')) {
                         closeDetailModal();
+                    } else if (finalSubmissionModal && finalSubmissionModal.classList.contains('show')) {
+                        closeFinalSubmissionModal();
+                    } else if (groupMembersModal && groupMembersModal.classList.contains('show')) {
+                        closeGroupMembersModal();
                     } else if (columnModal && columnModal.classList.contains('show')) {
                         closeColumnModal();
                     } else if (modal && modal.classList.contains('show')) {
@@ -975,9 +1307,13 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                             cmid: parseInt(cmid, 10),
                             to: 'completed',
                             comment: document.getElementById('kb-review-note').value.trim(),
-                            submissionurl: document.getElementById('detail-submission-url-input').value.trim()
+                            expectedmodified: Number(detailModal.dataset.modified || 0)
                         }
                     }])[0].done(function() {
+                        if (!document.querySelector('.kanban-board-container[data-canmanage="1"]')) {
+                            window.location.reload();
+                            return;
+                        }
                         window.location.href = M.cfg.wwwroot + '/mod/kanban/dashboard.php?id=' +
                             parseInt(cmid, 10) + '&group=' + parseInt(currentGroupId || 0, 10);
                     }).fail(function(error) {
@@ -1057,6 +1393,25 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                     return;
                 }
 
+                var coverButton = e.target.closest && e.target.closest('.kb-change-cover');
+                if (coverButton) {
+                    var coverCardId = detailModal.dataset.cardid;
+                    coverButton.disabled = true;
+                    ajax.call([{
+                        methodname: 'mod_kanban_set_card_cover',
+                        args: {cardid: Number(coverCardId), cmid: Number(cmid),
+                            filehash: coverButton.dataset.filehash, remove: coverButton.dataset.remove === '1'}
+                    }])[0].done(function() {
+                        var card = document.querySelector('.kanban-card[data-cardid="' + coverCardId + '"]');
+                        if (card && detailModal.dataset.cardid === coverCardId) {
+                            refreshCardFiles(card);
+                        }
+                    }).fail(function(error) {
+                        coverButton.disabled = false;
+                        notification.exception(error);
+                    });
+                    return;
+                }
                 var deleteFileBtn = e.target.closest && e.target.closest('.delete-card-file');
                 if (!deleteFileBtn) {
                     return;

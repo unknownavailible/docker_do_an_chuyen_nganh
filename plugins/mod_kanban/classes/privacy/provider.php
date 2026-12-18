@@ -168,7 +168,8 @@ class provider implements
                                 WHERE card.kanbanid = k.id AND (ka.userid = :adjustuser OR ka.setby = :adjusteruser))
                     OR EXISTS (SELECT 1 FROM {files} f
                                 WHERE f.contextid = c.id AND f.component = :filecomponent
-                                  AND (f.filearea = :filearea OR f.filearea = :submissionfilearea)
+                                  AND (f.filearea = :filearea OR f.filearea = :submissionfilearea
+                                       OR f.filearea = :finalsubmissionfilearea)
                                   AND f.userid = :fileuserid
                                   AND f.filename <> :directoryfilename)";
         $params = [
@@ -189,6 +190,7 @@ class provider implements
             'filecomponent' => 'mod_kanban',
             'filearea' => 'card_attachments',
             'submissionfilearea' => 'submission_files',
+            'finalsubmissionfilearea' => 'final_submissions',
             'fileuserid' => $userid,
             'directoryfilename' => '.',
         ];
@@ -253,7 +255,8 @@ class provider implements
                        JOIN {kanban_cards} card ON card.id = kah.cardid WHERE card.kanbanid = :adjusthistorysetbykanbanid
                 UNION SELECT userid FROM {files}
                        WHERE contextid = :filecontextid AND component = :filecomponent
-                         AND (filearea = :filearea OR filearea = :submissionfilearea OR filearea = :memberworkfilearea)
+                         AND (filearea = :filearea OR filearea = :submissionfilearea
+                              OR filearea = :memberworkfilearea OR filearea = :finalsubmissionfilearea)
                          AND filename <> :directoryfilename AND userid > 0";
         $params = [
             'kanbanid' => $cm->instance,
@@ -277,6 +280,7 @@ class provider implements
             'filearea' => 'card_attachments',
             'submissionfilearea' => 'submission_files',
             'memberworkfilearea' => 'member_work_submission',
+            'finalsubmissionfilearea' => 'final_submissions',
             'directoryfilename' => '.',
         ];
         $userlist->add_from_sql('userid', $sql, $params);
@@ -461,7 +465,7 @@ class provider implements
             }
 
             $fs = get_file_storage();
-            foreach (['card_attachments', 'submission_files'] as $filearea) {
+            foreach (['card_attachments', 'submission_files', 'final_submissions'] as $filearea) {
                 foreach (
                     $fs->get_area_files(
                         $context->id,
@@ -709,7 +713,8 @@ class provider implements
         $files = $DB->get_records_select(
             'files',
             'contextid = :contextid AND component = :component
-                AND (filearea = :filearea OR filearea = :submissionfilearea OR filearea = :memberworkfilearea)
+                AND (filearea = :filearea OR filearea = :submissionfilearea
+                     OR filearea = :memberworkfilearea OR filearea = :finalsubmissionfilearea)
                 AND userid = :userid AND filename <> :directoryfilename',
             [
                 'contextid' => $context->id,
@@ -717,6 +722,7 @@ class provider implements
                 'filearea' => 'card_attachments',
                 'submissionfilearea' => 'submission_files',
                 'memberworkfilearea' => 'member_work_submission',
+                'finalsubmissionfilearea' => 'final_submissions',
                 'userid' => $userid,
                 'directoryfilename' => '.',
             ],
@@ -735,7 +741,8 @@ class provider implements
             'userid',
             null,
             'contextid = :contextid AND component = :component
-                AND (filearea = :filearea OR filearea = :submissionfilearea OR filearea = :memberworkfilearea)
+                AND (filearea = :filearea OR filearea = :submissionfilearea
+                     OR filearea = :memberworkfilearea OR filearea = :finalsubmissionfilearea)
                 AND userid = :userid AND filename = :directoryfilename',
             [
                 'contextid' => $context->id,
@@ -743,6 +750,7 @@ class provider implements
                 'filearea' => 'card_attachments',
                 'submissionfilearea' => 'submission_files',
                 'memberworkfilearea' => 'member_work_submission',
+                'finalsubmissionfilearea' => 'final_submissions',
                 'userid' => $userid,
                 'directoryfilename' => '.',
             ]

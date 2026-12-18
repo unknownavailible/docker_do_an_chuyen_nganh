@@ -67,11 +67,33 @@ final class workspace_test extends \advanced_testcase {
     public function test_navigation_respects_dashboard_access(): void {
         global $OUTPUT;
         $this->resetAfterTest();
-        $data = ['cmid' => 42, 'dashboard_url' => '/dashboard.php?id=42'];
+        $data = ['cmid' => 42, 'dashboard_url' => '/dashboard.php?id=42', 'teacher_dashboard_url' => '/teacher_dashboard.php'];
         $html = $OUTPUT->render_from_template('mod_kanban/navigation', $data);
         $this->assertStringNotContainsString('/dashboard.php', $html);
+        $this->assertStringNotContainsString('/teacher_dashboard.php', $html);
         $data['can_view_dashboard'] = true;
         $html = $OUTPUT->render_from_template('mod_kanban/navigation', $data);
         $this->assertStringContainsString('/dashboard.php?id=42', $html);
+        $this->assertStringContainsString('/teacher_dashboard.php', $html);
+    }
+
+    public function test_new_actions_keep_board_filters_and_review_queue(): void {
+        global $OUTPUT;
+        $this->resetAfterTest();
+        $html = $OUTPUT->render_from_template('mod_kanban/board', [
+            'show_group_members' => true,
+            'has_final_submission_access' => true,
+            'can_submit_final' => true,
+            'final_submission_actions' => [['groupid' => 8, 'label' => 'Submit', 'is_complete' => true]],
+            'columns' => [['reviewqueue' => true, 'cards' => [
+                ['id' => 7, 'groupid' => 8, 'is_pinned' => true, 'can_pin' => true],
+            ]]],
+        ]);
+        foreach (['btn-toggle-card-pin', 'kanban-card-pinned', 'btn-view-group-members',
+                'data-final-submission-groupid="8"', 'data-kanban-filter="soon"', 'kb-review'] as $marker) {
+            $this->assertStringContainsString($marker, $html);
+        }
+        $this->assertStringNotContainsString('kanban-card-list', $html);
+        $this->assertStringNotContainsString('[[', $html);
     }
 }

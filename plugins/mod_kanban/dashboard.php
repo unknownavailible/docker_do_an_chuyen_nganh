@@ -64,7 +64,7 @@ $PAGE->set_url('/mod/kanban/dashboard.php', ['id' => $cm->id]);
 $PAGE->set_title(get_string('dashboard', 'mod_kanban') . ' - ' . format_string($kanban->name));
 $PAGE->set_heading(format_string($course->fullname));
 $PAGE->set_context($context);
-$PAGE->requires->css(new moodle_url('/mod/kanban/styles.css', ['v' => '2026121703']));
+$PAGE->requires->css(new moodle_url('/mod/kanban/styles.css', ['v' => '2026121800']));
 
 $requestedgroup = optional_param('group', 0, PARAM_INT);
 $canaccessallgroups = has_capability('moodle/site:accessallgroups', $context);
@@ -618,9 +618,10 @@ $templatecontext = [
 ];
 
 echo $OUTPUT->header();
-echo $OUTPUT->render_from_template('mod_kanban/navigation', [
+echo $OUTPUT->render_from_template('mod_kanban/navigation', \mod_kanban\local\board_team::navigation($cm, (int)$groupfilter) + [
     'groupmenu' => groups_print_activity_menu($cm, $PAGE->url, true),
     'kanbanname' => format_string($kanban->name), 'cmid' => $cm->id, 'dashboardactive' => true,
+    'teacher_dashboard_url' => (new moodle_url('/mod/kanban/teacher_dashboard.php'))->out(),
     'can_view_dashboard' => true, 'dashboard_url' => (new moodle_url('/mod/kanban/dashboard.php', ['id' => $cm->id]))->out(),
 ]);
 echo html_writer::link(

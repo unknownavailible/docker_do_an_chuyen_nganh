@@ -1,0 +1,66 @@
+<div class="mb-3 kb-picker">
+    <div class="kb-picker-head">
+    <label for="{{picker_prefix}}card-assignee-search" class="form-label fw-semibold">{{#str}}cardassignee, mod_kanban{{/str}} <span class="text-danger">*</span></label>
+    <small class="text-muted" aria-live="polite">{{#str}}picker_selected, mod_kanban{{/str}} <b data-tally></b></small>
+    </div>
+    <div class="kanban-assignee-search mb-2">
+        <i class="fa fa-search" aria-hidden="true"></i>
+        <input type="search" class="form-control" id="{{picker_prefix}}card-assignee-search" placeholder="{{#str}}searchstudents, mod_kanban{{/str}}" autocomplete="off">
+    </div>
+    <div class="kb-picker-chips">
+        <button type="button" data-scope="all" aria-pressed="true">{{#str}}filterall, mod_kanban{{/str}}</button>
+        <button type="button" data-scope="yes" aria-pressed="false">{{#str}}picker_selected, mod_kanban{{/str}} (<span data-yes></span>)</button>
+        <button type="button" data-scope="no" aria-pressed="false">{{#str}}picker_unselected, mod_kanban{{/str}} (<span data-no></span>)</button>
+    </div>
+    {{#picker_has_groups}}
+    <select class="form-select form-select-sm mb-1" data-team aria-label="{{#str}}picker_group, mod_kanban{{/str}}">
+        <option value="">{{#str}}kb_allgroups, mod_kanban{{/str}}</option>
+        {{#picker_groups_list}}<option value="{{id}}">{{name}}</option>{{/picker_groups_list}}
+        <option value="none">{{#str}}picker_nogroup, mod_kanban{{/str}}</option>
+    </select>
+    {{/picker_has_groups}}
+    <div class="kb-picker-bulk">
+        <label><input type="checkbox" data-all> {{#str}}picker_all, mod_kanban{{/str}} (<span data-matches></span>)</label>
+        <button type="button" data-clear>{{#str}}picker_clear, mod_kanban{{/str}}</button>
+    </div>
+    <div class="kanban-assignee-list border rounded p-2 bg-white" id="{{picker_prefix}}card-assignee-input">
+        {{#assignee_members}}
+            <div class="form-check" data-groups="{{picker_groups}}">
+                <input class="form-check-input" type="checkbox" value="{{id}}" id="{{picker_prefix}}assignee-{{id}}">
+                <label class="form-check-label" for="{{picker_prefix}}assignee-{{id}}">
+                    <svg class="kb-person" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+                        <circle cx="12" cy="7" r="4.25"/>
+                        <path d="M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2"/>
+                    </svg>
+                    <svg class="kb-person-selected" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="currentColor">
+                        <circle cx="9" cy="6.5" r="4.5"/>
+                        <path d="M1 20v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1Z"/>
+                        <path d="M19 4v6M16 7h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                        <circle cx="18.5" cy="18.5" r="5" stroke="#e5efff"/>
+                        <path d="m16.3 18.5 1.5 1.5 3-3" fill="none" stroke="white" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                    <span>{{fullname}}</span>
+                </label>
+            </div>
+        {{/assignee_members}}
+        <small class="text-muted" data-empty hidden>{{#str}}picker_empty, mod_kanban{{/str}}</small>
+        {{^assignee_members}}
+            <div class="text-muted small">{{#str}}noassignee, mod_kanban{{/str}}</div>
+        {{/assignee_members}}
+    </div>
+    <div class="form-text small text-muted">{{#str}}cardassignee_help, mod_kanban{{/str}}</div>
+</div>
+
+<div class="mb-3">
+    <label class="form-label fw-semibold">{{#str}}group_leader, mod_kanban{{/str}} <span class="text-danger">*</span></label>
+    <div class="kanban-assignee-list border rounded p-2 bg-white" id="{{picker_prefix}}card-group-leader">
+        <small class="text-muted" data-leader-empty>{{#str}}picker_leader, mod_kanban{{/str}}</small>
+        {{#assignee_members}}
+            <div class="form-check">
+                <input class="form-check-input" type="radio" name="{{picker_prefix}}card-group-leader-choice" value="{{id}}" id="{{picker_prefix}}group-leader-{{id}}">
+                <label class="form-check-label" for="{{picker_prefix}}group-leader-{{id}}">{{fullname}}</label>
+            </div>
+        {{/assignee_members}}
+    </div>
+    <div class="form-text small text-muted">{{#str}}group_leader_help, mod_kanban{{/str}}</div>
+</div>

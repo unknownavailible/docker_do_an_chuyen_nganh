@@ -1,0 +1,109 @@
+<?php
+// This file is part of Moodle - https://moodle.org/
+use mod_kanban\local\board_team;
+
+require_once(__DIR__ . '/../../config.php');
+require_once(__DIR__ . '/lib.php');
+
+$id = required_param('id', PARAM_INT);
+$groupid = optional_param('groupid', 0, PARAM_INT);
+$deadline = optional_param('mode', 'team', PARAM_ALPHA) === 'deadline';
+$cm = get_coursemodule_from_id('kanban', $id, 0, false, MUST_EXIST);
+$course = get_course($cm->course);
+require_login($course, false, $cm);
+$context = context_module::instance($id);
+require_capability('mod/kanban:view', $context);
+kanban_require_single_group_membership($cm);
+$board = $DB->get_record('kanban', ['id' => $cm->instance], '*', MUST_EXIST);
+$teacher = has_capability('mod/kanban:managecards', $context);
+$back = new moodle_url('/mod/kanban/view.php', ['id' => $id]);
+$nav = board_team::navigation($cm, $groupid);
+$title = $deadline ? get_string('setboarddeadline', 'mod_kanban') : $nav['teamtitle'];
+$PAGE->requires->css(new moodle_url('/mod/kanban/styles.css', ['v' => '2026121805']));
+$PAGE->set_url('/mod/kanban/team.php', ['id' => $id, 'groupid' => $groupid, 'mode' => $deadline ? 'deadline' : 'team']);
+$PAGE->set_context($context);
+$PAGE->set_title($title);
+$PAGE->set_heading(format_string($course->fullname));
+$PAGE->set_pagelayout('incourse');
+$PAGE->requires->js_call_amd('mod_kanban/team', 'init');
+$data = [
+    'id' => $id, 'sesskey' => sesskey(), 'back' => $back->out(false), 'title' => $title,
+    'board' => format_string($board->name), 'teacher' => $teacher, 'groupid' => $groupid,
+    'locked' => board_team::locked($board, $context), 'deadline' => $deadline,
+];
+$readonly = !$teacher && !$nav['teamleader'];
+if ($groupid && !kanban_user_has_group_access($cm, $groupid, $context)) {
+    throw new moodle_exception('teamdenied', 'mod_kanban');
+}
+if ($groupid && $DB->record_exists('groups', ['id' => $groupid, 'courseid' => $course->id])) {
+    $data['groupname'] = format_string(groups_get_group_name($groupid));
+}
+if ($deadline) {
+    require_capability('mod/kanban:managecards', $context);
+    $zone = core_date::get_user_timezone_object();
+    $data['zone'] = $zone->getName();
+    $data['time'] = $board->boarddeadline ?
+        (new DateTimeImmutable('@'.$board->boarddeadline))->setTimezone($zone)->format('Y-m-d\TH:i') : '';
+    if (data_submitted()) {
+        require_sesskey();
+        $value = required_param('deadline', PARAM_RAW_TRIMMED);
+        $date = DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', $value, $zone);
+        if ($value !== '' && (!$date || $date->format('Y-m-d\TH:i') !== $value || $date->getTimestamp() <= 0)) {
+            throw new moodle_exception('teamtimeerror', 'mod_kanban');
+        }
+        board_team::set_deadline($cm, $value === '' ? 0 : $date->getTimestamp());
+        redirect($back);
+    }
+} else if ($readonly) {
+    if (data_submitted()) {
+        throw new moodle_exception('teamdenied', 'mod_kanban');
+    }
+    $data['readonly'] = true;
+    $data['people'] = board_team::members($cm, $groupid);
+    $data['count'] = count($data['people']);
+} else {
+    $groups = groups_get_activity_groupmode($cm) ? groups_get_all_groups($course->id,
+        has_capability('moodle/site:accessallgroups', $context) ? 0 : $USER->id, $cm->groupingid) : [];
+    if ($teacher && $groups) {
+        foreach ($groups as $g) {
+            $data['groups'][] = ['name' => format_string($g->name), 'selected' => $groupid === (int)$g->id,
+                'url' => (new moodle_url('/mod/kanban/team.php', ['id' => $id, 'groupid' => $g->id]))->out(false)];
+        }
+    }
+    if ($groups && !$groupid) {
+        $data['choosegroup'] = true;
+    } else {
+        $users = board_team::roster($cm, $groupid);
+        if (data_submitted()) {
+            require_sesskey();
+            $ok = board_team::save($cm, $groupid, $teacher ? required_param('leader', PARAM_INT) : (int)$USER->id,
+                optional_param_array('members', [], PARAM_INT), $teacher ? optional_param('teamlimit', 0, PARAM_INT) : null);
+            redirect($PAGE->url, get_string($ok ? 'teamsaved' : 'teamnosend', 'mod_kanban'), null,
+                $ok ? \core\output\notification::NOTIFY_SUCCESS : \core\output\notification::NOTIFY_WARNING);
+        }
+        $roles = $DB->get_records_menu('kanban_members', ['kanbanid' => $board->id, 'groupid' => $groupid],
+            '', 'userid,student_role');
+        $data['unassigned'] = !array_intersect_key(array_intersect($roles, ['leader']), $users);
+        $data['count'] = count(array_intersect_key(array_intersect($roles, ['leader', 'member']), $users));
+        foreach ($users as $user) {
+            $role = $roles[$user->id] ?? '';
+            $data['people'][] = ['uid' => $user->id, 'name' => fullname($user),
+                'leader' => $role === 'leader', 'member' => in_array($role, ['leader', 'member'], true)];
+        }
+    }
+}
+if (!$deadline && (!$readonly || !empty($data['people']))) {
+    $data['limit'] = (int)$DB->get_field('kanban_members', 'teamlimit', [
+        'kanbanid' => $board->id, 'groupid' => $groupid, 'student_role' => 'leader',
+    ]);
+    $data['limited'] = $data['limit'] > 0;
+}
+echo $OUTPUT->header();
+echo $OUTPUT->render_from_template('mod_kanban/navigation', $nav + [
+    'kanbanname' => format_string($board->name), 'cmid' => $id, 'teamactive' => !$deadline,
+    'can_view_dashboard' => has_capability('mod/kanban:viewdashboard', $context),
+    'dashboard_url' => (new moodle_url('/mod/kanban/dashboard.php', ['id' => $id, 'group' => $groupid]))->out(false),
+    'teacher_dashboard_url' => (new moodle_url('/mod/kanban/teacher_dashboard.php'))->out(false),
+]);
+echo $OUTPUT->render_from_template('mod_kanban/team', $data);
+echo $OUTPUT->footer();

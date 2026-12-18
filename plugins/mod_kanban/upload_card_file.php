@@ -37,6 +37,7 @@ require_login($course, false, $cm);
 require_sesskey();
 $context = context_module::instance($cm->id);
 $kanban = $DB->get_record('kanban', ['id' => $cm->instance], '*', MUST_EXIST);
+\mod_kanban\local\board_team::require_open($kanban, $context);
 $card = kanban_validate_and_get_card($cardid, $cm, $kanban, 'mod/kanban:updateprogress');
 
 if ($kind === 'task') {

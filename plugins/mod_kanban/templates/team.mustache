@@ -1,0 +1,81 @@
+<section class="card p-4 mx-auto my-3" style="max-width: 48rem">
+    {{#groupname}}<small class="text-muted">{{groupname}}</small>{{/groupname}}
+    <h2 class="h4 mb-3">{{title}}</h2>
+    <div class="d-flex flex-wrap gap-2 mb-2">
+        {{#groups}}<a class="btn btn-sm {{#selected}}btn-primary{{/selected}}{{^selected}}btn-outline-primary{{/selected}}" href="{{url}}">{{name}}</a>{{/groups}}
+    </div>
+    {{#locked}}<p class="alert alert-warning">{{#str}}boardclosed, mod_kanban{{/str}}</p>{{/locked}}
+    {{#choosegroup}}<p>{{#str}}teamchoosegroup, mod_kanban{{/str}}</p>{{/choosegroup}}
+    {{#readonly}}
+        {{#count}}<div class="mb-2 text-muted">{{#str}}teamsize, mod_kanban{{/str}} · {{count}}{{#limited}} / {{limit}}{{/limited}}</div>{{/count}}
+        <ul class="list-group list-group-flush">
+            {{#people}}
+            <li class="list-group-item d-flex justify-content-between align-items-center">
+                <span>{{name}}</span>
+                {{#leader}}<span class="badge bg-primary"><i class="fa fa-star"></i> {{#str}}boardleader, mod_kanban{{/str}}</span>{{/leader}}
+                {{^leader}}<small class="text-muted">{{#str}}teammember, mod_kanban{{/str}}</small>{{/leader}}
+            </li>
+            {{/people}}
+        </ul>
+        {{^count}}<p class="alert alert-info">{{#str}}noteam, mod_kanban{{/str}}</p>{{/count}}
+    {{/readonly}}
+    {{^readonly}}
+    <form method="post" action="{{config.wwwroot}}/mod/kanban/team.php">
+        <input type="hidden" name="id" value="{{id}}">
+        <input type="hidden" name="groupid" value="{{groupid}}">
+        <input type="hidden" name="sesskey" value="{{sesskey}}">
+        {{#deadline}}
+            <input type="hidden" name="mode" value="deadline">
+            <label for="board-deadline">{{#str}}boarddeadline, mod_kanban{{/str}} ({{zone}})</label>
+            <input class="form-control" id="board-deadline" type="datetime-local" name="deadline" value="{{time}}">
+            <p class="small text-muted mt-2">{{#str}}boardtimehint, mod_kanban{{/str}}</p>
+        {{/deadline}}
+        {{^deadline}}{{^choosegroup}}
+            <p>{{#teacher}}{{#str}}teamhint, mod_kanban{{/str}}{{/teacher}}{{^teacher}}{{#str}}teamroster, mod_kanban{{/str}}{{/teacher}}</p>
+            <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
+                <strong>{{#str}}teamsize, mod_kanban{{/str}} · <span id="kb-team-count">{{count}}</span>{{#limited}} / {{limit}}{{/limited}}</strong>
+                {{#teacher}}
+                    <label class="mb-0 small" for="kb-limit">{{#str}}teamcap, mod_kanban{{/str}}</label>
+                    <input type="number" id="kb-limit" style="width:6rem" name="teamlimit" class="form-control form-control-sm" min="0" required value="{{limit}}">
+                {{/teacher}}
+            </div>
+            <div class="kb-picker-chips">
+                {{#teacher}}<button type="button" data-team-filter="all">{{#str}}filterall, mod_kanban{{/str}}</button>{{/teacher}}
+                <button type="button" data-team-filter="members">{{#str}}teamonly, mod_kanban{{/str}}</button>
+                {{^locked}}<button type="button" data-team-filter="free">{{#teacher}}{{#str}}teamunassigned, mod_kanban{{/str}}{{/teacher}}{{^teacher}}<i class="fa fa-plus"></i> {{#str}}teamadd, mod_kanban{{/str}}{{/teacher}}</button>{{/locked}}
+            </div>
+            <input type="search" id="kb-team-query" class="form-control mb-3" aria-label="{{#str}}searchstudents, mod_kanban{{/str}}" placeholder="{{#str}}searchstudents, mod_kanban{{/str}}">
+            <fieldset data-cap="{{limit}}" {{#locked}}disabled{{/locked}}>
+                <small id="kb-over-limit" class="text-danger" hidden>{{#str}}teamfull, mod_kanban{{/str}}</small>
+                {{#teacher}}<label><input name="leader" type="radio" value="0" {{#unassigned}}checked{{/unassigned}}> {{#str}}teamnone, mod_kanban{{/str}}</label>{{/teacher}}
+                <div style="max-height: 45vh; overflow:auto">
+                    <table class="table table-hover">
+                        <thead><tr><th>{{#str}}teamstudent, mod_kanban{{/str}}</th><th>{{#str}}boardleader, mod_kanban{{/str}}</th><th>{{#str}}teammember, mod_kanban{{/str}}</th></tr></thead>
+                        <tbody>
+                        {{#people}}
+                            <tr data-student="{{name}}">
+                                <td><label for="kb-member-{{uid}}">{{name}}</label></td>
+                                <td>{{#teacher}}<input type="radio" name="leader" aria-label="{{#str}}boardleader, mod_kanban{{/str}} {{name}}" value="{{uid}}" {{#leader}}checked{{/leader}}>{{/teacher}}
+                                    {{^teacher}}{{#leader}}<i class="fa fa-star text-primary"></i>{{/leader}}{{/teacher}}</td>
+                                <td>
+                                    <input type="checkbox" name="members[]" id="kb-member-{{uid}}" value="{{uid}}" {{#member}}checked{{/member}}>
+                                    {{^teacher}}{{^leader}}<label class="small mb-0" for="kb-member-{{uid}}">
+                                        <span data-remove-member>{{#str}}teamremove, mod_kanban{{/str}}</span>
+                                        <span data-add-member>{{#str}}teamadd, mod_kanban{{/str}}</span>
+                                    </label>{{/leader}}{{/teacher}}
+                                </td>
+                            </tr>
+                        {{/people}}
+                        </tbody>
+                    </table>
+                    <p id="kb-team-empty" hidden>{{#str}}picker_empty, mod_kanban{{/str}}</p>
+                </div>
+            </fieldset>
+        {{/choosegroup}}{{/deadline}}
+        <div class="mt-3">
+            {{^locked}}{{^choosegroup}}<button class="btn btn-primary" type="submit">{{#str}}savechanges, core{{/str}}</button>{{/choosegroup}}{{/locked}}
+            <a href="{{back}}" class="btn btn-outline-secondary">{{#str}}back, core{{/str}}</a>
+        </div>
+    </form>
+    {{/readonly}}
+</section>

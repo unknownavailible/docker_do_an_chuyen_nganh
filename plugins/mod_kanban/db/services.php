@@ -61,6 +61,13 @@ $functions = [
         'type'        => 'write',
         'ajax'        => true,
     ],
+    'mod_kanban_toggle_card_pin' => [
+        'classname' => 'mod_kanban\\external\\card_api',
+        'methodname' => 'toggle_card_pin',
+        'description' => 'Ghim hoặc bỏ ghim thẻ Kanban',
+        'type' => 'write',
+        'ajax' => true,
+    ],
     // 2. Service tạo thẻ công việc mới
     'mod_kanban_create_card' => [
         'classname'   => 'mod_kanban\external\card_api',
@@ -110,6 +117,13 @@ $functions = [
         'methodname' => 'get_card_files',
         'description' => 'Lấy danh sách file đính kèm của thẻ',
         'type' => 'read',
+        'ajax' => true,
+    ],
+    'mod_kanban_set_card_cover' => [
+        'classname' => 'mod_kanban\\external\\card_api',
+        'methodname' => 'set_card_cover',
+        'description' => 'Select or remove the card cover',
+        'type' => 'write',
         'ajax' => true,
     ],
     'mod_kanban_delete_card_file' => [

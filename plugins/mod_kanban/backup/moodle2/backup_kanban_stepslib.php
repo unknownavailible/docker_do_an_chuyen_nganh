@@ -35,7 +35,7 @@ class backup_kanban_activity_structure_step extends backup_activity_structure_st
      */
     protected function define_structure() {
         $kanban = new backup_nested_element('kanban', ['id'], [
-            'course', 'assignmentid', 'contrib_w_subtask', 'contrib_w_time', 'contrib_w_activity',
+            'course', 'assignmentid', 'boarddeadline', 'sharedwork', 'finalsubmissionpolicy', 'contrib_w_subtask', 'contrib_w_time', 'contrib_w_activity',
             'contrib_show_students', 'contrib_silent_days', 'creatorid', 'name', 'intro', 'introformat',
             'timecreated', 'timemodified',
         ]);
@@ -48,7 +48,7 @@ class backup_kanban_activity_structure_step extends backup_activity_structure_st
         $cards = new backup_nested_element('cards');
         $card = new backup_nested_element('card', ['id'], [
             'kanbanid', 'columnid', 'groupid', 'creatorid', 'title', 'description', 'assigned_to', 'group_leaderid',
-            'duedate', 'sortorder', 'time_allocated', 'time_spent', 'task_url',
+            'duedate', 'sortorder', 'coverkey', 'pinned', 'time_allocated', 'time_spent', 'task_url',
             'submission_url', 'workflow_state', 'submittedby', 'submittedtime', 'reviewedby',
             'reviewedtime', 'revisioncount', 'priority', 'timecreated', 'timemodified',
         ]);
@@ -58,7 +58,7 @@ class backup_kanban_activity_structure_step extends backup_activity_structure_st
 
         $members = new backup_nested_element('members');
         $member = new backup_nested_element('member', ['id'], [
-            'kanbanid', 'userid', 'groupid', 'student_role', 'self_evaluation', 'is_evaluated',
+            'kanbanid', 'userid', 'groupid', 'teamlimit', 'student_role', 'self_evaluation', 'is_evaluated',
         ]);
 
         $comments = new backup_nested_element('comments');
@@ -130,6 +130,7 @@ class backup_kanban_activity_structure_step extends backup_activity_structure_st
         $card->annotate_files('mod_kanban', 'card_attachments', 'id');
         $card->annotate_files('mod_kanban', 'submission_files', 'id');
         $subtask->annotate_files('mod_kanban', 'member_work_submission', 'id');
+        $card->annotate_files('mod_kanban', 'final_submissions', 'groupid');
 
         return $this->prepare_activity_structure($kanban);
     }

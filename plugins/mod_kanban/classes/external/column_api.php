@@ -243,6 +243,7 @@ class column_api extends external_api {
         if ($kanbanid && (int)$kanbanid !== (int)$kanban->id) {
             throw new moodle_exception('invalidrecord');
         }
+        \mod_kanban\local\board_team::require_open($kanban, $context);
         return [$cm, $kanban];
     }
 

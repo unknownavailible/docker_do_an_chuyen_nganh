@@ -247,3 +247,79 @@
     .kb-metrics i {font-size: 1.3rem}
     .kb-tabs a {font-size: .85rem}
 }
+
+.kb-tabs {flex-wrap: wrap}
+.kanban-card-pinned{border-top:2px solid var(--kb-accent)}
+.kanban-card-pin-indicator{display:inline-flex;align-items:center;color:var(--kb-accent);font-size:.76rem}
+.kanban-card-pin-indicator[hidden]{display:none}
+.btn-toggle-card-pin{width:24px;color:var(--kb-muted);text-align:center}
+.btn-toggle-card-pin:hover,.btn-toggle-card-pin.text-primary{color:var(--kb-accent)!important}
+.kanban-assignee-search{position:relative}
+.kanban-assignee-search>i{position:absolute;left:.8rem;top:50%;z-index:2;transform:translateY(-50%);color:var(--kb-muted)}
+.kanban-assignee-search .form-control{height:42px;padding-left:2.35rem;border-color:var(--kb-line);border-radius:9px;background:#fff}
+.kanban-assignee-search .form-control:focus{border-color:#86b7e5;box-shadow:0 0 0 .2rem rgba(23,105,170,.12)}
+.kanban-final-submit-action{display:flex;justify-content:flex-end;align-items:center;gap:.85rem;margin:1.15rem 0;padding:1rem 1.15rem;border:1px solid #cfe4d5;border-radius:12px;background:#f3faf5}
+.kanban-final-submit-action .btn{min-height:42px;padding:.55rem 1.1rem;border-radius:9px;font-weight:700;box-shadow:0 4px 12px rgba(25,115,75,.14)}
+.kanban-final-submit-buttons{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.5rem}
+.kanban-final-submission-files{padding:.9rem 1.1rem;border:1px solid var(--kb-line);border-radius:11px;background:#fff}
+@media(max-width:575.98px){.kanban-final-submit-action{align-items:stretch;flex-direction:column}.kanban-final-submit-buttons{display:grid;grid-template-columns:1fr}.kanban-final-submit-action .btn{width:100%}}
+.kanban-term-filter{display:flex;align-items:center;gap:.75rem;max-width:520px;padding:.9rem 1rem;border:1px solid var(--kb-line);border-radius:11px;background:#fff}
+.kanban-term-filter .form-label{margin:0;white-space:nowrap}
+.kanban-term-filter .form-select{max-width:270px}
+.kanban-term-summary,.kanban-term-course-stats{display:flex;flex-wrap:wrap;gap:.45rem .8rem;color:var(--kb-muted);font-size:.82rem}
+.kanban-term-course{padding:1rem 1.15rem;border-bottom:1px solid var(--kb-line)}
+.kanban-term-course:last-child{border-bottom:0}
+.kanban-term-course-header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem 1rem}
+.kanban-term-board-list{display:grid;gap:.45rem;margin:.75rem 0 0;padding:0;list-style:none}
+.kanban-term-board-list li{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .7rem;padding:.55rem .7rem;border-radius:8px;background:#f7fafc}
+.kanban-term-board-list li>a:first-child{font-weight:600}
+.kanban-term-course-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.15rem .75rem;max-height:320px;overflow:auto}
+.kanban-term-course-option{display:flex;align-items:flex-start;gap:.35rem;margin:0;padding:.4rem;border-radius:6px}
+.kanban-term-course-option:hover{background:#f2f7fa}
+.kanban-managed-term{padding:1rem 1.15rem;border-bottom:1px solid var(--kb-line)}
+.kanban-managed-term:last-child{border-bottom:0}
+@media(max-width:767.98px){.kanban-term-filter{align-items:stretch;flex-direction:column}.kanban-term-filter .form-select{max-width:none}.kanban-term-course-options{grid-template-columns:1fr}.kanban-term-course-header{align-items:flex-start;flex-direction:column}}
+
+/* Create and edit card pickers. Keep the native checkbox for keyboard and form behaviour. */
+:is(#card-assignee-input, #edit-card-assignee-input) .form-check {position:relative; padding:0; margin:0}
+:is(#card-assignee-input, #edit-card-assignee-input) .form-check-input {
+    position:absolute; width:1px; height:1px; margin:0; clip-path:inset(50%); overflow:hidden;
+}
+:is(#card-assignee-input, #edit-card-assignee-input) .form-check-label {
+    display:flex; align-items:center; gap:.55rem; min-height:40px; padding:.45rem .6rem;
+    margin:0; border-radius:7px; color:#16233b; cursor:pointer; overflow-wrap:anywhere;
+}
+:is(#card-assignee-input, #edit-card-assignee-input) svg {flex:none; color:#77808d}
+:is(#card-assignee-input, #edit-card-assignee-input) .kb-person-selected,
+:is(#card-assignee-input, #edit-card-assignee-input) :checked + label .kb-person {display:none}
+:is(#card-assignee-input, #edit-card-assignee-input) :checked + label {background:#e5efff; font-weight:600}
+:is(#card-assignee-input, #edit-card-assignee-input) :checked + label .kb-person-selected {display:block; color:#1266d9}
+:is(#card-assignee-input, #edit-card-assignee-input) :focus-visible + label {outline:2px solid #1266d9; outline-offset:-2px}
+
+.kb-picker-head, .kb-picker-bulk, .kb-picker-chips {
+    display:flex; align-items:center; flex-wrap:wrap; gap:.35rem; margin-bottom:.45rem;
+}
+.kb-picker-head, .kb-picker-bulk {justify-content:space-between}
+.kb-picker-head label, .kb-picker-bulk label {margin:0}
+.kb-picker-head b, .kb-picker-bulk button {color:#125ac8}
+.kb-picker-chips button, .kb-picker-bulk {font-size:.78rem}
+.kb-picker-chips button {
+    padding:.25rem .55rem; border:1px solid #d6e1f1; border-radius:99px;
+    background:white; color:#344763; line-height:1.4;
+}
+.kb-picker-chips button:hover {background:#edf4ff}
+.kb-picker-chips button[aria-pressed="true"] {background:#1559e9; border-color:#1559e9; color:white}
+.kb-picker-bulk label {display:flex; align-items:center; gap:.3rem; cursor:pointer}
+.kb-picker-bulk input {accent-color:#1559e9}
+.kb-picker-bulk button {border:0; background:transparent; padding:.2rem 0}
+.kb-picker-bulk button:disabled {color:#738197; cursor:default}
+.kb-picker [hidden], .kanban-assignee-list [hidden] {display:none!important}
+.kb-picker select {width:100%; max-width:100%}
+#page-mod-kanban-team [data-student][hidden] {display:none!important}
+#page-mod-kanban-team [data-student] label {cursor:pointer; margin-bottom:0}
+#page-mod-kanban-team [data-student] input {accent-color:#1559e9}
+#page-mod-kanban-team [data-student]:has(:checked) {background:#f3f7ff}
+#page-mod-kanban-team [data-student] input:checked + label [data-add-member],
+#page-mod-kanban-team [data-student] input:not(:checked) + label [data-remove-member] {display:none}
+#page-mod-kanban-team [data-remove-member] {color:#b42333}
+#page-mod-kanban-team [data-add-member] {color:#1559e9}

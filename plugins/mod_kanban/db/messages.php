@@ -25,6 +25,11 @@
 defined('MOODLE_INTERNAL') || die();
 
 $messageproviders = [
+    'teamappointed' => [
+        'capability' => 'mod/kanban:view',
+        'defaults' => ['popup' => MESSAGE_PERMITTED + MESSAGE_DEFAULT_LOGGEDIN + MESSAGE_DEFAULT_LOGGEDOFF,
+            'email' => MESSAGE_DISALLOWED],
+    ],
     'groupsubmitted' => [
         'capability' => 'mod/kanban:managecards',
         'defaults' => ['popup' => MESSAGE_PERMITTED, 'email' => MESSAGE_PERMITTED],

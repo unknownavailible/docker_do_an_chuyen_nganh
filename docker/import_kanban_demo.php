@@ -1,0 +1,157 @@
+<?php
+// CLI only. Pass the user and task CSV paths, then --apply. Never removes existing data.
+if (PHP_SAPI !== 'cli') {
+    exit;
+}
+define('CLI_SCRIPT', true);
+require '/var/www/html/config.php';
+require_once $CFG->dirroot . '/user/lib.php';
+require_once $CFG->dirroot . '/course/lib.php';
+require_once $CFG->dirroot . '/course/modlib.php';
+require_once $CFG->dirroot . '/group/lib.php';
+require_once $CFG->dirroot . '/mod/kanban/lib.php';
+$CFG->noemailever = true;
+$admin = get_admin();
+\core\session\manager::set_user($admin);
+
+function demo_rows(string $path): Generator {
+    $fp = fopen($path, 'rb');
+    if (fread($fp, 3) !== "\xEF\xBB\xBF") {
+        rewind($fp);
+    }
+    $keys = fgetcsv($fp, 0, ',', '"', '');
+    while ($row = fgetcsv($fp, 0, ',', '"', '')) {
+        if ($row !== [null]) {
+            yield array_combine($keys, $row);
+        }
+    }
+    fclose($fp);
+}
+
+$users = $projects = $courses = $enrolled = [];
+foreach (demo_rows($argv[1]) as $row) {
+    $name = $row['username'];
+    if (!$name || isset($users[$name]) || $DB->record_exists('user', ['username' => $name]) ||
+            $DB->record_exists('user', ['email' => $row['email'], 'deleted' => 0])) {
+        throw new Exception('Duplicate or missing account');
+    }
+    $users[$name] = $row;
+    foreach ([1, 2, 3] as $i) {
+        $code = $row['course'.$i];
+        if ($code !== '') {
+            if ($row['role'.$i] !== 'student') {
+                throw new Exception('Expected student role');
+            }
+            $enrolled[$code][$name] = true;
+        }
+    }
+}
+foreach (demo_rows($argv[2]) as $row) {
+    $code = $row['course_shortname'];
+    $project = $row['project_id'];
+    $task = $row['task_id'];
+    $child = $row['small_task_id'];
+    if (!isset($enrolled[$code][$row['assignee_username']]) || isset($projects[$code][$project][$task][$child])) {
+        throw new Exception('Invalid assignment or duplicate child task');
+    }
+    $courses[$code] = $row['course_name'];
+    $projects[$code][$project][$task][$child] = $row;
+}
+foreach ($enrolled as $code => $members) {
+    if (!isset($courses[$code]) || $DB->record_exists('course', ['shortname' => $code])) {
+        throw new Exception('Missing or existing course: '.$code);
+    }
+}
+if (!$users || !$projects || ($argv[3] ?? '') !== '--apply') {
+    exit("Preflight only. Use --apply to import.\n");
+}
+$now = time();
+$role = $DB->get_field('role', 'id', ['shortname' => 'student'], MUST_EXIST);
+$manual = enrol_get_plugin('manual');
+$ids = [];
+foreach ($users as $name => $row) {
+    $user = array_intersect_key($row, array_flip(['username', 'password', 'firstname', 'lastname', 'email']));
+    $ids[$name] = user_create_user((object)($user + [
+        'auth' => 'manual', 'confirmed' => 1, 'mnethostid' => $CFG->mnet_localhost_id,
+    ]), true, false);
+}
+$year = (int)date('Y') - (date('n') < 8 ? 1 : 0);
+$term = ['name' => date('n') >= 8 || date('n') == 1 ? 'Học kỳ 1' : 'Học kỳ 2',
+    'academicyear' => $year . '-' . ($year + 1)];
+$termid = $DB->get_field('kanban_terms', 'id', $term) ?: $DB->insert_record('kanban_terms',
+    $term + ['sortorder' => 1, 'timecreated' => $now, 'timemodified' => $now]);
+foreach ($projects as $code => $boards) {
+    $course = create_course((object)['fullname' => $courses[$code], 'shortname' => $code,
+        'category' => 1, 'format' => 'topics', 'visible' => 1, 'groupmode' => SEPARATEGROUPS,
+        'startdate' => $now - 14 * DAYSECS, 'enddate' => 0]);
+    $DB->insert_record('kanban_term_courses', ['courseid' => $course->id, 'termid' => $termid]);
+    $enrol = $DB->get_record('enrol', ['courseid' => $course->id, 'enrol' => 'manual'], '*', MUST_EXIST);
+    // A learner may work on multiple boards but must belong to a single group per course.
+    $group = groups_create_group((object)['courseid' => $course->id, 'name' => 'Lớp '.$code]);
+    foreach ($enrolled[$code] as $name => $_) {
+        $manual->enrol_user($enrol, $ids[$name], $role);
+        groups_add_member($group, $ids[$name]);
+    }
+    foreach ($boards as $project => $tasks) {
+        $first = reset($tasks);
+        $title = reset($first)['project_name'];
+        $module = add_moduleinfo((object)[
+            'modulename' => 'kanban', 'module' => $DB->get_field('modules', 'id', ['name' => 'kanban'], MUST_EXIST),
+            'course' => $course->id, 'section' => 0, 'name' => $title, 'introformat' => FORMAT_HTML,
+            'intro' => 'Dữ liệu mẫu · '.s($project), 'visible' => 1, 'groupmode' => SEPARATEGROUPS,
+            'finalsubmissionpolicy' => 'leader', 'sharedwork' => 0,
+        ], $course);
+        $board = $module->instance;
+        $columns = $DB->get_records_menu('kanban_columns', ['kanbanid' => $board], '', 'statekey,id');
+        $position = 0;
+        foreach ($tasks as $task => $children) {
+            $first = reset($children);
+            $assignees = array_values(array_unique(array_map(fn($r) => $ids[$r['assignee_username']], $children)));
+            $leader = $assignees[0];
+            // Synthetic workflow examples. Preserve every original child assignment.
+            $state = $project === 'PROJ01' || $position < 2 ? 'completed' :
+                ($position === 2 ? 'review' : ($position < 6 ? 'inprogress' : 'notstarted'));
+            $done = $state === 'completed';
+            $submitted = $done || $state === 'review';
+            $due = $now + ($done ? -2 : ($position === 3 ? -1 : ($position === 4 ? 1 : $position + 1))) * DAYSECS;
+            $card = $DB->insert_record('kanban_cards', [
+                'kanbanid' => $board, 'columnid' => $columns[$state === 'review' ? 'inprogress' : $state],
+                'groupid' => $group, 'creatorid' => $admin->id, 'title' => $first['task_name'],
+                'description' => 'Dữ liệu mẫu · '.$project.' · '.$task, 'assigned_to' => $leader,
+                'group_leaderid' => $leader, 'duedate' => $due, 'sortorder' => $position,
+                'priority' => $position === 3 ? 'high' : ($position > 6 ? 'low' : 'medium'),
+                'pinned' => $position === 3, 'workflow_state' => $state,
+                'submittedby' => $submitted ? $leader : 0, 'submittedtime' => $submitted ? $now - 4 * DAYSECS : 0,
+                'reviewedby' => $done ? $admin->id : 0, 'reviewedtime' => $done ? $now - 3 * DAYSECS : 0,
+                'timecreated' => $now - 10 * DAYSECS, 'timemodified' => $now,
+            ]);
+            kanban_set_card_assignees($card, $assignees);
+            kanban_log_card_change($card, 'created', 'Nhập dữ liệu mẫu từ CSV');
+            foreach (array_values($children) as $index => $child) {
+                $uid = $ids[$child['assignee_username']];
+                $status = $submitted ? 'accepted' : ($state === 'inprogress' && !$index ? 'submitted' : 'inprogress');
+                $sent = $status !== 'inprogress';
+                $DB->insert_record('kanban_card_subtasks', [
+                    'cardid' => $card, 'title' => $child['small_task_name'], 'assigneeid' => $uid,
+                    'description' => 'Dữ liệu mẫu · '.$child['small_task_id'], 'sortorder' => $index,
+                    'status' => $status, 'done' => (int)$submitted, 'donebyid' => $submitted ? $leader : 0,
+                    'donetime' => $submitted ? $now - 5 * DAYSECS : 0, 'duedate' => $due,
+                    'timecreated' => $now - 9 * DAYSECS, 'submittedbyid' => $sent ? $uid : 0,
+                    'submittedtime' => $sent ? $now - 6 * DAYSECS : 0,
+                    'submissioncontent' => $sent ? 'Minh họa · '.$child['small_task_name'] : '',
+                    'reviewedbyid' => $submitted ? $leader : 0, 'reviewedtime' => $submitted ? $now - 5 * DAYSECS : 0,
+                ]);
+            }
+            if ($submitted) {
+                get_file_storage()->create_file_from_string([
+                    'contextid' => context_module::instance($module->coursemodule)->id,
+                    'component' => 'mod_kanban', 'filearea' => 'submission_files', 'itemid' => $card,
+                    'filepath' => '/', 'filename' => 'bao-cao-mau.txt', 'userid' => $leader,
+                ], "Báo cáo minh họa · ".$title."\n".implode("\n", array_column($children, 'small_task_name')));
+            }
+            $position++;
+        }
+    }
+    rebuild_course_cache($course->id, true);
+    echo $code.' '.count($boards)." boards\n";
+}

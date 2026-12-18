@@ -63,6 +63,9 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
         $oldid = $data->id;
         $data->course = $this->get_courseid();
         $data->creatorid = $this->map_userid($data->creatorid);
+        $data->boarddeadline = empty($data->boarddeadline) ? 0 : $this->apply_date_offset($data->boarddeadline);
+        $data->sharedwork = $data->sharedwork ?? 0;
+        $data->finalsubmissionpolicy = $data->finalsubmissionpolicy ?? 'leader';
         if (!empty($data->assignmentid)) {
             $assign = $DB->get_record('assign', ['id' => (int)$data->assignmentid, 'course' => $data->course]);
             $data->assignmentid = $assign ? (int)$assign->id : 0;
@@ -97,6 +100,10 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
         $oldid = $data->id;
         $data->kanbanid = $this->get_new_parentid('kanban');
         $data->columnid = $this->get_mappingid('kanban_column', $data->columnid);
+        $oldgroupid = (int)$data->groupid;
+        if ($oldgroupid && $this->map_groupid($oldgroupid)) {
+            $this->set_mapping('kanban_final_group', $oldgroupid, $this->map_groupid($oldgroupid), true);
+        }
         $data->groupid = $this->map_groupid($data->groupid);
         $data->assigned_to = $this->map_userid($data->assigned_to);
         $data->group_leaderid = $this->map_userid($data->group_leaderid ?? 0);
@@ -258,6 +265,9 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
      */
     protected function after_execute() {
         $this->add_related_files('mod_kanban', 'intro', null);
+        $this->add_related_files('mod_kanban', 'member_work_submission', 'kanban_subtask');
+        $this->add_related_files('mod_kanban', 'final_submissions', 'kanban_final_group');
+        $this->add_related_files('mod_kanban', 'final_submissions', null, null, 0);
         $this->add_related_files('mod_kanban', 'card_attachments', 'kanban_card');
         $this->add_related_files('mod_kanban', 'submission_files', 'kanban_card');
     }

@@ -81,6 +81,7 @@ class card_api extends \core_external\external_api {
         // Sesskey do framework (lib/ajax/service.php) kiểm tra; không gọi ở đây để WS token hoạt động.
 
         $kanban = $DB->get_record('kanban', ['id' => $cm->instance], '*', MUST_EXIST);
+        \mod_kanban\local\board_team::require_open($kanban, $context);
         $card = kanban_validate_and_get_card($params['cardid'], $cm, $kanban, 'mod/kanban:updateprogress');
         if (!kanban_can_update_card_progress($card, $cm, $context)) {
             throw new \required_capability_exception($context, 'mod/kanban:updateprogress', 'nopermissions', '');
@@ -90,6 +91,9 @@ class card_api extends \core_external\external_api {
         $oldcolumnid = (int)$card->columnid;
         $workflowcolumns = kanban_get_workflow_column_ids($kanban->id);
         $oldworkflowstate = $card->workflow_state ?? 'notstarted';
+        if (($targetcolumn->statekey ?? '') === 'review' && !kanban_ready_for_review($card->id)) {
+            throw new \moodle_exception('reviewblocked', 'mod_kanban');
+        }
         if (
             $oldcolumnid !== (int)$targetcolumn->id &&
                 kanban_is_done_column($targetcolumn, $kanban->id) &&
@@ -108,6 +112,19 @@ class card_api extends \core_external\external_api {
             ]);
         }
         $card->columnid = $params['targetcolumnid'];
+        $card->workflow_state = $oldworkflowstate;
+        if ($workflowcolumns) {
+            if ((int)$targetcolumn->id === (int)$workflowcolumns['todo']) {
+                $card->workflow_state = 'notstarted';
+            } else if ((int)$targetcolumn->id === (int)$workflowcolumns['done']) {
+                $card->workflow_state = 'completed';
+            } else if (
+                (int)$targetcolumn->id === (int)$workflowcolumns['inprogress'] ||
+                (int)$targetcolumn->id === (int)$workflowcolumns['review']
+            ) {
+                $card->workflow_state = 'inprogress';
+            }
+        }
         $card->timemodified = time();
         $DB->update_record('kanban_cards', $card);
 
@@ -116,12 +133,20 @@ class card_api extends \core_external\external_api {
             'kanbanid' => $kanban->id,
             'columnid' => $targetcolumn->id,
             'groupid' => (int)$card->groupid,
-        ], 'sortorder ASC, id ASC');
+        ], 'pinned DESC, sortorder ASC, id ASC');
         unset($siblings[$card->id]);
         $ordered = array_values($siblings);
         $position = (int)$params['newposition'];
-        if ($position < 0 || $position > count($ordered)) {
-            $position = count($ordered);
+        $pinnedcount = count(array_filter($ordered, function ($sibling) {
+            return !empty($sibling->pinned);
+        }));
+        if ($position < 0) {
+            $position = !empty($card->pinned) ? $pinnedcount : count($ordered);
+        }
+        if (!empty($card->pinned)) {
+            $position = max(0, min($position, $pinnedcount));
+        } else {
+            $position = max($pinnedcount, min($position, count($ordered)));
         }
         array_splice($ordered, $position, 0, [$card]);
         $order = 0;
@@ -135,7 +160,7 @@ class card_api extends \core_external\external_api {
                 'kanbanid' => $kanban->id,
                 'columnid' => $oldcolumnid,
                 'groupid' => (int)$card->groupid,
-            ], 'sortorder ASC, id ASC');
+            ], 'pinned DESC, sortorder ASC, id ASC');
             $order = 0;
             foreach ($oldsiblings as $oldsibling) {
                 $DB->set_field('kanban_cards', 'sortorder', $order, ['id' => $oldsibling->id]);
@@ -168,7 +193,11 @@ class card_api extends \core_external\external_api {
         kanban_log_card_change($card->id, 'moved', get_string('history_moved', 'mod_kanban', format_string($targetcolumn->title)));
         kanban_notify_card_assignees($card, $cm, 'updated');
 
-        return ['status' => true, 'message' => get_string('msg_card_moved', 'mod_kanban')];
+        return [
+            'status' => true,
+            'workflowstate' => $card->workflow_state,
+            'message' => get_string('msg_card_moved', 'mod_kanban'),
+        ];
     }
 
     /**
@@ -177,7 +206,69 @@ class card_api extends \core_external\external_api {
     public static function move_card_returns() {
         return new \core_external\external_single_structure([
             'status' => new \core_external\external_value(PARAM_BOOL, 'Kết quả'),
+            'workflowstate' => new \core_external\external_value(PARAM_ALPHA, 'Trạng thái workflow mới', VALUE_DEFAULT, ''),
             'message' => new \core_external\external_value(PARAM_TEXT, 'Thông báo'),
+        ]);
+    }
+
+    /**
+     * Define parameters for toggling a card's pinned state.
+     *
+     * @return \core_external\external_function_parameters
+     */
+    public static function toggle_card_pin_parameters() {
+        return new \core_external\external_function_parameters([
+            'cardid' => new \core_external\external_value(PARAM_INT, 'Card ID'),
+            'cmid' => new \core_external\external_value(PARAM_INT, 'Course module ID'),
+        ]);
+    }
+
+    /**
+     * Pin or unpin a card for every viewer of its column.
+     *
+     * @param int $cardid Card ID.
+     * @param int $cmid Course module ID.
+     * @return array Pin status.
+     */
+    public static function toggle_card_pin($cardid, $cmid) {
+        global $DB;
+
+        $params = self::validate_parameters(self::toggle_card_pin_parameters(), [
+            'cardid' => $cardid,
+            'cmid' => $cmid,
+        ]);
+        $cm = get_coursemodule_from_id('kanban', $params['cmid'], 0, false, MUST_EXIST);
+        $course = get_course($cm->course);
+        require_login($course, false, $cm);
+        $context = \context_module::instance($cm->id);
+        self::validate_context($context);
+        require_capability('mod/kanban:updateprogress', $context);
+
+        $kanban = $DB->get_record('kanban', ['id' => $cm->instance], '*', MUST_EXIST);
+        \mod_kanban\local\board_team::require_open($kanban, $context);
+        $card = kanban_validate_and_get_card($params['cardid'], $cm, $kanban, 'mod/kanban:updateprogress');
+        if (!kanban_can_update_card_progress($card, $cm, $context)) {
+            throw new \required_capability_exception($context, 'mod/kanban:updateprogress', 'nopermissions', '');
+        }
+
+        $card->pinned = empty($card->pinned) ? 1 : 0;
+        $card->timemodified = time();
+        $DB->update_record('kanban_cards', $card);
+        $action = $card->pinned ? 'history_card_pinned' : 'history_card_unpinned';
+        kanban_log_card_change($card->id, $card->pinned ? 'pinned' : 'unpinned', get_string($action, 'mod_kanban'));
+
+        return ['status' => true, 'pinned' => (bool)$card->pinned];
+    }
+
+    /**
+     * Return the pinned-state response structure.
+     *
+     * @return \core_external\external_single_structure
+     */
+    public static function toggle_card_pin_returns() {
+        return new \core_external\external_single_structure([
+            'status' => new \core_external\external_value(PARAM_BOOL),
+            'pinned' => new \core_external\external_value(PARAM_BOOL),
         ]);
     }
 
@@ -559,17 +650,23 @@ class card_api extends \core_external\external_api {
         );
 
         $result = [];
+        $writable = !\mod_kanban\local\board_team::locked($kanban, $context);
+        $firstimage = self::first_task_image($context, $card);
         foreach ($files as $file) {
             if ($file->is_directory()) {
                 continue;
             }
+            $image = self::is_cover_image($file);
+            $iscover = $image && self::is_current_cover($card, $file, $firstimage);
             $result[] = [
+                'iscover' => $iscover,
+                'cancover' => $writable && $image && kanban_can_choose_cover($card, $cm, $context, $file->get_filearea(), $iscover),
                 'id' => $file->get_id(),
                 'filename' => $file->get_filename(),
                 'size' => $file->get_filesize(),
                 'hash' => $file->get_pathnamehash(),
                 'filearea' => $file->get_filearea(),
-                'candelete' => kanban_can_delete_card_file($card, $file, $cm, $context),
+                'candelete' => $writable && kanban_can_delete_card_file($card, $file, $cm, $context),
                 'url' => \moodle_url::make_pluginfile_url(
                     $context->id,
                     'mod_kanban',
@@ -597,11 +694,75 @@ class card_api extends \core_external\external_api {
                     'size' => new \core_external\external_value(PARAM_INT, 'Kích thước file'),
                     'hash' => new \core_external\external_value(PARAM_TEXT, 'Hash file'),
                     'filearea' => new \core_external\external_value(PARAM_ALPHAEXT, 'File area'),
+                    'iscover' => new external_value(PARAM_BOOL),
+                    'cancover' => new external_value(PARAM_BOOL),
                     'candelete' => new \core_external\external_value(PARAM_BOOL, 'May current user delete'),
                     'url' => new \core_external\external_value(PARAM_URL, 'URL file'),
                 ])
             ),
         ]);
+    }
+
+    private static function first_task_image($context, $card): int {
+        global $DB;
+        if (!empty($card->coverkey)) {
+            return 0;
+        }
+        return (int)$DB->get_field_sql("SELECT MIN(id) FROM {files}
+            WHERE contextid = ? AND component = 'mod_kanban' AND filearea = 'card_attachments'
+              AND itemid = ? AND mimetype IN ('image/jpeg', 'image/png', 'image/webp')",
+            [$context->id, $card->id]);
+    }
+
+    private static function is_cover_image($file): bool {
+        return in_array($file->get_mimetype(), ['image/jpeg', 'image/png', 'image/webp'], true);
+    }
+
+    private static function is_current_cover($card, $file, int $firstimage): bool {
+        return empty($card->coverkey) ? (int)$file->get_id() === $firstimage :
+            kanban_cover_matches($card, $file->get_filearea(), $file->get_filepath(), $file->get_filename());
+    }
+
+    public static function set_card_cover_parameters() {
+        return new external_function_parameters([
+            'cardid' => new external_value(PARAM_INT),
+            'cmid' => new external_value(PARAM_INT),
+            'filehash' => new external_value(PARAM_ALPHANUM),
+            'remove' => new external_value(PARAM_BOOL),
+        ]);
+    }
+
+    public static function set_card_cover($cardid, $cmid, $filehash, $remove) {
+        global $DB;
+        $params = self::validate_parameters(self::set_card_cover_parameters(), compact('cardid', 'cmid', 'filehash', 'remove'));
+        $cm = get_coursemodule_from_id('kanban', $params['cmid'], 0, false, MUST_EXIST);
+        require_login(get_course($cm->course), false, $cm);
+        $context = \context_module::instance($cm->id);
+        self::validate_context($context);
+        $kanban = $DB->get_record('kanban', ['id' => $cm->instance], '*', MUST_EXIST);
+        \mod_kanban\local\board_team::require_open($kanban, $context);
+        $card = kanban_validate_and_get_card($params['cardid'], $cm, $kanban, 'mod/kanban:view');
+        $file = get_file_storage()->get_file_by_hash($params['filehash']);
+        if (!$file || $file->is_directory() || $file->get_component() !== 'mod_kanban' ||
+                (int)$file->get_contextid() !== (int)$context->id || (int)$file->get_itemid() !== (int)$card->id ||
+                !in_array($file->get_filearea(), ['card_attachments', 'submission_files'], true) ||
+                !self::is_cover_image($file)) {
+            throw new \moodle_exception('filenotfound', 'error');
+        }
+        if (!kanban_can_choose_cover($card, $cm, $context, $file->get_filearea(), $params['remove'])) {
+            throw new \required_capability_exception($context, 'mod/kanban:managecards', 'nopermissions', '');
+        }
+        if ($params['remove'] && !self::is_current_cover($card, $file, self::first_task_image($context, $card))) {
+            throw new \moodle_exception('error_conflict', 'mod_kanban');
+        }
+        $key = $params['remove'] ? 'none' :
+            kanban_cover_key($file->get_filearea(), $file->get_filepath(), $file->get_filename());
+        $DB->set_field('kanban_cards', 'coverkey', $key, ['id' => $card->id]);
+        return true;
+    }
+
+    public static function set_card_cover_returns() {
+        return new external_value(PARAM_BOOL);
     }
 
     /**
@@ -630,6 +791,7 @@ class card_api extends \core_external\external_api {
         // Sesskey do framework (lib/ajax/service.php) kiểm tra; không gọi ở đây để WS token hoạt động.
 
         $kanban = $DB->get_record('kanban', ['id' => $cm->instance], '*', MUST_EXIST);
+        \mod_kanban\local\board_team::require_open($kanban, $context);
         $card = kanban_validate_and_get_card($params['cardid'], $cm, $kanban, 'mod/kanban:updateprogress');
 
         $fs = get_file_storage();
@@ -646,6 +808,10 @@ class card_api extends \core_external\external_api {
         }
 
         $file->delete();
+        $DB->set_field('kanban_cards', 'coverkey', null, [
+            'id' => $card->id,
+            'coverkey' => kanban_cover_key($file->get_filearea(), $file->get_filepath(), $file->get_filename()),
+        ]);
         return ['status' => true, 'message' => get_string('msg_file_deleted', 'mod_kanban')];
     }
 
@@ -845,6 +1011,7 @@ class card_api extends \core_external\external_api {
         require_capability('mod/kanban:updateprogress', $context);
         // Sesskey do framework (lib/ajax/service.php) kiểm tra; không gọi ở đây để WS token hoạt động.
         $kanban = $DB->get_record('kanban', ['id' => $cm->instance], '*', MUST_EXIST);
+        \mod_kanban\local\board_team::require_open($kanban, $context);
         $card = kanban_validate_and_get_card($params['cardid'], $cm, $kanban, 'mod/kanban:updateprogress');
         if (!kanban_can_update_card_progress($card, $cm, $context)) {
             throw new \required_capability_exception($context, 'mod/kanban:updateprogress', 'nopermissions', '');
@@ -914,6 +1081,7 @@ class card_api extends \core_external\external_api {
         self::validate_context($context);
         require_capability('mod/kanban:updateprogress', $context);
         $kanban = $DB->get_record('kanban', ['id' => $cm->instance], '*', MUST_EXIST);
+        \mod_kanban\local\board_team::require_open($kanban, $context);
         $card = kanban_validate_and_get_card($params['cardid'], $cm, $kanban, 'mod/kanban:updateprogress');
         if (!kanban_can_submit_group_work($card, $cm, $context)) {
             throw new \required_capability_exception($context, 'mod/kanban:updateprogress', 'nopermissions', '');
@@ -926,6 +1094,10 @@ class card_api extends \core_external\external_api {
         // Completion is a teacher approval. Learners submit for review instead.
         if ($params['workflowstate'] === 'completed' && !has_capability('mod/kanban:managecards', $context)) {
             throw new \required_capability_exception($context, 'mod/kanban:managecards', 'nopermissions', '');
+        }
+
+        if ($params['workflowstate'] === 'review' && !kanban_ready_for_review($card->id)) {
+            throw new \moodle_exception('reviewblocked', 'mod_kanban');
         }
 
         // Keep the workflow label and the board column in sync.
@@ -1026,6 +1198,7 @@ class card_api extends \core_external\external_api {
         require_capability('mod/kanban:updateprogress', $context);
 
         $kanban = $DB->get_record('kanban', ['id' => $cm->instance], '*', MUST_EXIST);
+        \mod_kanban\local\board_team::require_open($kanban, $context);
         $card = kanban_validate_and_get_card($params['cardid'], $cm, $kanban, 'mod/kanban:updateprogress');
 
         $updated = \mod_kanban\local\workflow_service::apply_transition(
@@ -1206,21 +1379,22 @@ class card_api extends \core_external\external_api {
         $isteacher = self::is_teacher_viewer($context);
         $leader = self::is_group_leader($card, $context);
         $canviewallwork = $isteacher || $leader;
-        $studentmode = (int)($kanban->contrib_show_students ?? 1);
         if ($teacher || $canview) {
             if (!has_capability('mod/kanban:viewcontribution', $context)) {
                 throw new \required_capability_exception($context, 'mod/kanban:viewcontribution', 'nopermissions', '');
             }
         }
+        $shared = !empty($kanban->sharedwork);
+        $studentmode = (int)($kanban->contrib_show_students ?? 1);
         if (!$isteacher && !$leader && ($studentmode === 0 || ($studentmode === 1 && !$member))) {
             throw new \required_capability_exception($context, 'mod/kanban:viewcontribution', 'nopermissions', '');
         }
         $subtasks = array_values($DB->get_records('kanban_card_subtasks', ['cardid' => $card->id], 'sortorder, id'));
-        if ($isteacher) {
+        if (!$shared && $isteacher) {
             $subtasks = array_values(array_filter($subtasks, function ($work) {
                 return $work->status === 'accepted';
             }));
-        } else if (!$leader) {
+        } else if (!$shared && !$leader) {
             // Students only receive the deliverable assigned to them, never the group's full split.
             $subtasks = array_values(array_filter($subtasks, function ($work) use ($USER) {
                 return (int)$work->assigneeid === (int)$USER->id;
@@ -1230,7 +1404,7 @@ class card_api extends \core_external\external_api {
             return (int)$work->id;
         }, $subtasks);
         $messagesbywork = [];
-        if ($subtaskids && !$isteacher) {
+        if ($subtaskids && ($shared || !$isteacher)) {
             [$workinsql, $workparams] = $DB->get_in_or_equal($subtaskids, SQL_PARAMS_NAMED, 'workmsg');
             $messages = $DB->get_records_select(
                 'kanban_member_work_messages',
@@ -1253,6 +1427,10 @@ class card_api extends \core_external\external_api {
             $activities = array_filter($activities, function ($activity) use ($USER) {
                 return (int)$activity->userid === (int)$USER->id;
             });
+        }
+        $cardassigneeids = kanban_get_card_assignee_ids($card->id);
+        if (!$cardassigneeids && !empty($card->assigned_to)) {
+            $cardassigneeids = [(int)$card->assigned_to];
         }
         $assigneeids = $canviewallwork ? kanban_get_card_member_ids($card) : [(int)$USER->id];
         $adjustments = $DB->get_records(
@@ -1287,6 +1465,7 @@ class card_api extends \core_external\external_api {
         }, $activities);
         $userids = array_values(array_unique(array_filter(array_merge(
             $assigneeids,
+            $cardassigneeids,
             $subtaskuserids,
             $adjusterids,
             $activityuserids
@@ -1343,8 +1522,21 @@ class card_api extends \core_external\external_api {
                 'submitted' => (int)$deliverables['submitted'], 'revision' => (int)$deliverables['revision'],
             ];
         }
-        $canreviewwork = $leader;
-        $canmanagework = $leader;
+        if (!$shared) {
+            $cardassigneeids = $leader ? kanban_get_card_member_ids($card) : [];
+        }
+        $cardassignees = [];
+        foreach ($cardassigneeids as $uid) {
+            $user = $users[$uid] ?? null;
+            $cardassignees[] = [
+                'userid' => (int)$uid,
+                'name' => $user ? fullname($user) : get_string('deleteduser'),
+            ];
+        }
+        $writable = !\mod_kanban\local\board_team::locked($kanban, $context);
+        $canreviewwork = $writable && $leader;
+        $canmanagework = $writable && ($leader || ($shared && $teacher));
+        $cancreatework = $writable && ($canmanagework || ($shared && $member));
         $subtaskdata = [];
         foreach ($subtasks as $subtask) {
             $assignedtoyou = (int)$subtask->assigneeid === (int)$USER->id;
@@ -1359,7 +1551,7 @@ class card_api extends \core_external\external_api {
             );
             foreach ($workfiles as $file) {
                 $files[] = ['name' => $file->get_filename(), 'hash' => $file->get_pathnamehash(),
-                    'canremove' => $assignedtoyou && in_array($subtask->status, ['inprogress', 'revision'], true),
+                    'canremove' => $writable && $assignedtoyou && in_array($subtask->status, ['inprogress', 'revision'], true),
                     'url' => \moodle_url::make_pluginfile_url(
                         $context->id,
                         'mod_kanban',
@@ -1382,17 +1574,18 @@ class card_api extends \core_external\external_api {
                 'submissioncontent' => $subtask->submissioncontent ?? '', 'submissionurl' => $subtask->submissionurl ?? '',
                 'submittedby' => $submitter ? fullname($submitter) : '', 'submittedtime' => (int)$subtask->submittedtime,
                 'reviewedby' => $reviewer ? fullname($reviewer) : '', 'reviewedtime' => (int)$subtask->reviewedtime,
-                'reviewcomment' => $isteacher ? '' : ($subtask->reviewcomment ?? ''), 'files' => $files,
-                'messages' => $isteacher ? [] : array_map(function ($message) use ($users, $USER) {
+                'reviewcomment' => (!$shared && $isteacher) ? '' : ($subtask->reviewcomment ?? ''), 'files' => $files,
+                'messages' => array_map(function ($message) use ($users, $USER) {
                     $author = $users[(int)$message->userid] ?? null;
                     return ['author' => $author ? fullname($author) : get_string('deleteduser'),
                         'message' => $message->message, 'timecreated' => (int)$message->timecreated,
                         'mine' => (int)$message->userid === (int)$USER->id];
                 }, $messagesbywork[(int)$subtask->id] ?? []),
-                'canedit' => $assignedtoyou && in_array($subtask->status, ['inprogress', 'revision'], true),
-                'cansubmit' => $assignedtoyou && in_array($subtask->status, ['inprogress', 'revision'], true),
+                'canedit' => $writable && $assignedtoyou && in_array($subtask->status, ['inprogress', 'revision'], true),
+                'cansubmit' => $writable && $assignedtoyou && in_array($subtask->status, ['inprogress', 'revision'], true),
                 'canreview' => $canreviewwork && in_array($subtask->status, ['submitted', 'accepted'], true),
-                'cancomment' => !$isteacher && ($assignedtoyou || $canreviewwork),
+                'cancomment' => $writable && ($shared ? ($member || $leader || $isteacher)
+                    : (!$isteacher && ($assignedtoyou || $canreviewwork))),
                 'canmanage' => $canmanagework,
             ];
         }
@@ -1424,11 +1617,12 @@ class card_api extends \core_external\external_api {
         return [
             'hasdata' => (bool)($subtasks || $activities || $adjustments || $adjusthistory),
             'members' => $members,
+            'assignees' => $cardassignees,
             'subtasks' => $subtaskdata,
             'activities' => $activitydata,
             'adjusthistory' => $adjusthistorydata,
             'canmanage' => has_capability('mod/kanban:adjustcontribution', $context),
-            'canmanagework' => $canmanagework];
+            'readyforreview' => kanban_ready_for_review($card->id), 'canmanagework' => $cancreatework];
     }
     /**
      * Define the return structure for member contribution evidence.
@@ -1445,6 +1639,9 @@ class card_api extends \core_external\external_api {
             'adjustedby' => new external_value(PARAM_TEXT), 'adjustedtime' => new external_value(PARAM_INT),
             'accepted' => new external_value(PARAM_INT), 'submitted' => new external_value(PARAM_INT),
             'revision' => new external_value(PARAM_INT),
+        ]);
+        $assignee = new external_single_structure([
+            'userid' => new external_value(PARAM_INT), 'name' => new external_value(PARAM_TEXT),
         ]);
         $subtask = new external_single_structure([
             'id' => new external_value(PARAM_INT), 'title' => new external_value(PARAM_TEXT),
@@ -1478,9 +1675,11 @@ class card_api extends \core_external\external_api {
         ]);
         return new external_single_structure([
             'hasdata' => new external_value(PARAM_BOOL), 'members' => new external_multiple_structure($member),
+            'assignees' => new external_multiple_structure($assignee),
             'subtasks' => new external_multiple_structure($subtask),
             'activities' => new external_multiple_structure($activity),
             'adjusthistory' => new external_multiple_structure($adjusthistory),
+            'readyforreview' => new external_value(PARAM_BOOL),
             'canmanage' => new external_value(PARAM_BOOL), 'canmanagework' => new external_value(PARAM_BOOL),
         ]);
     }
@@ -1501,7 +1700,7 @@ class card_api extends \core_external\external_api {
     }
 
     /**
-     * Create or update a member deliverable assigned by the group leader.
+     * Create a child task as a group member, leader, or teacher; only leaders and teachers may update one.
      *
      * @param int $cardid The Kanban card ID.
      * @param int $cmid The course module ID.
@@ -1514,16 +1713,25 @@ class card_api extends \core_external\external_api {
      */
     public static function save_subtask($cardid, $cmid, $subtaskid, $title, $assigneeid, $description = '', $duedate = 0) {
         global $DB, $USER;
-        [$cm, $context, $kanban, $card, $teacher] = self::contribution_context((int)$cardid, (int)$cmid);
+        [$cm, $context, $kanban, $card, $teacher, $member] = self::contribution_context((int)$cardid, (int)$cmid);
+        \mod_kanban\local\board_team::require_open($kanban, $context);
         require_capability('mod/kanban:updateprogress', $context);
         $isleader = self::is_group_leader($card, $context);
-        if (!$isleader) {
+        $shared = !empty($kanban->sharedwork);
+        $canmanagework = $isleader || ($shared && $teacher);
+        $assignees = kanban_get_card_assignee_ids($card->id);
+        if (!$assignees && !empty($card->assigned_to)) {
+            $assignees = [(int)$card->assigned_to];
+        }
+        if (!$shared) {
+            $assignees = kanban_get_card_member_ids($card);
+        }
+        if ((!$canmanagework && (!$shared || !$member)) || (!$canmanagework && (int)$subtaskid > 0)) {
             throw new \required_capability_exception($context, 'mod/kanban:updateprogress', 'nopermissions', '');
         }
-        $assignees = kanban_get_card_member_ids($card);
         $title = trim($title);
         if ($title === '' || !in_array((int)$assigneeid, array_map('intval', $assignees), true)) {
-            throw new \invalid_parameter_exception('A title and a member of the card group are required.');
+            throw new \invalid_parameter_exception('A title and a parent-card assignee are required.');
         }
         $record = (object)[
             'cardid' => $card->id, 'title' => $title, 'assigneeid' => (int)$assigneeid,
@@ -1597,6 +1805,7 @@ class card_api extends \core_external\external_api {
         global $DB, $USER;
         $subtask = $DB->get_record('kanban_card_subtasks', ['id' => (int)$subtaskid], '*', MUST_EXIST);
         [$cm, $context, $kanban, $card] = self::contribution_context((int)$subtask->cardid, (int)$cmid);
+        \mod_kanban\local\board_team::require_open($kanban, $context);
         require_capability('mod/kanban:updateprogress', $context);
         if (
             self::is_teacher_viewer($context) || (int)$subtask->assigneeid !== (int)$USER->id ||
@@ -1673,6 +1882,7 @@ class card_api extends \core_external\external_api {
         global $DB, $USER;
         $subtask = $DB->get_record('kanban_card_subtasks', ['id' => (int)$subtaskid], '*', MUST_EXIST);
         [$cm, $context, $kanban, $card, $teacher] = self::contribution_context((int)$subtask->cardid, (int)$cmid);
+        \mod_kanban\local\board_team::require_open($kanban, $context);
         $isleader = self::is_group_leader($card, $context);
         if (!$isleader) {
             throw new \required_capability_exception($context, 'mod/kanban:reviewmemberwork', 'nopermissions', '');
@@ -1746,13 +1956,17 @@ class card_api extends \core_external\external_api {
     public static function send_member_work_message($subtaskid, $cmid, $message) {
         global $DB, $USER;
         $subtask = $DB->get_record('kanban_card_subtasks', ['id' => (int)$subtaskid], '*', MUST_EXIST);
-        [$cm, $context, $kanban, $card] = self::contribution_context((int)$subtask->cardid, (int)$cmid);
+        [$cm, $context, $kanban, $card, $teacher, $member] =
+            self::contribution_context((int)$subtask->cardid, (int)$cmid);
+        \mod_kanban\local\board_team::require_open($kanban, $context);
         require_capability('mod/kanban:updateprogress', $context);
         $isteacher = self::is_teacher_viewer($context);
-        $isassignee = !$isteacher && (int)$subtask->assigneeid === (int)$USER->id;
         $isleader = self::is_group_leader($card, $context);
         $message = trim(clean_param($message, PARAM_TEXT));
-        if (!$isassignee && !$isleader) {
+        $cancomment = !empty($kanban->sharedwork)
+            ? ($member || $isleader || $isteacher)
+            : ($isleader || (!$isteacher && (int)$subtask->assigneeid === (int)$USER->id));
+        if (!$cancomment) {
             throw new \required_capability_exception($context, 'mod/kanban:reviewmemberwork', 'nopermissions', '');
         }
         if ($message === '') {
@@ -1803,6 +2017,7 @@ class card_api extends \core_external\external_api {
         global $DB, $USER;
         $subtask = $DB->get_record('kanban_card_subtasks', ['id' => (int)$subtaskid], '*', MUST_EXIST);
         [$cm, $context, $kanban, $card] = self::contribution_context((int)$subtask->cardid, (int)$cmid);
+        \mod_kanban\local\board_team::require_open($kanban, $context);
         require_capability('mod/kanban:updateprogress', $context);
         if (
             self::is_teacher_viewer($context) || (int)$subtask->assigneeid !== (int)$USER->id ||
@@ -1888,8 +2103,9 @@ class card_api extends \core_external\external_api {
         global $DB, $USER;
         $subtask = $DB->get_record('kanban_card_subtasks', ['id' => $subtaskid], '*', MUST_EXIST);
         [$cm, $context, $kanban, $card, $teacher] = self::contribution_context((int)$subtask->cardid, (int)$cmid);
+        \mod_kanban\local\board_team::require_open($kanban, $context);
         $isleader = self::is_group_leader($card, $context);
-        if (!$isleader) {
+        if (!$isleader && (empty($kanban->sharedwork) || !$teacher)) {
             throw new \required_capability_exception($context, 'mod/kanban:updateprogress', 'nopermissions', '');
         }
         get_file_storage()->delete_area_files($context->id, 'mod_kanban', 'member_work_submission', (int)$subtask->id);
@@ -1934,6 +2150,7 @@ class card_api extends \core_external\external_api {
     public static function set_contribution_adjust($cardid, $cmid, $adjustments, $note) {
         global $DB, $USER;
         [$cm, $context, $kanban, $card] = self::contribution_context((int)$cardid, (int)$cmid);
+        \mod_kanban\local\board_team::require_open($kanban, $context);
         require_capability('mod/kanban:adjustcontribution', $context);
         $assignees = kanban_get_card_member_ids($card);
         $values = [];

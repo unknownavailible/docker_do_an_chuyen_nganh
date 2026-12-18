@@ -50,7 +50,7 @@ class workflow_service {
                 break;
             case 'inprogress':
             case 'revision':
-                if ($cansubmit || $canmanage) {
+                if (($cansubmit || $canmanage) && kanban_ready_for_review($card->id)) {
                     $allowed[] = 'review';
                 }
                 if ($canmanage) {
@@ -58,8 +58,10 @@ class workflow_service {
                 }
                 break;
             case 'review':
-                if ($canmanage) {
+                if ($canmanage || (board_team::is_leader($cm, (int)$card->groupid) && kanban_ready_for_review($card->id))) {
                     $allowed[] = 'completed';
+                }
+                if ($canmanage) {
                     $allowed[] = 'revision';
                 }
                 if ($cansubmit || $canmanage) {
@@ -101,6 +103,10 @@ class workflow_service {
     ): \stdClass {
         global $DB, $USER;
 
+        board_team::require_open($kanban, $context);
+        if ($tostate === 'completed' && ($card->workflow_state ?? '') === 'review' && !kanban_ready_for_review($card->id)) {
+            throw new \moodle_exception('reviewblocked', 'mod_kanban');
+        }
         if (!in_array($tostate, self::STATES, true)) {
             throw new \invalid_parameter_exception('Invalid workflow state');
         }
@@ -109,6 +115,9 @@ class workflow_service {
             throw new \moodle_exception('error_conflict', 'mod_kanban');
         }
 
+        if ($tostate === 'review' && !kanban_ready_for_review($card->id)) {
+            throw new \moodle_exception('reviewblocked', 'mod_kanban');
+        }
         $allowed = self::get_allowed_transitions($card, $cm, $context);
         if (!in_array($tostate, $allowed, true)) {
             throw new \required_capability_exception($context, 'mod/kanban:updateprogress', 'nopermissions', '');
@@ -168,7 +177,7 @@ class workflow_service {
 
         $now = time();
         $card->workflow_state = $tostate;
-        if ($submissionurl !== null) {
+        if ($submissionurl !== null && $tostate !== 'completed') {
             $card->submission_url = trim($submissionurl);
         }
         if ($tostate === 'review') {
