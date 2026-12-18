@@ -57,9 +57,11 @@ class backup_kanban_activity_structure_step extends backup_activity_structure_st
         $assignees = new backup_nested_element('assignees');
         $assignee = new backup_nested_element('assignee', ['id'], ['cardid', 'userid']);
 
+        $limits = new backup_nested_element('teamlimits');
+        $limit = new backup_nested_element('teamlimit', ['id'], ['groupid', 'teamlimit']);
         $members = new backup_nested_element('members');
         $member = new backup_nested_element('member', ['id'], [
-            'kanbanid', 'userid', 'groupid', 'teamlimit', 'student_role', 'self_evaluation', 'is_evaluated',
+            'kanbanid', 'userid', 'groupid', 'student_role', 'self_evaluation', 'is_evaluated',
         ]);
 
         $comments = new backup_nested_element('comments');
@@ -97,6 +99,8 @@ class backup_kanban_activity_structure_step extends backup_activity_structure_st
         $cards->add_child($card);
         $card->add_child($assignees);
         $assignees->add_child($assignee);
+        $kanban->add_child($limits);
+        $limits->add_child($limit);
         $kanban->add_child($members);
         $members->add_child($member);
         $card->add_child($comments);
@@ -117,6 +121,8 @@ class backup_kanban_activity_structure_step extends backup_activity_structure_st
         $column->set_source_table('kanban_columns', ['kanbanid' => backup::VAR_PARENTID]);
         $card->set_source_table('kanban_cards', ['kanbanid' => backup::VAR_PARENTID]);
         $assignee->set_source_table('kanban_card_assignees', ['cardid' => backup::VAR_PARENTID]);
+        $limit->set_source_table('kanban_team_limits', ['kanbanid' => backup::VAR_PARENTID]);
+        $limit->annotate_ids('group', 'groupid');
         $member->set_source_table('kanban_members', ['kanbanid' => backup::VAR_PARENTID]);
         $comment->set_source_table('kanban_card_comments', ['cardid' => backup::VAR_PARENTID]);
         $historyentry->set_source_table('kanban_card_history', ['cardid' => backup::VAR_PARENTID]);

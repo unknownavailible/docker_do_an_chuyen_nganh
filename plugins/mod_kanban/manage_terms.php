@@ -66,113 +66,125 @@ $sortorder = 1;
 $selectedcourseids = [];
 $error = '';
 
-if ($action === 'save') {
+if (in_array($action, ['save', 'delete'], true)) {
     require_sesskey();
-    $name = trim(optional_param('name', '', PARAM_TEXT));
-    $academicyear = trim(optional_param('academicyear', '', PARAM_TEXT));
-    $sortorder = optional_param('sortorder', 1, PARAM_INT);
-    $selectedcourseids = array_values(array_unique(array_filter(
-        array_map('intval', optional_param_array('courseids', [], PARAM_INT)),
-        function ($courseid) {
-            return $courseid > 0;
-        }
-    )));
-
-    $existinglinks = $termid ? $DB->get_records('kanban_term_courses', ['termid' => $termid]) : [];
-    if ($termid && !$DB->record_exists('kanban_terms', ['id' => $termid])) {
-        throw new moodle_exception('invalidrecord');
+    // A course can move between terms, so validation and writes share one lock across terms.
+    $lock = \core\lock\lock_config::get_lock_factory('mod_kanban')->get_lock('term-assignments', 10);
+    if (!$lock) {
+        throw new moodle_exception('term_busy', 'mod_kanban');
     }
-    if ($termid && !$canmanageassignedterm($existinglinks)) {
-        $error = get_string('term_course_permission_error', 'mod_kanban');
-    }
+    $success = '';
+    try {
+        if ($action === 'save') {
+            $name = trim(optional_param('name', '', PARAM_TEXT));
+            $academicyear = trim(optional_param('academicyear', '', PARAM_TEXT));
+            $sortorder = optional_param('sortorder', 1, PARAM_INT);
+            $selectedcourseids = array_values(array_unique(array_filter(
+                array_map('intval', optional_param_array('courseids', [], PARAM_INT)),
+                function ($courseid) {
+                    return $courseid > 0;
+                }
+            )));
 
-    if (!$error && ($name === '' || core_text::strlen($name) > 100)) {
-        $error = get_string('term_name_required', 'mod_kanban');
-    } else if (!$error && ($academicyear === '' || core_text::strlen($academicyear) > 20)) {
-        $error = get_string('term_year_required', 'mod_kanban');
-    } else if (!$error && $sortorder < 0) {
-        $error = get_string('term_sortorder_required', 'mod_kanban');
-    } else if (!$error && !$selectedcourseids) {
-        $error = get_string('term_courses_required', 'mod_kanban');
-    }
-
-    if (!$error) {
-        foreach ($selectedcourseids as $courseid) {
-            if (!isset($manageablecourseids[$courseid])) {
+            $existinglinks = $termid ? $DB->get_records('kanban_term_courses', ['termid' => $termid]) : [];
+            if ($termid && !$DB->record_exists('kanban_terms', ['id' => $termid])) {
+                throw new moodle_exception('invalidrecord');
+            }
+            if ($termid && !$canmanageassignedterm($existinglinks)) {
                 $error = get_string('term_course_permission_error', 'mod_kanban');
-                break;
             }
-            $existinglink = $DB->get_record('kanban_term_courses', ['courseid' => $courseid]);
-            if ($existinglink && (int)$existinglink->termid !== $termid) {
-                $course = $manageablecourses[$courseid];
-                $error = get_string('term_course_already_assigned', 'mod_kanban', format_string($course->fullname));
-                break;
+
+            if (!$error && ($name === '' || core_text::strlen($name) > 100)) {
+                $error = get_string('term_name_required', 'mod_kanban');
+            } else if (!$error && ($academicyear === '' || core_text::strlen($academicyear) > 20)) {
+                $error = get_string('term_year_required', 'mod_kanban');
+            } else if (!$error && $sortorder < 0) {
+                $error = get_string('term_sortorder_required', 'mod_kanban');
+            } else if (!$error && !$selectedcourseids) {
+                $error = get_string('term_courses_required', 'mod_kanban');
             }
+
+            $orphanids = [];
+            if (!$error) {
+                foreach ($selectedcourseids as $courseid) {
+                    if (!isset($manageablecourseids[$courseid])) {
+                        $error = get_string('term_course_permission_error', 'mod_kanban');
+                        break;
+                    }
+                    $existinglink = $DB->get_record('kanban_term_courses', ['courseid' => $courseid]);
+                    if ($existinglink && !$DB->record_exists('kanban_terms', ['id' => $existinglink->termid])) {
+                        $orphanids[] = $existinglink->id;
+                    } else if ($existinglink && (int)$existinglink->termid !== $termid) {
+                        $course = $manageablecourses[$courseid];
+                        $error = get_string('term_course_already_assigned', 'mod_kanban', format_string($course->fullname));
+                        break;
+                    }
+                }
+            }
+
+            if (
+                !$error && $DB->record_exists_select(
+                    'kanban_terms',
+                    'name = :name AND academicyear = :academicyear AND id <> :id',
+                    ['name' => $name, 'academicyear' => $academicyear, 'id' => $termid]
+                )
+            ) {
+                $error = get_string('term_duplicate', 'mod_kanban');
+            }
+
+            if (!$error) {
+                $transaction = $DB->start_delegated_transaction();
+                $now = time();
+                $term = (object)[
+                    'name' => $name,
+                    'academicyear' => $academicyear,
+                    'sortorder' => $sortorder,
+                    'timemodified' => $now,
+                ];
+                if ($termid) {
+                    $term->id = $termid;
+                    $DB->update_record('kanban_terms', $term);
+                } else {
+                    $term->timecreated = $now;
+                    $termid = $DB->insert_record('kanban_terms', $term);
+                }
+
+                $DB->delete_records('kanban_term_courses', ['termid' => $termid]);
+                if ($orphanids) {
+                    $DB->delete_records_list('kanban_term_courses', 'id', $orphanids);
+                }
+                foreach ($selectedcourseids as $courseid) {
+                    $DB->insert_record('kanban_term_courses', [
+                        'termid' => $termid,
+                        'courseid' => $courseid,
+                    ]);
+                }
+                $transaction->allow_commit();
+                $success = 'term_saved';
+            }
+            $editid = $termid;
         }
-    }
 
-    if (
-        !$error && $DB->record_exists_select(
-            'kanban_terms',
-            'name = :name AND academicyear = :academicyear AND id <> :id',
-            ['name' => $name, 'academicyear' => $academicyear, 'id' => $termid]
-        )
-    ) {
-        $error = get_string('term_duplicate', 'mod_kanban');
-    }
-
-    if (!$error) {
-        $transaction = $DB->start_delegated_transaction();
-        $now = time();
-        $term = (object)[
-            'name' => $name,
-            'academicyear' => $academicyear,
-            'sortorder' => $sortorder,
-            'timemodified' => $now,
-        ];
-        if ($termid) {
-            $term->id = $termid;
-            $DB->update_record('kanban_terms', $term);
-        } else {
-            $term->timecreated = $now;
-            $termid = $DB->insert_record('kanban_terms', $term);
+        if ($action === 'delete') {
+            if (!$DB->record_exists('kanban_terms', ['id' => $termid])) {
+                throw new moodle_exception('invalidrecord');
+            }
+            $existinglinks = $DB->get_records('kanban_term_courses', ['termid' => $termid]);
+            if (!$canmanageassignedterm($existinglinks)) {
+                throw new moodle_exception('term_course_permission_error', 'mod_kanban');
+            }
+            $transaction = $DB->start_delegated_transaction();
+            $DB->delete_records('kanban_term_courses', ['termid' => $termid]);
+            $DB->delete_records('kanban_terms', ['id' => $termid]);
+            $transaction->allow_commit();
+            $success = 'term_deleted';
         }
-
-        $DB->delete_records('kanban_term_courses', ['termid' => $termid]);
-        foreach ($selectedcourseids as $courseid) {
-            $DB->insert_record('kanban_term_courses', [
-                'termid' => $termid,
-                'courseid' => $courseid,
-            ]);
-        }
-        $transaction->allow_commit();
-        redirect(
-            new moodle_url('/mod/kanban/manage_terms.php'),
-            get_string('term_saved', 'mod_kanban'),
-            0
-        );
+    } finally {
+        $lock->release();
     }
-    $editid = $termid;
-}
-
-if ($action === 'delete') {
-    require_sesskey();
-    if (!$DB->record_exists('kanban_terms', ['id' => $termid])) {
-        throw new moodle_exception('invalidrecord');
+    if ($success) {
+        redirect(new moodle_url('/mod/kanban/manage_terms.php'), get_string($success, 'mod_kanban'), 0);
     }
-    $existinglinks = $DB->get_records('kanban_term_courses', ['termid' => $termid]);
-    if (!$canmanageassignedterm($existinglinks)) {
-        throw new moodle_exception('term_course_permission_error', 'mod_kanban');
-    }
-    $transaction = $DB->start_delegated_transaction();
-    $DB->delete_records('kanban_term_courses', ['termid' => $termid]);
-    $DB->delete_records('kanban_terms', ['id' => $termid]);
-    $transaction->allow_commit();
-    redirect(
-        new moodle_url('/mod/kanban/manage_terms.php'),
-        get_string('term_deleted', 'mod_kanban'),
-        0
-    );
 }
 
 if ($editid) {

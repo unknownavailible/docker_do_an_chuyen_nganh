@@ -526,3 +526,7 @@ $string['kb_tabdetails'] = 'Chi tiết';
 $string['kb_tabwork'] = 'Phần việc thành viên';
 $string['kb_tabfeedback'] = 'Góp ý';
 $string['kb_tabcontribution'] = 'Đóng góp';
+$string['term_busy'] = 'Giảng viên khác đang cập nhật học kỳ. Vui lòng thử lại.';
+$string['final_group_sent'] = 'Đã nộp';
+$string['final_group_pending'] = 'Chưa nộp';
+$string['final_group_none'] = 'Không phân nhóm';

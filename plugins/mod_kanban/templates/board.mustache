@@ -180,7 +180,19 @@
     <section class="kanban-final-submission-files mt-3" aria-labelledby="final-submission-files-title">
         <h6 id="final-submission-files-title" class="mb-2"><i class="fa fa-check-circle text-success me-1" aria-hidden="true"></i>{{#str}}finalsubmission_files, mod_kanban{{/str}}</h6>
         <ul class="list-group list-group-flush">
-            {{#final_submission_files}}<li class="list-group-item px-0 py-2"><a href="{{url}}" class="text-break"><i class="fa fa-file-o me-1" aria-hidden="true"></i>{{filename}}</a></li>{{/final_submission_files}}
+            {{#final_submission_files}}
+                {{#groupname}}
+                    <li class="list-group-item px-0 py-2">
+                        <strong>{{groupname}}</strong>
+                        {{#submitted}}<span class="small text-success ms-2">{{#str}}final_group_sent, mod_kanban{{/str}}</span>{{/submitted}}
+                        {{^submitted}}<span class="small text-muted ms-2">{{#str}}final_group_pending, mod_kanban{{/str}}</span>{{/submitted}}
+                        {{#files}}<a href="{{url}}" class="d-block text-break"><i class="fa fa-file-o me-1" aria-hidden="true"></i>{{filename}}</a>{{/files}}
+                    </li>
+                {{/groupname}}
+                {{^groupname}}
+                    {{#files}}<li class="list-group-item px-0 py-2"><a href="{{url}}" class="text-break"><i class="fa fa-file-o me-1" aria-hidden="true"></i>{{filename}}</a></li>{{/files}}
+                {{/groupname}}
+            {{/final_submission_files}}
         </ul>
     </section>
 {{/has_final_submission_files}}

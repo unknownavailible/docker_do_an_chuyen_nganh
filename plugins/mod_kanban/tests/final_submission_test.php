@@ -95,4 +95,43 @@ final class final_submission_test extends advanced_testcase {
         $this->setUser($teacher);
         $this->assertTrue(kanban_can_submit_final_work($kanbanrecord, $cm, $group->id, $context));
     }
+
+    /**
+     * Group names and file links must stay scoped to the activity and the caller.
+     */
+    public function test_group_file_overview(): void {
+        $this->resetAfterTest();
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course();
+        $teacher = $generator->create_user();
+        $student = $generator->create_user();
+        $generator->enrol_user($teacher->id, $course->id, 'editingteacher');
+        $generator->enrol_user($student->id, $course->id, 'student');
+        $board = $generator->create_module('kanban', ['course' => $course->id, 'groupmode' => SEPARATEGROUPS]);
+        $cm = get_coursemodule_from_instance('kanban', $board->id, $course->id, false, MUST_EXIST);
+        $context = context_module::instance($cm->id);
+        foreach (['Alpha', 'Beta', 'Gamma'] as $name) {
+            $group = $generator->create_group(['courseid' => $course->id, 'name' => $name]);
+            $ids[$name] = (int)$group->id;
+            if ($name !== 'Gamma') {
+                get_file_storage()->create_file_from_string([
+                    'contextid' => $context->id, 'component' => 'mod_kanban', 'filearea' => 'final_submissions',
+                    'itemid' => $group->id, 'filepath' => '/', 'filename' => 'report.pdf',
+                ], $name);
+            }
+        }
+        groups_add_member($ids['Alpha'], $student->id);
+        $this->setUser($teacher);
+        $rows = array_column(kanban_final_file_rows($cm, 0), null, 'groupname');
+        $this->assertCount(3, $rows);
+        $this->assertTrue($rows['Alpha']['submitted']);
+        $this->assertFalse($rows['Gamma']['submitted']);
+        $this->assertStringContainsString('/' . $ids['Beta'] . '/report.pdf', $rows['Beta']['files'][0]['url']);
+        $this->assertNotSame($rows['Alpha']['files'], $rows['Beta']['files']);
+        $this->assertCount(1, kanban_final_file_rows($cm, $ids['Alpha']));
+        $this->setUser($student);
+        $this->assertSame([], kanban_final_file_rows($cm, 0));
+        $this->assertSame([], kanban_final_file_rows($cm, $ids['Beta']));
+        $this->assertCount(1, kanban_final_file_rows($cm, $ids['Alpha']));
+    }
 }

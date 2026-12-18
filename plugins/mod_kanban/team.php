@@ -38,6 +38,9 @@ require_capability('mod/kanban:view', $context);
 kanban_require_single_group_membership($cm);
 $board = $DB->get_record('kanban', ['id' => $cm->instance], '*', MUST_EXIST);
 $teacher = has_capability('mod/kanban:managecards', $context);
+if (!$deadline && !data_submitted()) {
+    $groupid = board_team::resolve_group($cm, $groupid);
+}
 $back = new moodle_url('/mod/kanban/view.php', ['id' => $id]);
 $nav = board_team::navigation($cm, $groupid);
 $title = $deadline ? get_string('setboarddeadline', 'mod_kanban') : $nav['teamtitle'];
@@ -131,8 +134,8 @@ if ($deadline) {
     }
 }
 if (!$deadline && (!$readonly || !empty($data['people']))) {
-    $data['limit'] = (int)$DB->get_field('kanban_members', 'teamlimit', [
-        'kanbanid' => $board->id, 'groupid' => $groupid, 'student_role' => 'leader',
+    $data['limit'] = (int)$DB->get_field('kanban_team_limits', 'teamlimit', [
+        'kanbanid' => $board->id, 'groupid' => $groupid,
     ]);
     $data['limited'] = $data['limit'] > 0;
 }

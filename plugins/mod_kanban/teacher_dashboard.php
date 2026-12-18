@@ -41,7 +41,9 @@ $coursecontextdata = [];
 $termrecords = $DB->get_records('kanban_terms', null, 'academicyear DESC, sortorder ASC, name ASC');
 $termcoursemap = [];
 foreach ($DB->get_records('kanban_term_courses') as $mapping) {
-    $termcoursemap[(int)$mapping->courseid] = (int)$mapping->termid;
+    if (isset($termrecords[$mapping->termid])) {
+        $termcoursemap[(int)$mapping->courseid] = (int)$mapping->termid;
+    }
 }
 
 $mappedcourseids = array_diff(array_keys($termcoursemap), [SITEID]);

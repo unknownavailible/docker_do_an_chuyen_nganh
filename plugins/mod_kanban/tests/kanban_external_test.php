@@ -1975,6 +1975,37 @@ class kanban_external_test extends advanced_testcase {
     }
 
     /**
+     * The limit belongs to a board group even before an appointment and after a revocation.
+     */
+    public function test_team_limit_and_direct_links(): void {
+        global $DB;
+        [$course, $teacher, $a, $b, $group, $other, $cm] = $this->create_kanban_data();
+        $team = \mod_kanban\local\board_team::class;
+        $scope = ['kanbanid' => $cm->instance, 'groupid' => $group->id];
+        set_config('enablenotifications', 0, 'mod_kanban');
+        $this->setUser($teacher);
+        $this->assertSame(0, $team::resolve_group($cm, 0));
+        $team::save($cm, $group->id, 0, [], 3);
+        $this->assertEquals(3, $DB->get_field('kanban_team_limits', 'teamlimit', $scope));
+        $team::save($cm, $other->id, 0, [], 5);
+        $team::save($cm, $group->id, $a->id, []);
+        $this->setUser($a);
+        $this->assertEquals($group->id, $team::resolve_group($cm, 0));
+        $this->assertTrue($team::navigation($cm, $team::resolve_group($cm, 0))['teamleader']);
+        $team::save($cm, $group->id, $a->id, [], 99);
+        $this->setUser($teacher);
+        $team::save($cm, $group->id, 0, []);
+        $this->assertEquals(3, $DB->get_field('kanban_team_limits', 'teamlimit', $scope));
+        $this->assertEquals(5, $DB->get_field('kanban_team_limits', 'teamlimit', ['groupid' => $other->id]));
+        $team::save($cm, $group->id, 0, [], 0);
+        $this->assertEquals(0, $DB->get_field('kanban_team_limits', 'teamlimit', $scope));
+        $this->setUser($b);
+        $this->assertEquals($other->id, $team::resolve_group($cm, 0));
+        groups_remove_member($other->id, $b->id);
+        $this->assertSame(0, $team::resolve_group($cm, 0));
+    }
+
+    /**
      * Spreadsheet formula prefixes must be escaped even after leading whitespace.
      */
     public function test_csv_formula_prefixes(): void {

@@ -66,6 +66,19 @@ final class board_team {
     }
 
     /**
+     * Resolve a direct team link without overriding an explicit group or a teacher's group picker.
+     */
+    public static function resolve_group($cm, int $groupid): int {
+        global $USER;
+        $context = \context_module::instance($cm->id);
+        if ($groupid || !groups_get_activity_groupmode($cm) || has_capability('mod/kanban:managecards', $context)) {
+            return $groupid;
+        }
+        $groups = groups_get_all_groups($cm->course, $USER->id, $cm->groupingid);
+        return count($groups) === 1 ? (int)array_key_first($groups) : 0;
+    }
+
+    /**
      * Both navigation surfaces use the same label, group scope and URL.
      */
     public static function navigation($cm, int $groupid): array {
@@ -175,22 +188,28 @@ final class board_team {
             }
             $scope = ['kanbanid' => $cm->instance, 'groupid' => $groupid];
             $previous = $DB->get_record('kanban_members', $scope + ['student_role' => 'leader']);
-            $limit = $teacher && $limit !== null ? $limit : (int)($previous->teamlimit ?? 0);
+            $stored = $DB->get_record('kanban_team_limits', $scope);
+            $limit = $teacher && $limit !== null ? $limit : (int)($stored->teamlimit ?? 0);
             if ($limit < 0 || ($limit && count($roles) > $limit)) {
                 throw new \moodle_exception('teamfull', 'mod_kanban');
             }
             $transaction = $DB->start_delegated_transaction();
+            if ($teacher && $limit !== (int)($stored->teamlimit ?? 0)) {
+                if ($stored) {
+                    $DB->set_field('kanban_team_limits', 'teamlimit', $limit, $scope);
+                } else {
+                    $DB->insert_record('kanban_team_limits', $scope + ['teamlimit' => $limit]);
+                }
+            }
             foreach ($DB->get_records('kanban_members', $scope) as $record) {
                 $role = $roles[$record->userid] ?? null;
                 if ($role || in_array($record->student_role, ['leader', 'member'], true)) {
-                    $DB->update_record('kanban_members', ['id' => $record->id, 'student_role' => $role,
-                        'teamlimit' => $role === 'leader' ? $limit : 0]);
+                    $DB->update_record('kanban_members', ['id' => $record->id, 'student_role' => $role]);
                 }
                 unset($roles[$record->userid]);
             }
             foreach ($roles as $userid => $role) {
-                $DB->insert_record('kanban_members', $scope + ['userid' => $userid, 'student_role' => $role,
-                    'teamlimit' => $role === 'leader' ? $limit : 0]);
+                $DB->insert_record('kanban_members', $scope + ['userid' => $userid, 'student_role' => $role]);
             }
             $transaction->allow_commit();
             if (

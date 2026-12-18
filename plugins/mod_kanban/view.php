@@ -300,30 +300,7 @@ if ($isteacher && empty($currentgroup) && !empty($cm->groupmode)) {
     ];
     $cansubmitfinal = $iscomplete;
 }
-$finalsubmissionfiles = [];
-$finalsubmissionstoredfiles = get_file_storage()->get_area_files(
-    $context->id,
-    'mod_kanban',
-    'final_submissions',
-    (int)$currentgroup,
-    'filename ASC',
-    false
-);
-foreach ($finalsubmissionstoredfiles as $storedfile) {
-    if (!$storedfile->is_directory()) {
-        $finalsubmissionfiles[] = [
-            'filename' => $storedfile->get_filename(),
-            'url' => moodle_url::make_pluginfile_url(
-                $context->id,
-                'mod_kanban',
-                'final_submissions',
-                (int)$currentgroup,
-                '/',
-                $storedfile->get_filename()
-            )->out(false),
-        ];
-    }
-}
+$finalsubmissionfiles = kanban_final_file_rows($cm, (int)$currentgroup);
 $linkedassignment = kanban_get_linked_assignment_info($kanban);
 $assignmentcontext = null;
 if ($linkedassignment) {

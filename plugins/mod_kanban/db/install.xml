@@ -131,13 +131,27 @@
     </TABLE>
 
     <!-- Bảng 4: Thành viên & Tự đánh giá (Course_Members mapping) -->
+    <TABLE NAME="kanban_team_limits" COMMENT="Team size limits independent of leader assignments">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="kanbanid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="groupid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="teamlimit" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+        <KEY NAME="kanban_fk" TYPE="foreign" FIELDS="kanbanid" REFTABLE="kanban" REFFIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="board_group" UNIQUE="true" FIELDS="kanbanid, groupid"/>
+      </INDEXES>
+    </TABLE>
     <TABLE NAME="kanban_members" COMMENT="Lưu vai trò và tự đánh giá của SV">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="kanbanid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="userid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false" COMMENT="student_id"/>
         <FIELD NAME="groupid" TYPE="int" LENGTH="10" NOTNULL="false" DEFAULT="0" SEQUENCE="false"/>
-        <FIELD NAME="teamlimit" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="student_role" TYPE="char" LENGTH="100" NOTNULL="false" SEQUENCE="false" COMMENT="Vai trò (Trưởng nhóm, Thành viên...)"/>
         <FIELD NAME="self_evaluation" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="SV tự đánh giá"/>
         <FIELD NAME="is_evaluated" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Boolean (0 = false, 1 = true)"/>

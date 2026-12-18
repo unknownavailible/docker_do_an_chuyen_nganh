@@ -794,6 +794,7 @@ function kanban_delete_instance($id) {
         }
     }
 
+    $DB->delete_records('kanban_team_limits', ['kanbanid' => $id]);
     $DB->delete_records('kanban_members', ['kanbanid' => $id]);
     $DB->delete_records('kanban_cards', ['kanbanid' => $id]);
     $DB->delete_records('kanban_columns', ['kanbanid' => $id]);
@@ -1850,4 +1851,53 @@ function kanban_can_choose_cover($card, $cm, $context, string $area, bool $remov
     return has_capability('mod/kanban:managecards', $context) ||
         (($remove || $area === 'submission_files') && (int)$card->group_leaderid === (int)$USER->id &&
             kanban_can_submit_group_work($card, $cm, $context));
+}
+
+/**
+ * Group final files by their actual item id, including empty groups in the teacher overview.
+ */
+function kanban_final_file_rows($cm, int $groupid): array {
+    global $USER;
+    $context = context_module::instance($cm->id);
+    $all = !$groupid && groups_get_activity_groupmode($cm) && has_capability('mod/kanban:managecards', $context);
+    if (!kanban_user_has_group_access($cm, $groupid, $context)) {
+        return [];
+    }
+    $rows = [];
+    if ($all) {
+        $userid = has_capability('moodle/site:accessallgroups', $context) ? 0 : $USER->id;
+        foreach (groups_get_all_groups($cm->course, $userid, $cm->groupingid) as $group) {
+            $rows[$group->id] = ['groupname' => format_string($group->name), 'files' => [], 'submitted' => false];
+        }
+    }
+    $files = get_file_storage()->get_area_files(
+        $context->id,
+        'mod_kanban',
+        'final_submissions',
+        $all ? false : $groupid,
+        'itemid, filename',
+        false
+    );
+    foreach ($files as $file) {
+        $id = (int)$file->get_itemid();
+        if ($all && $id && !isset($rows[$id])) {
+            continue;
+        }
+        if (!isset($rows[$id])) {
+            $rows[$id] = ['groupname' => $all ? get_string('final_group_none', 'mod_kanban') : '', 'files' => []];
+        }
+        $rows[$id]['submitted'] = true;
+        $rows[$id]['files'][] = [
+            'filename' => $file->get_filename(),
+            'url' => moodle_url::make_pluginfile_url(
+                $context->id,
+                'mod_kanban',
+                'final_submissions',
+                $id,
+                $file->get_filepath(),
+                $file->get_filename()
+            )->out(false),
+        ];
+    }
+    return array_values($rows);
 }

@@ -608,5 +608,33 @@ function xmldb_kanban_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026121803, 'kanban');
     }
 
+    if ($oldversion < 2026121804) {
+        $limits = new xmldb_table('kanban_team_limits');
+        if (!$dbman->table_exists($limits)) {
+            $limits->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE);
+            $limits->add_field('kanbanid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL);
+            $limits->add_field('groupid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, 0);
+            $limits->add_field('teamlimit', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, 0);
+            $limits->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+            $limits->add_key('kanban_fk', XMLDB_KEY_FOREIGN, ['kanbanid'], 'kanban', ['id']);
+            $limits->add_index('board_group', XMLDB_INDEX_UNIQUE, ['kanbanid', 'groupid']);
+            $dbman->create_table($limits);
+        }
+        $members = new xmldb_table('kanban_members');
+        $legacy = new xmldb_field('teamlimit');
+        if ($dbman->field_exists($members, $legacy)) {
+            // Ignore already migrated pairs if a previous upgrade stopped before dropping the field.
+            $DB->execute("INSERT INTO {kanban_team_limits} (kanbanid, groupid, teamlimit)
+                          SELECT m.kanbanid, COALESCE(m.groupid, 0), MAX(m.teamlimit)
+                            FROM {kanban_members} m
+                       LEFT JOIN {kanban_team_limits} l
+                              ON l.kanbanid = m.kanbanid AND l.groupid = COALESCE(m.groupid, 0)
+                           WHERE m.student_role = ? AND m.teamlimit > 0 AND l.id IS NULL
+                        GROUP BY m.kanbanid, COALESCE(m.groupid, 0)", ['leader']);
+            $dbman->drop_field($members, $legacy);
+        }
+        upgrade_mod_savepoint(true, 2026121804, 'kanban');
+    }
+
     return true;
 }

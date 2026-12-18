@@ -517,3 +517,7 @@ $string['kb_tabdetails'] = 'Details';
 $string['kb_tabwork'] = 'Member tasks';
 $string['kb_tabfeedback'] = 'Feedback';
 $string['kb_tabcontribution'] = 'Contributions';
+$string['term_busy'] = 'Another teacher is updating terms. Please try again.';
+$string['final_group_sent'] = 'Submitted';
+$string['final_group_pending'] = 'Not submitted';
+$string['final_group_none'] = 'Ungrouped';

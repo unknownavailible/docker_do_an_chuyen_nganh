@@ -39,6 +39,7 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
         $paths[] = new restore_path_element('column', '/activity/kanban/columns/column');
         $paths[] = new restore_path_element('card', '/activity/kanban/cards/card');
         $paths[] = new restore_path_element('assignee', '/activity/kanban/cards/card/assignees/assignee');
+        $paths[] = new restore_path_element('teamlimit', '/activity/kanban/teamlimits/teamlimit');
         $paths[] = new restore_path_element('member', '/activity/kanban/members/member');
         $paths[] = new restore_path_element('comment', '/activity/kanban/cards/card/comments/comment');
         $paths[] = new restore_path_element('history', '/activity/kanban/cards/card/history/entry');
@@ -127,10 +128,29 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
     }
 
     /**
+     * Restore a size limit only when the original Moodle group could be mapped.
+     */
+    protected function process_teamlimit($data) {
+        global $DB;
+        $groupid = $this->map_groupid($data['groupid']);
+        if (!$groupid && !empty($data['groupid'])) {
+            return;
+        }
+        $scope = ['kanbanid' => $this->get_new_parentid('kanban'), 'groupid' => $groupid];
+        if (!$DB->record_exists('kanban_team_limits', $scope)) {
+            $DB->insert_record('kanban_team_limits', $scope + ['teamlimit' => (int)$data['teamlimit']]);
+        }
+    }
+
+    /**
      * Restore an activity member.
      */
     protected function process_member($data) {
         global $DB;
+        if (!empty($data['teamlimit']) && $data['student_role'] === 'leader') {
+            $this->process_teamlimit($data);
+        }
+        unset($data['teamlimit']);
 
         $data = (object)$data;
         $data->kanbanid = $this->get_new_parentid('kanban');
