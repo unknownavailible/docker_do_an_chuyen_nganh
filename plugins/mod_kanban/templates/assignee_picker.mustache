@@ -50,17 +50,3 @@
     </div>
     <div class="form-text small text-muted">{{#str}}cardassignee_help, mod_kanban{{/str}}</div>
 </div>
-
-<div class="mb-3">
-    <label class="form-label fw-semibold">{{#str}}group_leader, mod_kanban{{/str}} <span class="text-danger">*</span></label>
-    <div class="kanban-assignee-list border rounded p-2 bg-white" id="{{picker_prefix}}card-group-leader">
-        <small class="text-muted" data-leader-empty>{{#str}}picker_leader, mod_kanban{{/str}}</small>
-        {{#assignee_members}}
-            <div class="form-check">
-                <input class="form-check-input" type="radio" name="{{picker_prefix}}card-group-leader-choice" value="{{id}}" id="{{picker_prefix}}group-leader-{{id}}">
-                <label class="form-check-label" for="{{picker_prefix}}group-leader-{{id}}">{{fullname}}</label>
-            </div>
-        {{/assignee_members}}
-    </div>
-    <div class="form-text small text-muted">{{#str}}group_leader_help, mod_kanban{{/str}}</div>
-</div>

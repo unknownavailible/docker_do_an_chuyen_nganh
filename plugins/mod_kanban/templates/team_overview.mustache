@@ -1,0 +1,112 @@
+<section class="kb-teams mx-auto my-3" aria-label="{{#str}}boardteam, mod_kanban{{/str}}">
+    <div class="d-flex align-items-center flex-wrap mb-3">
+        <input type="search" class="form-control mr-auto" id="kb-team-search" placeholder="{{#str}}tdsearch, mod_kanban{{/str}}" aria-label="{{#str}}tdsearch, mod_kanban{{/str}}">
+        <div class="kb-picker-chips">
+            <button type="button" data-roster-filter="all" aria-pressed="true">{{#str}}filterall, mod_kanban{{/str}}</button>
+            <button type="button" data-roster-filter="unled" aria-pressed="false">{{#str}}tdnoleader, mod_kanban{{/str}}</button>
+            <button type="button" data-roster-filter="full" aria-pressed="false">{{#str}}tdfull, mod_kanban{{/str}}</button>
+        </div>
+    </div>
+    <div class="kb-team-grid">
+        {{#teams}}
+        <article class="card p-3" data-roster="{{name}} {{leadername}}" data-full="{{#full}}1{{/full}}" data-unled="{{^leadername}}1{{/leadername}}">
+            <div class="d-flex justify-content-between align-items-start">
+                <h3 class="h5">{{name}}</h3>
+                <span class="badge badge-light"><i class="fa fa-users"></i> {{count}}{{#limit}} / {{limit}}{{/limit}}</span>
+            </div>
+            <p class="small text-muted"><i class="fa fa-star text-primary"></i> {{leadername}}{{^leadername}}{{#str}}tdnoleader, mod_kanban{{/str}}{{/leadername}}</p>
+            <div class="mt-auto d-flex justify-content-between small">
+                <span>{{#str}}kb_done, mod_kanban{{/str}} {{done}} / {{total}}</span>
+                <strong>{{percent}}%</strong>
+            </div>
+            <progress class="w-100 my-2" max="100" value="{{percent}}">{{percent}}%</progress>
+            <div class="small mb-3 {{#late}}text-danger{{/late}}">{{#str}}kb_late, mod_kanban{{/str}} · {{late}}</div>
+            <div class="kb-team-actions">
+                <a href="{{detailsurl}}" class="btn btn-primary btn-sm">{{#str}}tddetails, mod_kanban{{/str}}</a>
+                <a href="{{boardurl}}" class="btn btn-outline-primary btn-sm">{{#str}}tdopen, mod_kanban{{/str}}</a>
+                <a href="{{editurl}}" class="btn btn-link btn-sm" title="{{#str}}tdmanage, mod_kanban{{/str}}" aria-label="{{#str}}tdmanage, mod_kanban{{/str}} {{name}}"><i class="fa fa-cog"></i></a>
+            </div>
+        </article>
+        {{/teams}}
+    </div>
+    <p id="kb-team-no-match" role="status" hidden>{{#str}}tdnomatch, mod_kanban{{/str}}</p>
+</section>
+{{#detail}}
+<dialog class="kb-team-dialog" aria-labelledby="kb-team-heading">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+        <h2 id="kb-team-heading" class="h4 mb-0">{{name}}</h2>
+        <button type="button" class="btn btn-light" data-close-team aria-label="{{#str}}tdclose, mod_kanban{{/str}}"><i class="fa fa-times"></i></button>
+    </div>
+    <div class="nav nav-tabs mb-3" role="tablist">
+        {{#tabs}}
+        <button type="button" class="nav-link {{#active}}active{{/active}}" id="kb-tab-{{key}}" role="tab" aria-controls="kb-panel-{{key}}" aria-selected="{{#active}}true{{/active}}{{^active}}false{{/active}}" {{^active}}tabindex="-1"{{/active}}>{{label}}</button>
+        {{/tabs}}
+    </div>
+    <div class="kb-team-content">
+        <section role="tabpanel" id="kb-panel-info" aria-labelledby="kb-tab-info">
+            <dl class="kb-team-stats">
+                <div><dt>{{#str}}boardleader, mod_kanban{{/str}}</dt><dd>{{leadername}}{{^leadername}}{{#str}}tdnoleader, mod_kanban{{/str}}{{/leadername}}</dd></div>
+                <div><dt>{{#str}}teamsize, mod_kanban{{/str}}</dt><dd>{{count}} / {{#limit}}{{limit}}{{/limit}}{{^limit}}∞{{/limit}}</dd></div>
+                <div><dt>{{#str}}tdcreated, mod_kanban{{/str}}</dt><dd>{{created}}</dd></div>
+                <div><dt>{{#str}}kb_done, mod_kanban{{/str}}</dt><dd>{{done}} / {{total}} · {{percent}}%</dd></div>
+            </dl>
+            <progress class="w-100 mb-3" max="100" value="{{percent}}">{{percent}}%</progress>
+            {{#canrename}}
+            <form method="post" action="{{config.wwwroot}}/mod/kanban/team.php">
+                <input type="hidden" name="id" value="{{id}}">
+                <input type="hidden" name="groupid" value="{{gid}}">
+                <input type="hidden" name="sesskey" value="{{sesskey}}">
+                <input type="hidden" name="renamegroup" value="1">
+                <label for="kb-rename">{{#str}}tdrename, mod_kanban{{/str}}</label>
+                <div class="input-group">
+                    <input class="form-control" id="kb-rename" name="groupname" value="{{name}}" maxlength="100" required>
+                    <button class="btn btn-outline-primary" type="submit">{{#str}}savechanges, core{{/str}}</button>
+                </div>
+                <small class="text-muted">{{#str}}tdrenamehint, mod_kanban{{/str}}</small>
+            </form>
+            {{/canrename}}
+        </section>
+        <section role="tabpanel" id="kb-panel-members" aria-labelledby="kb-tab-members" hidden>
+            <div class="table-responsive">
+                <table class="table table-hover">
+                    <thead><tr><th>{{#str}}teamstudent, mod_kanban{{/str}}</th><th>{{#str}}tdassigned, mod_kanban{{/str}}</th><th>{{#str}}kb_done, mod_kanban{{/str}}</th><th>{{#str}}tdparts, mod_kanban{{/str}}</th></tr></thead>
+                    <tbody>
+                        {{#members}}<tr><td>{{person}}<br><small class="text-muted">{{#leader}}{{#str}}boardleader, mod_kanban{{/str}}{{/leader}}{{^leader}}{{#str}}teammember, mod_kanban{{/str}}{{/leader}}</small></td><td>{{assigned}}</td><td>{{finished}}</td><td>{{accepted}} / {{parts}}</td></tr>{{/members}}
+                    </tbody>
+                </table>
+            </div>
+            {{^members}}<p>{{#str}}tdnone, mod_kanban{{/str}}</p>{{/members}}
+            {{#dashboard}}<a href="{{dashboard}}">{{#str}}tdcontribution, mod_kanban{{/str}}</a>{{/dashboard}}
+        </section>
+        <section role="tabpanel" id="kb-panel-tasks" aria-labelledby="kb-tab-tasks" hidden>
+            {{#tasks}}
+            <article class="border-bottom py-2">
+                <a class="font-weight-bold" href="{{url}}">{{title}}</a> · {{status}}
+                <div class="small">{{#str}}tdby, mod_kanban{{/str}} · {{creator}} · {{#str}}cardassignee, mod_kanban{{/str}} · {{assignees}}</div>
+                {{#deadline}}<div class="small {{#overdue}}text-danger{{/overdue}}"><i class="fa fa-clock-o"></i> {{deadline}} {{#overdue}}· {{#str}}kb_late, mod_kanban{{/str}}{{/overdue}}</div>{{/deadline}}
+                {{#submission}}<a class="d-block small" href="{{submission}}" rel="noopener noreferrer">{{#str}}submissionurl, mod_kanban{{/str}}</a>{{/submission}}
+                {{#files}}<a class="d-block small" href="{{url}}"><i class="fa fa-paperclip"></i> {{filename}}</a>{{/files}}
+            </article>
+            {{/tasks}}
+            {{^tasks}}<p>{{#str}}tdnone, mod_kanban{{/str}}</p>{{/tasks}}
+            <h3 class="h6 mt-3">{{#str}}tdfinal, mod_kanban{{/str}}</h3>
+            {{#finalfiles}}<a class="d-block" href="{{url}}">{{filename}}</a>{{/finalfiles}}
+            {{^finalfiles}}<p class="text-muted">{{#str}}tdnone, mod_kanban{{/str}}</p>{{/finalfiles}}
+        </section>
+        <section role="tabpanel" id="kb-panel-history" aria-labelledby="kb-tab-history" hidden>
+            <p class="small text-muted">{{#str}}tdrecent, mod_kanban{{/str}}</p>
+            {{#history}}
+            <div class="border-bottom py-2">
+                <small class="text-muted">{{date}} · {{by}}</small>
+                <div>{{label}} {{affected}}{{#card}} · {{card}}{{/card}}</div>
+            </div>
+            {{/history}}
+            {{^history}}<p>{{#str}}tdnone, mod_kanban{{/str}}</p>{{/history}}
+        </section>
+    </div>
+    <div class="kb-team-actions border-top mt-3 pt-3">
+        <a class="btn btn-primary" href="{{boardurl}}">{{#str}}tdopen, mod_kanban{{/str}}</a>
+        <a class="btn btn-outline-primary" href="{{editurl}}">{{#str}}tdmanage, mod_kanban{{/str}}</a>
+    </div>
+</dialog>
+{{/detail}}

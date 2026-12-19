@@ -1,9 +1,25 @@
-<section class="card p-4 mx-auto my-3" style="max-width: 48rem">
+{{#hasteams}}{{> mod_kanban/team_overview}}{{/hasteams}}
+<section id="kb-roster" class="card p-4 mx-auto my-3" style="max-width: 48rem">
     {{#groupname}}<small class="text-muted">{{groupname}}</small>{{/groupname}}
     <h2 class="h4 mb-3">{{title}}</h2>
     <div class="d-flex flex-wrap gap-2 mb-2">
         {{#groups}}<a class="btn btn-sm {{#selected}}btn-primary{{/selected}}{{^selected}}btn-outline-primary{{/selected}}" href="{{url}}">{{name}}</a>{{/groups}}
     </div>
+    {{#cancreate}}
+        <details class="mb-3">
+            <summary class="btn btn-sm btn-outline-primary"><i class="fa fa-plus"></i> {{#str}}teamcreate, mod_kanban{{/str}}</summary>
+            <form method="post" class="mt-2" action="{{config.wwwroot}}/mod/kanban/team.php">
+                <input type="hidden" name="id" value="{{id}}">
+                <input type="hidden" name="sesskey" value="{{sesskey}}">
+                <input type="hidden" name="creategroup" value="1">
+                <label for="kb-group-name">{{#str}}groupname, group{{/str}}</label>
+                <input id="kb-group-name" class="form-control" name="groupname" maxlength="100" required>
+                <p class="small text-muted my-2">{{#firstgroup}}{{#str}}teamfirst, mod_kanban{{/str}}{{/firstgroup}}{{^firstgroup}}{{#str}}teamnewhint, mod_kanban{{/str}}{{/firstgroup}}</p>
+                <button class="btn btn-primary btn-sm" type="submit">{{#str}}teamcreate, mod_kanban{{/str}}</button>
+            </form>
+        </details>
+    {{/cancreate}}
+    {{#managed}}<p class="small text-muted">{{#str}}teamsynchint, mod_kanban{{/str}}</p>{{/managed}}
     {{#locked}}<p class="alert alert-warning">{{#str}}boardclosed, mod_kanban{{/str}}</p>{{/locked}}
     {{#choosegroup}}<p>{{#str}}teamchoosegroup, mod_kanban{{/str}}</p>{{/choosegroup}}
     {{#readonly}}

@@ -630,4 +630,63 @@ class behat_mod_kanban extends behat_base {
         $this->get_group_id($groupname);
         return $groupname === 'Group A' ? 'kanban_student_a' : 'kanban_student_b';
     }
+
+    /**
+     * Create a team and visit the board with its student leader account.
+     *
+     * @Given /^I open Kanban as the appointed leader of group A$/
+     */
+    public function open_as_appointed_leader(): void {
+        global $DB;
+        $this->create_fixture();
+        $generator = testing_util::get_data_generator();
+        $member = $generator->create_user(['firstname' => 'Demo', 'lastname' => 'Teammate']);
+        $generator->enrol_user($member->id, $this->course->id, 'student');
+        $groupid = $this->get_group_id('Group A');
+        groups_add_member($groupid, $member->id);
+        foreach ([$this->users['Group A'] => 'leader', $member->id => 'member'] as $userid => $role) {
+            $DB->insert_record('kanban_members', [
+                'kanbanid' => $this->cm->instance, 'userid' => $userid, 'groupid' => $groupid, 'student_role' => $role,
+            ]);
+        }
+        $this->login_and_open_board('kanban_student_a');
+    }
+
+    /**
+     * Exercise the assignment dialog and wait for the saved card.
+     *
+     * @When /^I assign a new Kanban card to my teammate$/
+     */
+    public function assign_new_card_to_teammate(): void {
+        $session = $this->getSession();
+        $session->getPage()->find('css', '.kb-controls .btn-open-modal')->click();
+        $session->wait(5000, "document.getElementById('card-title-input').offsetWidth > 0");
+        $session->executeScript(<<<JS
+            document.getElementById('card-title-input').value = 'Team assignment';
+            document.getElementById('card-duedate-input').value = '2099-05-01T12:00';
+            const label = Array.from(document.querySelectorAll('#card-assignee-input label'))
+                .find(el => el.textContent.includes('Teammate'));
+            label.click();
+            document.getElementById('btn-submit-card').click();
+JS
+        );
+        if (!$session->wait(10000, "document.querySelector('.kanban-card[data-title=\"Team assignment\"]') !== null")) {
+            $error = $session->getPage()->find('css', '#card-error-alert');
+            throw new ExpectationException('Assignment failed: ' . ($error ? $error->getText() : ''), $session);
+        }
+    }
+
+    /**
+     * Open the team page as an editing teacher with an ungrouped learner available.
+     *
+     * @Given /^I manage Kanban groups as the course teacher$/
+     */
+    public function manage_kanban_groups(): void {
+        $this->create_fixture();
+        $generator = testing_util::get_data_generator();
+        $member = $generator->create_user(['firstname' => 'Available', 'lastname' => 'Student']);
+        $generator->enrol_user($member->id, $this->course->id, 'student');
+        $url = new moodle_url('/mod/kanban/team.php', ['id' => $this->cm->id]);
+        $this->execute('behat_auth::i_log_in_as', ['kanban_teacher', $url]);
+    }
 }

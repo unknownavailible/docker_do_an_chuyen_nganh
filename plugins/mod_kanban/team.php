@@ -38,13 +38,30 @@ require_capability('mod/kanban:view', $context);
 kanban_require_single_group_membership($cm);
 $board = $DB->get_record('kanban', ['id' => $cm->instance], '*', MUST_EXIST);
 $teacher = has_capability('mod/kanban:managecards', $context);
+$details = !$deadline && optional_param('details', 0, PARAM_BOOL);
+if ($details) {
+    require_capability('mod/kanban:managecards', $context);
+}
+if (!$deadline && data_submitted() && optional_param('renamegroup', 0, PARAM_BOOL)) {
+    require_sesskey();
+    \mod_kanban\local\board_groups::rename($cm, $groupid, required_param('groupname', PARAM_TEXT));
+    redirect(new moodle_url('/mod/kanban/team.php', ['id' => $id, 'groupid' => $groupid, 'details' => 1]));
+}
+if (!$deadline && data_submitted() && optional_param('creategroup', 0, PARAM_BOOL)) {
+    require_sesskey();
+    $newgroup = \mod_kanban\local\board_groups::create($cm, required_param('groupname', PARAM_TEXT));
+    redirect(new moodle_url('/mod/kanban/team.php', ['id' => $id, 'groupid' => $newgroup]));
+}
 if (!$deadline && !data_submitted()) {
     $groupid = board_team::resolve_group($cm, $groupid);
 }
 $back = new moodle_url('/mod/kanban/view.php', ['id' => $id]);
+if ($groupid && groups_get_activity_groupmode($cm)) {
+    $back->param('group', $groupid);
+}
 $nav = board_team::navigation($cm, $groupid);
 $title = $deadline ? get_string('setboarddeadline', 'mod_kanban') : $nav['teamtitle'];
-$PAGE->requires->css(new moodle_url('/mod/kanban/styles.css', ['v' => '2026121805']));
+$PAGE->requires->css(new moodle_url('/mod/kanban/styles.css', ['v' => '2026122001']));
 $PAGE->set_url('/mod/kanban/team.php', ['id' => $id, 'groupid' => $groupid, 'mode' => $deadline ? 'deadline' : 'team']);
 $PAGE->set_context($context);
 $PAGE->set_title($title);
@@ -87,11 +104,12 @@ if ($deadline) {
     $data['people'] = board_team::members($cm, $groupid);
     $data['count'] = count($data['people']);
 } else {
-    $groups = groups_get_activity_groupmode($cm) ? groups_get_all_groups(
-        $course->id,
-        has_capability('moodle/site:accessallgroups', $context) ? 0 : $USER->id,
-        $cm->groupingid
-    ) : [];
+    $data['cancreate'] = $teacher && has_capability('moodle/course:managegroups', context_course::instance($course->id))
+        && has_capability('moodle/course:manageactivities', $context);
+    $data['firstgroup'] = !groups_get_activity_groupmode($cm);
+    $data['managed'] = \mod_kanban\local\board_groups::managed($cm, $groupid);
+    $viewer = has_capability('moodle/site:accessallgroups', $context) ? 0 : $USER->id;
+    $groups = groups_get_activity_groupmode($cm) ? \mod_kanban\local\board_groups::visible($cm, $viewer) : [];
     if ($teacher && $groups) {
         foreach ($groups as $g) {
             $data['groups'][] = ['name' => format_string($g->name), 'selected' => $groupid === (int)$g->id,
@@ -118,12 +136,7 @@ if ($deadline) {
                 $ok ? \core\output\notification::NOTIFY_SUCCESS : \core\output\notification::NOTIFY_WARNING
             );
         }
-        $roles = $DB->get_records_menu(
-            'kanban_members',
-            ['kanbanid' => $board->id, 'groupid' => $groupid],
-            '',
-            'userid,student_role'
-        );
+        $roles = board_team::roles($cm, $groupid);
         $data['unassigned'] = !array_intersect_key(array_intersect($roles, ['leader']), $users);
         $data['count'] = count(array_intersect_key(array_intersect($roles, ['leader', 'member']), $users));
         foreach ($users as $user) {
@@ -138,6 +151,25 @@ if (!$deadline && (!$readonly || !empty($data['people']))) {
         'kanbanid' => $board->id, 'groupid' => $groupid,
     ]);
     $data['limited'] = $data['limit'] > 0;
+}
+if ($teacher && !$deadline) {
+    $teams = \mod_kanban\local\team_details::overview($cm, $board);
+    $data['teams'] = array_values($teams);
+    $data['hasteams'] = !empty($teams);
+    if ($details) {
+        if (!isset($teams[$groupid])) {
+            throw new moodle_exception('teamdenied', 'mod_kanban');
+        }
+        $data['detail'] = $teams[$groupid] + \mod_kanban\local\team_details::load($cm, $groupid);
+        foreach (['info', 'members', 'tasks', 'history'] as $key) {
+            $data['detail']['tabs'][] = [
+                'key' => $key, 'label' => get_string('td' . $key, 'mod_kanban'), 'active' => $key === 'info',
+            ];
+        }
+        $data['detail']['canrename'] = $groupid &&
+            has_capability('moodle/course:managegroups', context_course::instance($course->id));
+    }
+    $PAGE->requires->js_call_amd('mod_kanban/team_details', 'init');
 }
 echo $OUTPUT->header();
 echo $OUTPUT->render_from_template('mod_kanban/navigation', $nav + [

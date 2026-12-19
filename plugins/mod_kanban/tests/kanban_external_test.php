@@ -1912,6 +1912,284 @@ class kanban_external_test extends advanced_testcase {
         $this->assertSame('review', $DB->get_field('kanban_cards', 'workflow_state', ['id' => $cardid]));
     }
 
+    public function test_assignment_uses_appointed_leader_and_isolates_groups(): void {
+        global $DB, $SESSION;
+        [$course, $teacher, $a, $b, $ga, $gb, $cm, $column] = $this->create_kanban_data();
+        $member = $this->getDataGenerator()->create_user();
+        $this->getDataGenerator()->enrol_user($member->id, $course->id, 'student');
+        groups_add_member($ga->id, $member->id);
+        $this->setUser($teacher);
+        $team = \mod_kanban\local\board_team::class;
+        $api = \mod_kanban\external\card_api::class;
+        $team::save($cm, $ga->id, $a->id, [$member->id]);
+        $team::save($cm, $gb->id, $b->id, []);
+        $SESSION->activegroup[$course->id]['aag'][0] = 0;
+        $due = time() + DAYSECS;
+        $result = $api::create_card(
+            $cm->instance,
+            $column->id,
+            $cm->id,
+            'Team A',
+            '',
+            $due,
+            '',
+            [$member->id],
+            $b->id
+        );
+        $cardid = $result['cardid'];
+        $card = $DB->get_record('kanban_cards', ['id' => $cardid]);
+        $this->assertEquals($ga->id, $card->groupid);
+        $this->assertEquals($a->id, $card->group_leaderid);
+        $this->assertEquals([$member->id], kanban_get_card_assignee_ids($cardid));
+        try {
+            $api::create_card($cm->instance, $column->id, $cm->id, 'Mixed', '', $due, '', [$a->id, $b->id]);
+            $this->fail('Mixed group assignments must be rejected');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('assignmentgrouprequired', $e->errorcode);
+        }
+        try {
+            $api::update_card($cardid, $cm->id, 'Other', '', $due, '', [$b->id]);
+            $this->fail('Editing must not move assignments to a different group');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('assignmentgrouprequired', $e->errorcode);
+        }
+        $context = \context_module::instance($cm->id);
+        get_file_storage()->create_file_from_string([
+            'contextid' => $context->id, 'component' => 'mod_kanban', 'filearea' => 'submission_files',
+            'itemid' => $cardid, 'filepath' => '/', 'filename' => 'private.txt',
+        ], 'Group A');
+        $this->setUser($a);
+        $this->assertTrue(kanban_can_submit_group_work($card, $cm, $context));
+        $this->setUser($b);
+        $this->assertFalse(kanban_get_accessible_card_attachment(
+            $course,
+            $cm,
+            $context,
+            'submission_files',
+            [$cardid, 'private.txt']
+        ));
+        $batch = \mod_kanban\local\board_repository::load_board_batch($cm->instance, $context, $ga->id, [$gb->id]);
+        $this->assertSame([], $batch['cards']);
+        $this->setUser($teacher);
+        $team::save($cm, $ga->id, $member->id, [$a->id]);
+        $this->assertEquals($member->id, $DB->get_field('kanban_cards', 'group_leaderid', ['id' => $cardid]));
+    }
+
+    public function test_teacher_team_overview_details_and_rename_are_scoped(): void {
+        global $DB;
+        [$course, $teacher, $a, $b, $ga, $gb, $cm, $todo] = $this->create_kanban_data();
+        $this->setUser($teacher);
+        $board = $DB->get_record('kanban', ['id' => $cm->instance]);
+        $details = \mod_kanban\local\team_details::class;
+        $groups = \mod_kanban\local\board_groups::class;
+        \mod_kanban\local\board_team::save($cm, $ga->id, $a->id, [], 1);
+        foreach ([[$ga, $a, 'completed'], [$ga, $a, 'inprogress'], [$gb, $b, 'review']] as [$group, $user, $state]) {
+            $id = $DB->insert_record('kanban_cards', [
+                'kanbanid' => $cm->instance, 'columnid' => $todo->id, 'groupid' => $group->id,
+                'creatorid' => $teacher->id, 'title' => $state, 'assigned_to' => $user->id,
+                'workflow_state' => $state, 'duedate' => time() - 60, 'timecreated' => time(), 'timemodified' => time(),
+            ]);
+            kanban_set_card_assignees($id, [$user->id]);
+            kanban_log_card_change($id, 'created', $state);
+            get_file_storage()->create_file_from_string([
+                'contextid' => context_module::instance($cm->id)->id, 'component' => 'mod_kanban',
+                'filearea' => 'submission_files', 'itemid' => $id, 'filepath' => '/', 'filename' => $state . '.txt',
+            ], 'Attachment');
+        }
+        $groups::rename($cm, $ga->id, 'Studio A');
+        $this->assertSame('Studio A', groups_get_group_name($ga->id));
+        $summary = $details::overview($cm, $board);
+        $this->assertTrue($summary[$ga->id]['full']);
+        $this->assertSame(1, $summary[$ga->id]['late']);
+        $this->assertEquals(50, $summary[$ga->id]['percent']);
+        $this->assertSame(1, $summary[$gb->id]['total']);
+        $data = $details::load($cm, $ga->id);
+        $this->assertCount(1, $data['members']);
+        $this->assertTrue($data['members'][0]['leader']);
+        $this->assertSame(2, $data['members'][0]['assigned']);
+        $this->assertSame(1, $data['members'][0]['finished']);
+        $this->assertCount(2, $data['tasks']);
+        $this->assertCount(1, $data['tasks'][0]['files']);
+        $this->assertNotContains('review', array_column($data['history'], 'card'));
+        $other = $this->getDataGenerator()->create_course();
+        $foreign = $this->getDataGenerator()->create_group(['courseid' => $other->id]);
+        try {
+            $details::load($cm, $foreign->id);
+            $this->fail('No group outside the board may be opened');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('teamdenied', $e->errorcode);
+        }
+        $this->setUser($a);
+        $this->expectException(\required_capability_exception::class);
+        $details::load($cm, $ga->id);
+    }
+
+    public function test_separate_groups_migration_membership_and_isolation(): void {
+        global $DB;
+        [$course, $teacher, $a, $b, $oldgroup, , $oldcm] = $this->create_kanban_data();
+        $generator = $this->getDataGenerator();
+        $student = $generator->create_user();
+        $generator->enrol_user($student->id, $course->id, 'student');
+        $board = $generator->create_module('kanban', ['course' => $course->id, 'groupmode' => NOGROUPS]);
+        $cm = get_coursemodule_from_id('kanban', $board->cmid);
+        $context = \context_module::instance($cm->id);
+        $team = \mod_kanban\local\board_team::class;
+        $groups = \mod_kanban\local\board_groups::class;
+        $this->setUser($teacher);
+        $team::save($cm, 0, $a->id, [], 2);
+        $todo = kanban_get_workflow_column_ids($board->id)['todo'];
+        $cardid = $DB->insert_record('kanban_cards', [
+            'kanbanid' => $board->id, 'columnid' => $todo, 'groupid' => 0,
+            'creatorid' => $teacher->id, 'title' => 'Existing card', 'group_leaderid' => $a->id,
+            'workflow_state' => 'notstarted', 'timecreated' => time(), 'timemodified' => time(),
+        ]);
+        $fs = get_file_storage();
+        $fs->create_file_from_string([
+            'contextid' => $context->id, 'component' => 'mod_kanban', 'filearea' => 'final_submissions',
+            'itemid' => 0, 'filepath' => '/', 'filename' => 'demo.zip',
+        ], 'Existing submission');
+        $single = \mod_kanban\local\team_details::overview($cm, $board);
+        $this->assertEquals(1, $single[0]['count']);
+        $initial = \mod_kanban\local\team_details::load($cm, 0);
+        $this->assertSame('demo.zip', $initial['finalfiles'][0]['filename']);
+        $ga = $groups::create($cm, 'Kanban A');
+        $cm = get_coursemodule_from_id('kanban', $board->cmid);
+        $this->assertEquals(SEPARATEGROUPS, groups_get_activity_groupmode($cm));
+        $this->assertTrue($groups::managed($cm, $ga));
+        $this->assertTrue(groups_is_member($ga, $a->id));
+        $this->assertEquals($ga, $DB->get_field('kanban_cards', 'groupid', ['id' => $cardid]));
+        $this->assertEquals(2, $DB->get_field('kanban_team_limits', 'teamlimit', ['groupid' => $ga]));
+        $file = $fs->get_file($context->id, 'mod_kanban', 'final_submissions', $ga, '/', 'demo.zip');
+        $this->assertSame('Existing submission', $file->get_content());
+        $migrated = \mod_kanban\local\team_details::load($cm, $ga);
+        $this->assertSame('demo.zip', $migrated['finalfiles'][0]['filename']);
+        $this->assertSame('Existing card', $migrated['tasks'][0]['title']);
+        $gb = $groups::create($cm, 'Kanban B');
+        $this->assertCount(2, groups_get_all_groups($course->id, 0, $cm->groupingid));
+        $team::save($cm, $gb, $b->id, [], 1);
+        $empty = \mod_kanban\local\team_details::load($cm, $gb);
+        $this->assertSame([], $empty['tasks']);
+        $this->assertSame([], $empty['finalfiles']);
+        $this->setUser($b);
+        kanban_require_single_group_membership($cm);
+        $this->assertTrue($team::is_leader($cm, $gb));
+        $this->assertFalse(kanban_user_has_group_access($cm, $ga));
+        $this->assertFalse(kanban_get_accessible_card_attachment(
+            $course,
+            $cm,
+            $context,
+            'final_submissions',
+            [$ga, 'demo.zip']
+        ));
+        try {
+            $team::save($cm, $gb, $b->id, [$student->id]);
+            $this->fail('The leader counts towards the team limit');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('teamfull', $e->errorcode);
+        }
+        $this->assertFalse(groups_is_member($gb, $student->id));
+        $this->setUser($a);
+        kanban_require_single_group_membership($oldcm);
+        $this->assertEquals([$oldgroup->id], array_keys($groups::visible($oldcm, $a->id)));
+        $this->assertArrayNotHasKey($b->id, $team::roster($cm, $ga));
+        $team::save($cm, $ga, $a->id, [$student->id]);
+        $this->assertTrue(groups_is_member($ga, $student->id));
+        $this->assertCount(2, $team::assignment_roster($cm, $ga));
+        $team::save($cm, $ga, $a->id, []);
+        $this->assertFalse(groups_is_member($ga, $student->id));
+        groups_add_member($ga, $student->id);
+        $this->assertArrayHasKey($student->id, $team::assignment_roster($cm, $ga));
+        groups_remove_member($ga, $student->id);
+        $this->assertArrayNotHasKey($student->id, $team::assignment_roster($cm, $ga));
+        $this->assertTrue(groups_is_member($gb, $b->id));
+        $this->expectException(\required_capability_exception::class);
+        $groups::create($cm, 'Unauthorized');
+    }
+
+    public function test_single_team_assignment_without_moodle_groups(): void {
+        global $DB;
+        [$course, $teacher, $leader, $member] = $this->create_kanban_data();
+        $generator = $this->getDataGenerator();
+        $outside = $generator->create_user();
+        $generator->enrol_user($outside->id, $course->id, 'student');
+        $board = $generator->create_module('kanban', ['course' => $course->id, 'groupmode' => NOGROUPS]);
+        $cm = get_coursemodule_from_id('kanban', $board->cmid);
+        $team = \mod_kanban\local\board_team::class;
+        $this->setUser($teacher);
+        $team::save($cm, 0, $leader->id, [$member->id]);
+        $this->setUser($leader);
+        $this->assertCount(2, $team::assignment_roster($cm, 0));
+        $created = \mod_kanban\external\card_api::create_card(
+            $board->id,
+            kanban_get_workflow_column_ids($board->id)['todo'],
+            $cm->id,
+            'Single team',
+            '',
+            time() + DAYSECS,
+            '',
+            [$member->id]
+        );
+        $card = $DB->get_record('kanban_cards', ['id' => $created['cardid']], '*', MUST_EXIST);
+        $this->assertEquals($leader->id, $card->group_leaderid);
+        $this->setUser($member);
+        $this->assertTrue(kanban_user_has_group_access($cm, 0));
+        $this->setUser($outside);
+        $this->assertFalse(kanban_user_has_group_access($cm, 0));
+        $this->expectException(\moodle_exception::class);
+        kanban_validate_and_get_card($card->id, $cm, $board, 'mod/kanban:view');
+    }
+
+    public function test_leader_assigns_only_team_members_before_deadline(): void {
+        global $DB, $SESSION;
+        [$course, $teacher, $a, $b, $group, , $cm, $todo, $doing] = $this->create_kanban_data();
+        $team = \mod_kanban\local\board_team::class;
+        $member = $this->getDataGenerator()->create_user();
+        $this->getDataGenerator()->enrol_user($member->id, $course->id, 'student');
+        groups_add_member($group->id, $member->id);
+        $this->setUser($teacher);
+        $team::save($cm, $group->id, $a->id, []);
+        $team::set_deadline($cm, time() + 7200);
+        $create = static function ($column, $recipient, $due) use ($cm) {
+            return \mod_kanban\external\card_api::create_card(
+                $cm->instance,
+                $column->id,
+                $cm->id,
+                'Team task',
+                '',
+                $due,
+                '',
+                [$recipient->id]
+            );
+        };
+        $this->setUser($a);
+        $SESSION->activegroup[$course->id][SEPARATEGROUPS][0] = $group->id;
+        $due = time() + 3600;
+        $invalid = [
+            [$todo, $b, $due, 'teamdenied'],
+            [$todo, $member, $due, 'teamdenied'],
+            [$doing, $a, $due, 'teamdenied'],
+            [$todo, $a, time() + DAYSECS, 'afterboarddeadline'],
+        ];
+        foreach ($invalid as [$column, $recipient, $deadline, $expected]) {
+            try {
+                $create($column, $recipient, $deadline);
+                $this->fail('Unexpected assignment');
+            } catch (\moodle_exception $e) {
+                $this->assertSame($expected, $e->errorcode);
+            }
+        }
+        $team::save($cm, $group->id, $a->id, [$member->id]);
+        $created = $create($todo, $member, $due);
+        $card = $DB->get_record('kanban_cards', ['id' => $created['cardid']], '*', MUST_EXIST);
+        $this->assertEquals($a->id, $card->creatorid);
+        $this->assertEquals($a->id, $card->group_leaderid);
+        $this->assertEquals($group->id, $card->groupid);
+        $this->assertEquals([$member->id], kanban_get_card_assignee_ids($card->id));
+        $this->setUser($member);
+        $this->expectException(\required_capability_exception::class);
+        $create($todo, $member, $due);
+    }
+
     public function test_picker_roles_follow_visible_groups(): void {
         global $DB;
         [$course, $teacher, $a, $b, $ga, $gb, $cm] = $this->create_kanban_data();

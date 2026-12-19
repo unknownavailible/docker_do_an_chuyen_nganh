@@ -68,7 +68,7 @@ $PAGE->requires->css(new moodle_url('/mod/kanban/styles.css', ['v' => '202612180
 
 $requestedgroup = optional_param('group', 0, PARAM_INT);
 $canaccessallgroups = has_capability('moodle/site:accessallgroups', $context);
-$usergroups = kanban_get_user_group_ids($course->id, $USER->id);
+$usergroups = array_keys(\mod_kanban\local\board_groups::visible($cm, $USER->id));
 $groupfilter = kanban_resolve_dashboard_group($requestedgroup, $usergroups, $canaccessallgroups);
 $hasexplicitgroupaccess = $canaccessallgroups || in_array($groupfilter, $usergroups);
 $assignmentprogress = kanban_get_linked_assignment_progress($kanban, $cm, $groupfilter);
@@ -273,7 +273,7 @@ if ($cardids && $hascontributiontables) {
         }
     }
 }
-$groupsrecords = groups_get_all_groups($course->id);
+$groupsrecords = \mod_kanban\local\board_groups::visible($cm, 0);
 $silentdays = max(1, (int)($kanban->contrib_silent_days ?? 7));
 foreach ($groupcards as $gid => $groupcardslist) {
     $grouptotal = count($groupcardslist);

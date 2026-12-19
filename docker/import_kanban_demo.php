@@ -63,6 +63,12 @@ foreach (demo_rows($argv[1]) as $line => $row) {
         throw new Exception("Duplicate or invalid username/email in users CSV at record $line");
     }
     $emails[$email] = true;
+    if (empty($row['password'])) {
+        $row['password'] = getenv('KANBAN_DEMO_PASSWORD');
+        if (!$row['password']) {
+            throw new Exception("Missing demo password at record $line");
+        }
+    }
     $users[$name] = $row;
     foreach ([1, 2, 3] as $i) {
         $code = $row['course'.$i];
@@ -91,7 +97,10 @@ foreach ($enrolled as $code => $members) {
         throw new Exception('Missing or existing course: '.$code);
     }
 }
-if (!$users || !$projects || ($argv[3] ?? '') !== '--apply') {
+if (!$users || !$projects) {
+    throw new Exception('Empty demo dataset');
+}
+if (($argv[3] ?? '') !== '--apply') {
     exit("Preflight only. Use --apply to import.\n");
 }
 $now = time();

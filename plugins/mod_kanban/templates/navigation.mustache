@@ -6,11 +6,11 @@
             {{{groupmenu}}}
             {{#boarddeadline}}<small class="text-muted"><i class="fa fa-clock-o"></i> {{#str}}boarddeadline, mod_kanban{{/str}} · {{boarddeadline}}</small>{{/boarddeadline}}
             {{#deadlineurl}}{{#can_manage}}<a href="{{deadlineurl}}" class="btn btn-sm btn-outline-primary"><i class="fa fa-calendar"></i> {{#str}}setboarddeadline, mod_kanban{{/str}}</a>{{/can_manage}}{{/deadlineurl}}
-            {{#can_manage}}
+            {{#can_assign}}
             <button type="button" class="btn btn-primary btn-open-modal" data-columnid="{{first_column_id}}">
                 <i class="fa fa-plus"></i> {{#str}}assignwork, mod_kanban{{/str}}
             </button>
-            {{/can_manage}}
+            {{/can_assign}}
         </div>
     </div>
     <nav class="kb-tabs" aria-label="{{kanbanname}}">

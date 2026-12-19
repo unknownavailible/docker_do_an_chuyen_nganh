@@ -58,8 +58,7 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
 
             function setupPicker(prefix) {
                 var list = document.getElementById(prefix + 'card-assignee-input');
-                var leaders = document.getElementById(prefix + 'card-group-leader');
-                if (!list || !leaders) { return function() {}; }
+                if (!list) { return function() {}; }
                 var root = list.closest('.kb-picker');
                 var search = root.querySelector('input[type="search"]');
                 var team = root.querySelector('[data-team]');
@@ -72,7 +71,6 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                     return {
                         row: row,
                         box: box,
-                        leader: document.getElementById(prefix + 'group-leader-' + box.value),
                         name: normalizePersonName(row.querySelector('label').textContent),
                         groups: row.dataset.groups ? row.dataset.groups.split(',') : []
                     };
@@ -86,17 +84,9 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                     var checked = 0;
                     var eligible = 0;
                     var selected = 0;
-                    var lastSelected;
                     people.forEach(function(person) {
                         var active = person.box.checked;
-                        person.leader.closest('.form-check').hidden = !active;
-                        person.leader.disabled = !active;
-                        if (active) {
-                            total++;
-                            lastSelected = person.leader;
-                        } else {
-                            person.leader.checked = false;
-                        }
+                        if (active) { total++; }
                         var inGroup = !group || (group === 'none' ? !person.groups.some(function(id) { return id !== 'team'; }) : person.groups.includes(group));
                         var match = inGroup && person.name.includes(query);
                         if (match) {
@@ -109,8 +99,6 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                             if (active) { checked++; }
                         }
                     });
-                    if (total === 1) { lastSelected.checked = true; }
-                    leaders.querySelector('[data-leader-empty]').hidden = total > 0;
                     root.querySelector('[data-tally]').textContent = total + '/' + people.length;
                     root.querySelector('[data-yes]').textContent = selected;
                     root.querySelector('[data-no]').textContent = eligible - selected;
@@ -150,15 +138,13 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                 all.addEventListener('change', function() { bulk(all.checked); });
                 clear.addEventListener('click', function() { bulk(false); });
 
-                return function(ids, leaderId) {
+                return function(ids) {
                     var chosen = new Set(ids);
                     scope = 'all';
                     search.value = '';
                     if (team) { team.value = ''; }
-                    leaders.scrollTop = 0;
                     people.forEach(function(person) {
                         person.box.checked = chosen.has(person.box.value);
-                        person.leader.checked = person.box.value === leaderId;
                     });
                     filter();
                 };
@@ -324,10 +310,6 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                     showUploadError();
                 });
             });
-            function getSelectedGroupLeaderId(containerId) {
-                var selected = document.querySelector('#' + containerId + ' input[type="radio"]:checked');
-                return selected ? parseInt(selected.value, 10) || 0 : 0;
-            }
 
 
             function applyBoardFilters() {
@@ -1124,7 +1106,7 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                 }).filter(function(s) {
                     return s !== '';
                 });
-                resetEditPicker(selectedIds, cardElement.dataset.groupleaderid);
+                resetEditPicker(selectedIds);
                 if (editErrorAlert) {
                     editErrorAlert.classList.add('d-none');
                     editErrorAlert.innerText = '';
@@ -1217,15 +1199,9 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                             return !isNaN(value);
                         });
                     }
-                    var newGroupLeaderId = getSelectedGroupLeaderId('edit-card-group-leader');
                     editErrorAlert = document.getElementById('edit-card-error-alert');
                     if (!newTitle) {
                         editErrorAlert.innerText = getString('required');
-                        editErrorAlert.classList.remove('d-none');
-                        return;
-                    }
-                    if (!newGroupLeaderId || newAssigneeIds.indexOf(newGroupLeaderId) === -1) {
-                        editErrorAlert.innerText = getString('group_leader_must_be_assignee');
                         editErrorAlert.classList.remove('d-none');
                         return;
                     }
@@ -1249,8 +1225,7 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                             description: newDesc,
                             duedate: newDuedateTimestamp,
                             submissionurl: newUrl,
-                            assignees: newAssigneeIds,
-                            group_leaderid: newGroupLeaderId
+                            assignees: newAssigneeIds
                         }
                     }])[0].done(function(response) {
                         if (response.status) {
@@ -1740,14 +1715,8 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                         duedateTimestamp = Math.floor(selectedDate.getTime() / 1000);
                     }
 
-                    var groupLeaderId = getSelectedGroupLeaderId('card-group-leader');
                     if (!duedateStr || !assigneeIds.length) {
                         errorAlert.innerText = getString('error_assignment_fields_required');
-                        errorAlert.classList.remove('d-none');
-                        return;
-                    }
-                    if (!groupLeaderId || assigneeIds.indexOf(groupLeaderId) === -1) {
-                        errorAlert.innerText = getString('group_leader_must_be_assignee');
                         errorAlert.classList.remove('d-none');
                         return;
                     }
@@ -1764,7 +1733,6 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                     assigneeIds.forEach(function(assigneeId) {
                         formData.append('assignees[]', assigneeId);
                     });
-                    formData.append('group_leaderid', groupLeaderId);
                     if (attachmentsInput && attachmentsInput.files && attachmentsInput.files.length) {
                         Array.from(attachmentsInput.files).forEach(function(file) {
                             formData.append('attachments[]', file);

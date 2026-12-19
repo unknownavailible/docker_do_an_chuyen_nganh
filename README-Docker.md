@@ -40,9 +40,28 @@ docker compose up -d --build
 docker compose ps
 ```
 
-Lần build đầu có thể mất vài phút. Trong kết quả `docker compose ps`, `moodle` và `cron` cần ở trạng thái `Up`, còn `db` ở trạng thái `healthy`. Cron chạy tác vụ Moodle mỗi phút để gửi thông báo hạn công việc.
+Lần đầu có thể mất vài phút. Dịch vụ `bootstrap` chờ MariaDB sẵn sàng, cài Moodle bằng CLI khi database trống rồi nhập hai CSV trong `docker/data/`. Moodle và cron chỉ khởi động sau khi bước này hoàn tất. Xem tiến độ bằng `docker compose logs -f bootstrap`. Trạng thái `Exited (0)` của bootstrap là bình thường.
 
-Mở `http://localhost:8080`, hoàn tất trình cài đặt Moodle và tạo tài khoản quản trị. Sau khi đăng nhập, vào **Site administration → Notifications** và hoàn tất cài đặt Kanban cùng ButtonKB nếu Moodle yêu cầu.
+## Dữ liệu mẫu và đăng nhập lần đầu
+
+Cấu hình mặc định dành cho máy demo cục bộ. Trình cài tự động chấp nhận giấy phép Moodle và dùng địa chỉ quản trị mẫu `admin@example.com`. Đăng nhập tại `http://localhost:8080` với tài khoản `admin` hoặc một học viên từ `sv001` đến `sv059`. Bộ mẫu có 3 khóa học, 10 bảng Kanban, 89 thẻ và 134 công việc con.
+
+| Biến trong .env | Mặc định | Tác dụng |
+|---|---|---|
+| MOODLE_AUTO_INSTALL | true | Đặt false để cài Moodle thủ công và bỏ qua Auto Seed. |
+| KANBAN_AUTO_SEED | true | Đặt false trước lần cài đầu để cài Moodle trống. |
+| MOODLE_ADMIN_PASSWORD | trống | Mật khẩu khởi tạo tài khoản admin. |
+| KANBAN_DEMO_PASSWORD | trống | Mật khẩu khởi tạo dùng chung cho 59 học viên giả lập. |
+
+Với mỗi mật khẩu để trống, Docker sinh một giá trị ngẫu nhiên riêng và lưu trong volume Moodle. Xem các giá trị đã sinh trên máy demo bằng lệnh sau. Không chia sẻ đầu ra hoặc đưa mật khẩu vào Git.
+
+```powershell
+docker compose exec -u www-data moodle cat /var/moodledata/.kanban-initial-passwords
+```
+
+Nếu đã đặt cả hai mật khẩu trong `.env`, dùng các giá trị đó. Mật khẩu tự đặt nên có ít nhất 12 ký tự, gồm chữ hoa, chữ thường, số và ký tự đặc biệt. Đổi mật khẩu quản trị sau khi đăng nhập. Tắt dữ liệu mẫu trước khi triển khai cho người dùng thật.
+
+**Bảo toàn dữ liệu**. Database đã có bảng sẽ được bỏ qua. Đổi biến môi trường, sửa CSV, khởi động lại hoặc build lại không đặt lại mật khẩu hay nhập đè dữ liệu. Nếu nhập CSV thất bại sau khi tự cài, kiểm tra log, sửa lỗi và chạy lại `docker compose up -d`. Chỉ bản cài do bootstrap đánh dấu đang chờ nhập và chưa có người dùng hoặc khóa học bổ sung mới được thử lại. Khi cài thủ công hoặc phục hồi bản sao lưu, đặt cả hai cờ về false trước khi khởi động. Không chạy `docker compose down -v` trên hệ thống có dữ liệu cần giữ.
 
 ButtonKB tự thêm block vào trang chủ và Dashboard mặc định khi được cài đặt.
 

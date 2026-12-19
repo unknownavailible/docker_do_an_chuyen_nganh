@@ -1,12 +1,34 @@
 services:
+  bootstrap:
+    image: moodle-kanban:local
+    pull_policy: never
+    user: www-data
+    entrypoint: ["php", "/opt/kanban/bootstrap.php"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      MOODLE_DB_HOST: db
+      MOODLE_DB_NAME: ${MOODLE_DB_NAME}
+      MOODLE_DB_USER: ${MOODLE_DB_USER}
+      MOODLE_DB_PASSWORD: ${MOODLE_DB_PASSWORD}
+      MOODLE_WWWROOT: ${MOODLE_WWWROOT}
+      MOODLE_AUTO_INSTALL: ${MOODLE_AUTO_INSTALL:-true}
+      KANBAN_AUTO_SEED: ${KANBAN_AUTO_SEED:-true}
+      MOODLE_ADMIN_PASSWORD: ${MOODLE_ADMIN_PASSWORD:-}
+      KANBAN_DEMO_PASSWORD: ${KANBAN_DEMO_PASSWORD:-}
+    volumes:
+      - moodledata:/var/moodledata
+      - ./docker:/opt/kanban:ro
+
   moodle:
     build:
       context: .
     image: moodle-kanban:local
     container_name: moodle-app
     depends_on:
-      db:
-        condition: service_healthy
+      bootstrap:
+        condition: service_completed_successfully
     environment:
       MOODLE_DB_HOST: db
       MOODLE_DB_NAME: ${MOODLE_DB_NAME}

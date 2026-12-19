@@ -42,6 +42,10 @@ class board_repository {
         global $DB;
 
         $params = ['kanbanid' => $kanbanid];
+        if ($groupid && $allowedgroupids !== null && !in_array($groupid, $allowedgroupids)) {
+            $groupid = 0;
+            $allowedgroupids = [];
+        }
         if ($groupid > 0) {
             $params['groupid'] = $groupid;
             $cards = $DB->get_records_select(
@@ -56,16 +60,12 @@ class board_repository {
                 [$groupsql, $groupparams] = $DB->get_in_or_equal($groupids, SQL_PARAMS_NAMED, 'boardgroup');
                 $cards = $DB->get_records_select(
                     'kanban_cards',
-                    'kanbanid = :kanbanid AND (groupid = 0 OR groupid ' . $groupsql . ')',
+                    'kanbanid = :kanbanid AND groupid ' . $groupsql,
                     array_merge($params, $groupparams),
                     'pinned DESC, sortorder ASC, id ASC'
                 );
             } else {
-                $cards = $DB->get_records(
-                    'kanban_cards',
-                    ['kanbanid' => $kanbanid, 'groupid' => 0],
-                    'pinned DESC, sortorder ASC, id ASC'
-                );
+                $cards = [];
             }
         } else {
             $cards = $DB->get_records('kanban_cards', $params, 'pinned DESC, sortorder ASC, id ASC');
