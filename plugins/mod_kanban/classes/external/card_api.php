@@ -341,21 +341,41 @@ class card_api extends \core_external\external_api {
         require_login($course, false, $cm);
         $context = context_module::instance($cm->id);
         self::validate_context($context);
-        require_capability('mod/kanban:managecards', $context);
-        // Sesskey do framework (lib/ajax/service.php) kiểm tra; không gọi ở đây để WS token hoạt động.
+        $teacher = has_capability('mod/kanban:managecards', $context);
+        $capability = $teacher ? 'mod/kanban:managecards' : 'mod/kanban:updateprogress';
+        require_capability($capability, $context);
+        require_capability('mod/kanban:view', $context);
+        $currentgroup = (int)groups_get_activity_group($cm, true);
+        if (!$teacher) {
+            $currentgroup = \mod_kanban\local\board_team::resolve_group($cm, $currentgroup);
+            if (!\mod_kanban\local\board_team::is_leader($cm, $currentgroup)) {
+                throw new \required_capability_exception($context, 'mod/kanban:managecards', 'nopermissions', '');
+            }
+        }
+        kanban_require_single_group_membership($cm);
 
         $kanban = $DB->get_record('kanban', ['id' => $params['kanbanid']], '*', MUST_EXIST);
         if ((int)$kanban->id !== (int)$cm->instance) {
             throw new \moodle_exception('invalidrecord');
         }
 
-        $targetcolumn = kanban_validate_and_get_column($params['columnid'], $kanban->id, $cm, 'mod/kanban:managecards');
-        $currentgroup = groups_get_activity_group($cm, true);
-        if (
-            !has_capability('moodle/site:accessallgroups', $context) && $currentgroup &&
-                !groups_is_member($currentgroup, $USER->id)
-        ) {
-            throw new \moodle_exception('nopermissions', 'error');
+        $targetcolumn = kanban_validate_and_get_column($params['columnid'], $kanban->id, $cm, $capability);
+        if ($teacher) {
+            $assigneeids = kanban_validate_assignee_list($cm, $params['assignees']);
+        } else {
+            \mod_kanban\local\board_team::require_open($kanban, $context);
+            $roster = \mod_kanban\local\board_team::assignment_roster($cm, $currentgroup);
+            $assigneeids = array_values(array_unique(array_map('intval', $params['assignees'])));
+            if (array_diff($assigneeids, array_keys($roster)) || $targetcolumn->statekey !== 'notstarted') {
+                throw new \moodle_exception('teamdenied', 'mod_kanban');
+            }
+            if (!empty($kanban->boarddeadline) && $params['duedate'] > $kanban->boarddeadline) {
+                throw new \moodle_exception('afterboarddeadline', 'mod_kanban');
+            }
+        }
+        $groupleaderid = 0;
+        if ($assigneeids) {
+            [$currentgroup, $groupleaderid] = \mod_kanban\local\board_team::assignment($cm, (int)$currentgroup, $assigneeids);
         }
         if (!kanban_check_wip_limit($targetcolumn, $kanban->id, $currentgroup ?: 0)) {
             throw new \moodle_exception('errorwiplimit', 'mod_kanban', '', (object)[
@@ -373,15 +393,6 @@ class card_api extends \core_external\external_api {
             throw new \moodle_exception('error_duedate_past', 'mod_kanban');
         }
 
-        $assigneeids = kanban_validate_assignee_list($cm, $params['assignees']);
-        $groupleaderid = (int)$params['group_leaderid'];
-        if (!$groupleaderid && !empty($assigneeids)) {
-            // Older API clients do not pass this field; retain a sensible default.
-            $groupleaderid = (int)$assigneeids[0];
-        }
-        if (!empty($groupleaderid) && !in_array($groupleaderid, $assigneeids, true)) {
-            throw new \moodle_exception('group_leader_must_be_assignee', 'mod_kanban');
-        }
         if ($params['duedate'] <= 0 || empty($assigneeids)) {
             throw new \moodle_exception('error_assignment_fields_required', 'mod_kanban');
         }
@@ -508,16 +519,10 @@ class card_api extends \core_external\external_api {
 
         $assigneeids = kanban_validate_assignee_list($cm, $params['assignees']);
         $oldassigneeids = kanban_get_card_assignee_ids($card->id);
-        $groupleaderid = (int)$params['group_leaderid'];
-        if (!$groupleaderid && !empty($assigneeids)) {
-            $groupleaderid = in_array((int)($card->group_leaderid ?? 0), $assigneeids, true)
-                ? (int)$card->group_leaderid : (int)$assigneeids[0];
-        }
-        if (
-            (!empty($assigneeids) && empty($groupleaderid)) ||
-                (!empty($groupleaderid) && !in_array($groupleaderid, $assigneeids, true))
-        ) {
-            throw new \moodle_exception('group_leader_must_be_assignee', 'mod_kanban');
+        [, $groupleaderid] = \mod_kanban\local\board_team::assignment($cm, (int)$card->groupid, $assigneeids, true);
+        // Preserve a legacy representative on edits until the board has an appointed leader.
+        if (!$groupleaderid && in_array((int)$card->group_leaderid, $assigneeids, true)) {
+            $groupleaderid = (int)$card->group_leaderid;
         }
 
         $card->title = $title;
@@ -536,6 +541,7 @@ class card_api extends \core_external\external_api {
         ])->trigger();
         kanban_log_card_change($card->id, 'updated', get_string('history_updated', 'mod_kanban'));
         if ($oldassigneeids !== $assigneeids) {
+            kanban_log_card_change($card->id, 'assigned', get_string('tdreassigned', 'mod_kanban'));
             $newrecipients = array_values(array_diff($assigneeids, $oldassigneeids));
             if ($newrecipients) {
                 kanban_notify_card_assignees($card, $cm, 'assigned', $newrecipients);

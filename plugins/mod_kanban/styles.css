@@ -323,3 +323,76 @@
 #page-mod-kanban-team [data-student] input:not(:checked) + label [data-remove-member] {display:none}
 #page-mod-kanban-team [data-remove-member] {color:#b42333}
 #page-mod-kanban-team [data-add-member] {color:#1559e9}
+
+/* Teacher team directory and details. */
+.kb-teams {
+    max-width: 70rem;
+}
+.kb-teams #kb-team-search {
+    max-width: 23rem;
+}
+.kb-team-grid,
+.kb-team-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+    gap: 1rem;
+}
+.kb-team-grid .card,
+.kb-team-dialog {
+    overflow-wrap: anywhere;
+    color: #102342;
+    background: #fff;
+    border: 1px solid #dce6f4;
+    border-radius: 1rem;
+    box-shadow: 0 5px 16px rgba(26, 62, 110, .06);
+}
+.kb-team-grid [hidden] {
+    display: none;
+}
+.kb-team-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+}
+.kb-team-grid progress,
+.kb-team-dialog progress {
+    accent-color: #145af5;
+    height: .65rem;
+}
+.kb-team-dialog {
+    width: min(46rem, 95vw);
+    max-height: 92vh;
+    padding: clamp(.8rem, 3vw, 1.6rem);
+    margin: auto;
+}
+.kb-team-dialog::backdrop {
+    background: rgba(12, 27, 50, .55);
+}
+.kb-team-dialog .nav-link {
+    background: transparent;
+    color: #28456c;
+    padding: .6rem .8rem;
+}
+.kb-team-dialog .nav-link.active {
+    color: #1254dc;
+    border-color: transparent transparent #1254dc;
+    font-weight: 600;
+}
+.kb-team-content {
+    max-height: 55vh;
+    overflow-y: auto;
+}
+.kb-team-stats > div {
+    background: #f2f6ff;
+    border-radius: .7rem;
+    padding: .9rem;
+}
+.kb-team-stats dt {
+    color: #50678b;
+    font-size: .85rem;
+}
+.kb-team-stats dd {
+    margin: .25rem 0 0;
+    font-weight: 600;
+}

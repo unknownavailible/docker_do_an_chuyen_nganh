@@ -67,3 +67,37 @@ Feature: Kanban permissions and WIP enforcement
     When I click on ".kb-controls .btn-open-modal" "css_element"
     Then "#card-title-input" "css_element" should be visible
     And "#card-assignee-input" "css_element" should exist
+
+  Scenario: Appointed leader assigns work without teacher controls
+    Given I open Kanban as the appointed leader of group A
+    Then ".kb-lane .btn-open-modal" "css_element" should exist
+    And ".btn-add-column" "css_element" should not exist
+    When I assign a new Kanban card to my teammate
+    Then I should see "Team assignment"
+
+  Scenario: Teacher creates a Moodle group and appoints its leader in Kanban
+    Given I manage Kanban groups as the course teacher
+    When I click on "details summary" "css_element"
+    And I set the field "kb-group-name" to "Design team"
+    And I click on "details button[type=submit]" "css_element"
+    Then I should see "Design team"
+    And I should see "Available Student"
+    When I click on "tr[data-student] input[type=radio]" "css_element"
+    And I set the field "kb-limit" to "4"
+    And I click on "form .mt-3 button[type=submit]" "css_element"
+    Then I should see "Design team"
+    And "tr[data-student] input[type=radio]:checked" "css_element" should exist
+    When I set the field "kb-team-search" to "Design team"
+    And I click on ".kb-team-grid article:not([hidden]) .btn-primary" "css_element"
+    Then ".kb-team-dialog[open]" "css_element" should exist
+    When I click on "#kb-tab-members" "css_element"
+    Then I should see "Available Student" in the "#kb-panel-members" "css_element"
+    When I click on "#kb-tab-tasks" "css_element"
+    Then "#kb-panel-tasks:not([hidden])" "css_element" should exist
+    When I click on "#kb-tab-history" "css_element"
+    Then "#kb-panel-history:not([hidden])" "css_element" should exist
+    And I should see "Appointed team leader" in the "#kb-panel-history" "css_element"
+    When I click on "#kb-tab-info" "css_element"
+    And I set the field "kb-rename" to "Design studio"
+    And I click on ".kb-team-dialog button[type=submit]" "css_element"
+    Then I should see "Design studio" in the "#kb-team-heading" "css_element"

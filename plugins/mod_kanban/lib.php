@@ -886,13 +886,9 @@ function kanban_get_term_manageable_courses(?int $userid = null): array {
  * Check whether the user can access this group.
  */
 function kanban_user_has_group_access($cm, $groupid, $context = null, $userid = null) {
-    global $USER;
+    global $DB, $USER;
 
     $userid = $userid === null ? (int)$USER->id : (int)$userid;
-
-    if (empty($groupid)) {
-        return true;
-    }
 
     if ($context === null) {
         $context = context_module::instance($cm->id);
@@ -902,7 +898,17 @@ function kanban_user_has_group_access($cm, $groupid, $context = null, $userid = 
         return true;
     }
 
-    return groups_is_member($groupid, $userid);
+    if (!$groupid) {
+        if (groups_get_activity_groupmode($cm)) {
+            return false;
+        }
+        // An ungrouped board may still have a single team appointed within Kanban.
+        $roles = $DB->get_records_menu('kanban_members', [
+            'kanbanid' => $cm->instance, 'groupid' => 0,
+        ], '', 'userid,student_role');
+        return !in_array('leader', $roles, true) || in_array($roles[$userid] ?? '', ['leader', 'member'], true);
+    }
+    return isset(\mod_kanban\local\board_groups::visible($cm, $userid)[$groupid]);
 }
 
 /**
@@ -1103,7 +1109,7 @@ function kanban_get_user_group_ids(int $courseid, int $userid): array {
 }
 
 /**
- * Prevent Kanban participants from using more than one course group.
+ * Prevent participants from using multiple groups on the same board.
  *
  * Group membership itself remains managed by Moodle; this only restricts
  * access to group-enabled Kanban activities.
@@ -1114,7 +1120,7 @@ function kanban_get_user_group_ids(int $courseid, int $userid): array {
 function kanban_require_single_group_membership($cm) {
     global $DB, $USER;
 
-    if (empty($cm->groupmode) || isguestuser()) {
+    if (!groups_get_activity_groupmode($cm) || isguestuser()) {
         return;
     }
 
@@ -1127,13 +1133,7 @@ function kanban_require_single_group_membership($cm) {
         return;
     }
 
-    $groupcount = $DB->count_records_sql(
-        'SELECT COUNT(DISTINCT gm.groupid)
-           FROM {groups_members} gm
-           JOIN {groups} g ON g.id = gm.groupid
-          WHERE gm.userid = :userid AND g.courseid = :courseid',
-        ['userid' => $USER->id, 'courseid' => $cm->course]
-    );
+    $groupcount = count(\mod_kanban\local\board_groups::visible($cm, $USER->id));
     if ($groupcount > 1) {
         throw new moodle_exception('error_multiple_groups', 'mod_kanban');
     }
@@ -1190,6 +1190,9 @@ function kanban_can_update_card_progress($card, $cm, $context = null) {
             !kanban_user_has_group_access($cm, $card->groupid, $context)
     ) {
         return false;
+    }
+    if ((int)($card->group_leaderid ?? 0) === (int)$USER->id) {
+        return true;
     }
     $assignees = kanban_get_card_assignee_ids($card->id);
     return empty($assignees) || in_array((int)$USER->id, $assignees, true);
@@ -1264,7 +1267,7 @@ function kanban_store_final_files($context, int $groupid, array $files): int {
 function kanban_final_group_access($cm, int $groupid, $context): bool {
     global $DB;
     if (!$groupid) {
-        return !groups_get_activity_groupmode($cm) || has_capability('moodle/site:accessallgroups', $context);
+        return kanban_user_has_group_access($cm, 0, $context);
     }
     if ($groupid < 0 || !kanban_user_has_group_access($cm, $groupid, $context)) {
         return false;
@@ -1515,6 +1518,9 @@ function kanban_get_accessible_card_attachment($course, $cm, $context, $filearea
         }
     } else {
         $card = $DB->get_record('kanban_cards', ['id' => $itemid], '*', MUST_EXIST);
+    }
+    if ((int)$card->kanbanid !== (int)$cm->instance) {
+        return false;
     }
     if (!kanban_user_has_group_access($cm, $card->groupid, $context) && !has_capability('moodle/site:accessallgroups', $context)) {
         return false;
@@ -1921,7 +1927,7 @@ function kanban_final_file_rows($cm, int $groupid): array {
     $rows = [];
     if ($all) {
         $userid = has_capability('moodle/site:accessallgroups', $context) ? 0 : $USER->id;
-        foreach (groups_get_all_groups($cm->course, $userid, $cm->groupingid) as $group) {
+        foreach (\mod_kanban\local\board_groups::visible($cm, $userid) as $group) {
             $rows[$group->id] = ['groupname' => format_string($group->name), 'files' => [], 'submitted' => false];
         }
     }

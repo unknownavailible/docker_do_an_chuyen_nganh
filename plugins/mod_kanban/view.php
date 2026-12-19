@@ -52,6 +52,9 @@ $canaccessallgroups = has_capability('moodle/site:accessallgroups', $context);
 // Ignore-group links are used by teachers from the dashboard. Never let a
 // participant turn a group-scoped board into an unfiltered board via URL.
 $currentgroup = ($ignoregroup && $canaccessallgroups) ? 0 : groups_get_activity_group($cm, true);
+if (!$canaccessallgroups && groups_get_activity_groupmode($cm)) {
+    $currentgroup = (int)array_key_first(\mod_kanban\local\board_groups::visible($cm, $USER->id));
+}
 $autopencardid = 0;
 $autopensubtaskid = 0;
 $autoopencommentid = 0;
@@ -93,7 +96,7 @@ $donecolid = $donecol ? $donecol->id : 0;
 $boardlocked = \mod_kanban\local\board_team::locked($kanban, $context);
 $teamgroup = (int)$currentgroup;
 if (!$teamgroup && groups_get_activity_groupmode($cm)) {
-    $availablegroups = groups_get_all_groups($course->id, $canaccessallgroups ? 0 : $USER->id, $cm->groupingid);
+    $availablegroups = \mod_kanban\local\board_groups::visible($cm, $canaccessallgroups ? 0 : $USER->id);
     if (count($availablegroups) === 1) {
         $teamgroup = (int)array_key_first($availablegroups);
     }
@@ -101,7 +104,9 @@ if (!$teamgroup && groups_get_activity_groupmode($cm)) {
 $teamleader = \mod_kanban\local\board_team::is_leader($cm, $teamgroup);
 $allowedgroupids = null;
 if (!$canaccessallgroups) {
-    $allowedgroupids = kanban_get_user_group_ids($course->id, $USER->id);
+    $allowedgroupids = groups_get_activity_groupmode($cm)
+        ? array_keys(\mod_kanban\local\board_groups::visible($cm, $USER->id))
+        : (kanban_user_has_group_access($cm, 0, $context) ? [0] : []);
 }
 $teamroles = \mod_kanban\local\board_team::picker_roles($cm, $teamgroup);
 $groupmembers = [];
@@ -198,6 +203,7 @@ foreach ($columns as $col) {
                 (has_capability('mod/kanban:managecards', $context) || ($teamleader && $teamgroup === (int)$card->groupid)),
             'can_pin' => !$boardlocked && has_capability('mod/kanban:updateprogress', $context) && (
                 has_capability('mod/kanban:managecards', $context) ||
+                (int)($card->group_leaderid ?? 0) === (int)$USER->id ||
                 empty($assigneeids) ||
                 in_array((int)$USER->id, $assigneeids, true)
             ),
@@ -248,6 +254,8 @@ foreach ($columns as $col) {
         continue;
     }
     $columndata[] = [
+        'allow_add' => has_capability('mod/kanban:managecards', $context) ||
+            ($teamleader && !$boardlocked && $col->statekey === 'notstarted'),
         'statekey' => $col->statekey ?? '',
         'icon' => ['notstarted' => 'tasks', 'inprogress' => 'play', 'completed' => 'check'][$col->statekey ?? ''] ?? 'list',
         'id' => $col->id,
@@ -279,7 +287,7 @@ $isteacher = has_capability('mod/kanban:managecards', $context);
 if ($isteacher && empty($currentgroup) && groups_get_activity_groupmode($cm)) {
     $useridfilter = has_capability('moodle/site:accessallgroups', $context) ? 0 : $USER->id;
     $completedgroups = kanban_completed_groups((int)$kanban->id);
-    foreach (groups_get_all_groups($course->id, $useridfilter, $cm->groupingid) as $submissiongroup) {
+    foreach (\mod_kanban\local\board_groups::visible($cm, $useridfilter) as $submissiongroup) {
         $submissiongroupid = (int)$submissiongroup->id;
         $iscomplete = isset($completedgroups[$submissiongroupid]);
         $finalsubmissionactions[] = [
@@ -311,10 +319,18 @@ if ($linkedassignment) {
 }
 
 // Filter within the same permitted roster used for card assignment.
-$assigneemembers = kanban_get_group_members_for_assignee_selection($cm);
+$canassign = $teamleader && !$boardlocked;
+if ($canassign) {
+    $assigneemembers = [];
+    foreach (\mod_kanban\local\board_team::assignment_roster($cm, $teamgroup) as $member) {
+        $assigneemembers[] = ['id' => (int)$member->id, 'fullname' => fullname($member)];
+    }
+} else {
+    $assigneemembers = kanban_get_group_members_for_assignee_selection($cm);
+}
 $assigneegroups = [];
 if ($assigneemembers && $canaccessallgroups && !$currentgroup && has_capability('mod/kanban:managecards', $context)) {
-    $groups = groups_get_all_groups($course->id, 0, $cm->groupingid, 'g.id, g.name');
+    $groups = \mod_kanban\local\board_groups::visible($cm, 0);
     if ($groups) {
         [$groupsql, $groupparams] = $DB->get_in_or_equal(array_keys($groups));
         $memberships = [];
@@ -376,7 +392,9 @@ $templatecontext = \mod_kanban\local\board_team::navigation($cm, $teamgroup) + [
     'picker_groups_list' => $assigneegroups,
     'picker_has_groups' => !empty($assigneegroups),
     'editpicker' => ['picker_prefix' => 'edit-'],
-    'first_column_id' => $columndata ? $columndata[0]['id'] : 0,
+    'can_assign' => $isteacher || $canassign,
+    'first_column_id' => $canassign ? (kanban_get_workflow_column_ids($kanban->id)['todo'] ?? 0) :
+        ($columndata ? $columndata[0]['id'] : 0),
     'columns' => $columndata,
     'can_submit_final' => $cansubmitfinal,
     'sharedwork' => !empty($kanban->sharedwork),

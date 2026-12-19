@@ -66,6 +66,71 @@ final class board_team {
     }
 
     /**
+     * Moodle membership is authoritative for groups created on the board.
+     */
+    public static function roles($cm, int $groupid): array {
+        global $DB;
+        $roles = $DB->get_records_menu('kanban_members', [
+            'kanbanid' => $cm->instance, 'groupid' => $groupid,
+        ], '', 'userid,student_role');
+        if (!board_groups::managed($cm, $groupid)) {
+            return $roles;
+        }
+        $members = $DB->get_fieldset_select('groups_members', 'userid', 'groupid = ?', [$groupid]);
+        $current = array_fill_keys($members, 'member');
+        return array_replace($current, array_intersect_key(array_intersect($roles, ['leader']), $current));
+    }
+
+    /**
+     * Only active learners added to this board team may receive work from its leader.
+     */
+    public static function assignment_roster($cm, int $groupid): array {
+        global $DB;
+        if (!self::is_leader($cm, $groupid)) {
+            throw new \moodle_exception('teamdenied', 'mod_kanban');
+        }
+        $roster = self::roster($cm, $groupid);
+        $roles = self::roles($cm, $groupid);
+        return array_intersect_key($roster, array_intersect($roles, ['leader', 'member']));
+    }
+
+    /**
+     * Resolve a single activity group and its appointed leader, never a client-supplied role.
+     */
+    public static function assignment($cm, int $groupid, array $assignees, bool $editing = false): array {
+        global $DB, $USER;
+        if (groups_get_activity_groupmode($cm)) {
+            $context = \context_module::instance($cm->id);
+            $userid = has_capability('moodle/site:accessallgroups', $context) ? 0 : $USER->id;
+            $groups = board_groups::visible($cm, $userid);
+            if ($groupid || $editing) {
+                $groups = array_intersect_key($groups, [$groupid => true]);
+            }
+            if ($groups && $assignees) {
+                [$insql, $params] = $DB->get_in_or_equal($assignees);
+                $params[] = count($assignees);
+                $common = $DB->get_fieldset_sql(
+                    "SELECT groupid FROM {groups_members} WHERE userid $insql
+                   GROUP BY groupid HAVING COUNT(DISTINCT userid) = ?",
+                    $params
+                );
+                $groups = array_intersect_key($groups, array_flip($common));
+            }
+            if (count($groups) !== 1) {
+                throw new \moodle_exception('assignmentgrouprequired', 'mod_kanban');
+            }
+            $groupid = (int)array_key_first($groups);
+        }
+        $leader = (int)$DB->get_field('kanban_members', 'userid', [
+            'kanbanid' => $cm->instance, 'groupid' => $groupid, 'student_role' => 'leader',
+        ]);
+        if ($leader && $groupid && !groups_is_member($groupid, $leader)) {
+            $leader = 0;
+        }
+        return [$groupid, $leader];
+    }
+
+    /**
      * Collect picker roles for the selected group or all groups visible in this activity.
      */
     public static function picker_roles($cm, int $groupid): array {
@@ -77,7 +142,7 @@ final class board_team {
         }
         $context = \context_module::instance($cm->id);
         $userid = has_capability('moodle/site:accessallgroups', $context) ? 0 : $USER->id;
-        $groups = groups_get_all_groups($cm->course, $userid, $cm->groupingid, 'g.id');
+        $groups = board_groups::visible($cm, $userid);
         if (!$groups || ($groupid && !isset($groups[$groupid]))) {
             return [];
         }
@@ -108,7 +173,7 @@ final class board_team {
         if ($groupid || !groups_get_activity_groupmode($cm) || has_capability('mod/kanban:managecards', $context)) {
             return $groupid;
         }
-        $groups = groups_get_all_groups($cm->course, $USER->id, $cm->groupingid);
+        $groups = board_groups::visible($cm, $USER->id);
         return count($groups) === 1 ? (int)array_key_first($groups) : 0;
     }
 
@@ -130,8 +195,7 @@ final class board_team {
      */
     public static function members($cm, int $groupid): array {
         global $DB, $USER;
-        $scope = ['kanbanid' => $cm->instance, 'groupid' => $groupid];
-        $roles = $DB->get_records_menu('kanban_members', $scope, '', 'userid,student_role');
+        $roles = self::roles($cm, $groupid);
         $context = \context_module::instance($cm->id);
         if (has_capability('mod/kanban:managecards', $context)) {
             self::validate_group($cm, $groupid, $context);
@@ -170,11 +234,11 @@ final class board_team {
             throw new \moodle_exception('teamdenied', 'mod_kanban');
         }
         if ($groupid) {
-            $groups = groups_get_all_groups($cm->course, 0, $cm->groupingid);
+            $groups = board_groups::visible($cm, 0);
             if (!isset($groups[$groupid]) || !kanban_user_has_group_access($cm, $groupid, $context)) {
                 throw new \moodle_exception('teamdenied', 'mod_kanban');
             }
-        } else if (groups_get_activity_groupmode($cm) && groups_get_all_groups($cm->course, 0, $cm->groupingid)) {
+        } else if (groups_get_activity_groupmode($cm) && board_groups::visible($cm, 0)) {
             throw new \moodle_exception('teamchoosegroup', 'mod_kanban');
         }
     }
@@ -190,7 +254,12 @@ final class board_team {
         }
         self::validate_group($cm, $groupid, $context);
         $fields = 'u.id,u.firstname,u.lastname,u.firstnamephonetic,u.lastnamephonetic,u.middlename,u.alternatename';
-        $users = get_enrolled_users($context, 'mod/kanban:updateprogress', $groupid, $fields, 'u.lastname,u.firstname', 0, 0, true);
+        $managed = board_groups::managed($cm, $groupid);
+        $scope = $managed ? 0 : $groupid;
+        $users = get_enrolled_users($context, 'mod/kanban:updateprogress', $scope, $fields, 'u.lastname,u.firstname', 0, 0, true);
+        if ($managed) {
+            $users = board_groups::candidates($cm, $groupid, $users);
+        }
         $staff = get_enrolled_users($context, 'mod/kanban:managecards', 0, 'u.id');
         return array_diff_key($users, $staff);
     }
@@ -202,11 +271,15 @@ final class board_team {
         global $DB, $USER;
         $context = \context_module::instance($cm->id);
         $teacher = has_capability('mod/kanban:managecards', $context);
-        $lock = \core\lock\lock_config::get_lock_factory('mod_kanban')->get_lock("team:$cm->instance:$groupid", 5);
+        $lock = \core\lock\lock_config::get_lock_factory('mod_kanban')->get_lock("team:$cm->instance", 10);
         if (!$lock) {
             throw new \moodle_exception('error_conflict', 'mod_kanban');
         }
         try {
+            $currentcm = get_coursemodule_from_id('kanban', $cm->id, $cm->course, false, MUST_EXIST);
+            if ((int)$currentcm->groupingid !== (int)$cm->groupingid) {
+                throw new \moodle_exception('error_conflict', 'mod_kanban');
+            }
             $board = $DB->get_record('kanban', ['id' => $cm->instance], '*', MUST_EXIST);
             self::require_open($board, $context);
             $roster = self::roster($cm, $groupid);
@@ -227,25 +300,48 @@ final class board_team {
             if ($limit < 0 || ($limit && count($roles) > $limit)) {
                 throw new \moodle_exception('teamfull', 'mod_kanban');
             }
+            $before = self::roles($cm, $groupid);
+            $after = $roles;
             $transaction = $DB->start_delegated_transaction();
-            if ($teacher && $limit !== (int)($stored->teamlimit ?? 0)) {
-                if ($stored) {
-                    $DB->set_field('kanban_team_limits', 'teamlimit', $limit, $scope);
-                } else {
-                    $DB->insert_record('kanban_team_limits', $scope + ['teamlimit' => $limit]);
+            try {
+                if (board_groups::managed($cm, $groupid)) {
+                    board_groups::sync($cm, $groupid, $roles, $roster);
                 }
-            }
-            foreach ($DB->get_records('kanban_members', $scope) as $record) {
-                $role = $roles[$record->userid] ?? null;
-                if ($role || in_array($record->student_role, ['leader', 'member'], true)) {
-                    $DB->update_record('kanban_members', ['id' => $record->id, 'student_role' => $role]);
+                if ($teacher && $limit !== (int)($stored->teamlimit ?? 0)) {
+                    if ($stored) {
+                        $DB->set_field('kanban_team_limits', 'teamlimit', $limit, $scope);
+                    } else {
+                        $DB->insert_record('kanban_team_limits', $scope + ['teamlimit' => $limit]);
+                    }
                 }
-                unset($roles[$record->userid]);
+                foreach ($DB->get_records('kanban_members', $scope) as $record) {
+                    $role = $roles[$record->userid] ?? null;
+                    if ($role || in_array($record->student_role, ['leader', 'member'], true)) {
+                        $DB->update_record('kanban_members', ['id' => $record->id, 'student_role' => $role]);
+                    }
+                    unset($roles[$record->userid]);
+                }
+                foreach ($roles as $userid => $role) {
+                    $DB->insert_record('kanban_members', $scope + ['userid' => $userid, 'student_role' => $role]);
+                }
+                if ($teacher && $leader !== (int)($previous->userid ?? 0)) {
+                    $DB->set_field('kanban_cards', 'group_leaderid', $leader, $scope);
+                }
+                foreach (array_unique(array_merge(array_keys($before), array_keys($after))) as $uid) {
+                    $old = $before[$uid] ?? null;
+                    $new = $after[$uid] ?? null;
+                    if ($old !== $new && ($new || in_array($old, ['leader', 'member'], true))) {
+                        \mod_kanban\event\team_changed::create([
+                            'context' => $context, 'objectid' => $cm->instance, 'relateduserid' => $uid,
+                            'other' => ['groupid' => $groupid, 'role' => $new ?: 'removed'],
+                        ])->trigger();
+                    }
+                }
+                $transaction->allow_commit();
+            } catch (\Throwable $e) {
+                $transaction->rollback($e);
+                throw $e;
             }
-            foreach ($roles as $userid => $role) {
-                $DB->insert_record('kanban_members', $scope + ['userid' => $userid, 'student_role' => $role]);
-            }
-            $transaction->allow_commit();
             if (
                 $teacher && $leader && $leader !== (int)($previous->userid ?? 0) &&
                     get_config('mod_kanban', 'enablenotifications')

@@ -164,13 +164,13 @@
                     {{/has_cards}}
                 </div>
 
-                {{^reviewqueue}}{{#can_manage}}
+                {{^reviewqueue}}{{#allow_add}}
                     <div class="card-footer bg-transparent border-top-0 pt-0 pb-3">
                         <button type="button" class="btn btn-sm btn-outline-primary w-100 btn-open-modal" data-columnid="{{id}}" data-columntitle="{{title}}" style="border-radius: 6px;">
                             <i class="fa fa-plus"></i> {{#str}}addcard, mod_kanban{{/str}}
                         </button>
                     </div>
-                {{/can_manage}}{{/reviewqueue}}
+                {{/allow_add}}{{/reviewqueue}}
             </section>
         {{/columns}}
     </div>
