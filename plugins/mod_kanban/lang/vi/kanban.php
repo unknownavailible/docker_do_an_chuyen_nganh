@@ -405,7 +405,7 @@ $string['privacy:metadata:kanban_member_work_messages:userid'] = 'Người gửi
 $string['privacy:metadata:kanban_member_work_messages:message'] = 'Nội dung trao đổi.';
 $string['privacy:metadata:kanban_member_work_messages:timecreated'] = 'Thời điểm gửi.';
 
-$string['mod/kanban:reviewmemberwork'] = 'Xem phần việc thành viên đã được chấp thuận';
+$string['kanban:reviewmemberwork'] = 'Xem phần việc thành viên đã được chấp thuận';
 $string['mod/kanban:adjustcontribution'] = 'Điều chỉnh tỷ lệ đóng góp và xem lịch sử điều chỉnh';
 
 $string['kb_board'] = 'Bảng công việc';
@@ -824,3 +824,4 @@ $string['g1reason'] = 'Lý do chuyển nhóm';
 $string['g1explain'] = 'Trưởng nhóm cũ nhận việc đang mở. Bài đã nộp, tệp và lịch sử vẫn ở nhóm cũ. Thành viên chuyển đi mất quyền truy cập nhóm cũ.';
 $string['g1stage'] = 'Trạng thái nhóm';
 $string['g1contact'] = 'Liên hệ giáo viên để được xếp nhóm.';
+$string['deleteduser'] = 'Người dùng đã xóa';

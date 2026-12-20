@@ -492,7 +492,8 @@ if ($canreport) {
     $data = \mod_kanban\local\contribution\ledger::load($cm, $kanban, $groupfilter);
     foreach ($data['stats'] as $gid => $members) {
         foreach ($members as $uid => $stat) {
-            $contributionrows[] = ['group' => $scope[$gid], 'name' => $data['names'][$uid] ?? get_string('deleteduser'),
+            $contributionrows[] = ['group' => $scope[$gid],
+                'name' => $data['names'][$uid] ?? get_string('deleteduser', 'mod_kanban'),
                 'personurl' => (new moodle_url($report, ['group' => $gid, 'person' => $uid]))->out(false),
                 'percent' => $stat['share'], 'hasadjusted' => $stat['share'] !== null,
                 'earned' => $stat['earned'], 'cards' => count($stat['cards']),

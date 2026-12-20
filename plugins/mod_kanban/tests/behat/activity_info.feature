@@ -20,8 +20,9 @@ Feature: Board-wide activity information
     When I press "Activity information"
     Then I should see "First brief"
     When I press "Edit activity information"
-    And I set the field "Description" to "Revised brief"
-    And I press "Save changes"
+    And I wait until the page is ready
+    And I set the field "introeditor[text]" to "Revised brief"
+    And I click on "Save changes" "button" in the ".modal.show" "css_element"
     And I wait until the page is ready
     And I am on the "Project" "kanban activity editing" page
     And I press "Save and display"

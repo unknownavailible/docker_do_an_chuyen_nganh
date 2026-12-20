@@ -276,7 +276,7 @@ final class final_submission_test extends advanced_testcase {
         $gen->enrol_user($student->id, $course->id, 'student');
         groups_add_member($group->id, $student->id);
         $assign = $gen->get_plugin_generator('mod_assign')->create_instance([
-            'course' => $course->id, 'teamsubmission' => 1, 'teamsubmissiongroupingid' => 0,
+            'course' => $course->id, 'teamsubmission' => 1,
         ]);
         $board = $gen->create_module('kanban', [
             'course' => $course->id, 'groupmode' => SEPARATEGROUPS, 'assignmentid' => $assign->id,

@@ -396,7 +396,7 @@ $string['privacy:metadata:kanban_member_work_messages:userid'] = 'The user who s
 $string['privacy:metadata:kanban_member_work_messages:message'] = 'The conversation message.';
 $string['privacy:metadata:kanban_member_work_messages:timecreated'] = 'When the message was sent.';
 
-$string['mod/kanban:reviewmemberwork'] = 'View accepted member deliverables';
+$string['kanban:reviewmemberwork'] = 'View accepted member deliverables';
 $string['mod/kanban:adjustcontribution'] = 'Adjust contribution shares and view adjustment history';
 
 $string['kb_board'] = 'Task board';
@@ -815,3 +815,4 @@ $string['g1reason'] = 'Transfer reason';
 $string['g1explain'] = 'The source leader takes over open work. Submissions, files and history stay in the original team. The member loses access to that team.';
 $string['g1stage'] = 'Team status';
 $string['g1contact'] = 'Contact your teacher to join a team.';
+$string['deleteduser'] = 'Deleted user';

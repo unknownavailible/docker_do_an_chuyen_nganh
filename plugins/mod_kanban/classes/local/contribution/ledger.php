@@ -346,9 +346,10 @@ final class ledger {
             }
         }
         foreach ($rows as &$row) {
-            $row['name'] = !$row['uid'] ? $row['group'] : ($names[$row['uid']] ?? get_string('deleteduser'));
+            $row['name'] = !$row['uid'] ? $row['group'] : ($names[$row['uid']] ?? get_string('deleteduser', 'mod_kanban'));
             $row['changes'] = implode(' · ', array_map(static fn($item) =>
-                ($names[$item[0]] ?? get_string('deleteduser')) . ' ' . userdate($item[1]) . ' ' . $item[2], $row['changes']));
+                ($names[$item[0]] ?? get_string('deleteduser', 'mod_kanban')) . ' ' . userdate($item[1]) .
+                ' ' . $item[2], $row['changes']));
             $row['status'] = get_string('g4' . $row['state'], 'mod_kanban');
             if ($row['waiting']) {
                 $row['status'] .= ' · ' . get_string($row['waiting'], 'mod_kanban');

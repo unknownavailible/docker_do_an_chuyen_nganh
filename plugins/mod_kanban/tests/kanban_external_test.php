@@ -155,6 +155,7 @@ class kanban_external_test extends advanced_testcase {
             'timemodified' => time(),
         ]);
         $DB->insert_record('kanban_card_assignees', (object)['cardid' => $cardid, 'userid' => $studenta->id]);
+        groups_remove_member($groupb->id, $studentb->id);
         groups_add_member($groupa->id, $studentb->id);
         $this->setUser($teacher);
         $sink = $this->redirectMessages();
@@ -284,6 +285,7 @@ class kanban_external_test extends advanced_testcase {
     public function test_common_work_review_revision_and_completion_notifications(): void {
         global $DB, $SESSION;
         [$course, $teacher, $leader, $member, $groupa, $groupb, $cm, $column1, $column2] = $this->create_kanban_data();
+        groups_remove_member($groupb->id, $member->id);
         groups_add_member($groupa->id, $member->id);
         $DB->insert_record('kanban_members', [
             'kanbanid' => $cm->instance, 'groupid' => $groupa->id, 'userid' => $leader->id, 'student_role' => 'leader',
@@ -2244,6 +2246,7 @@ class kanban_external_test extends advanced_testcase {
         $team::save($cm, 0, $leader->id, [$member->id]);
         $this->setUser($leader);
         $this->assertCount(2, $team::assignment_roster($cm, 0));
+        $GLOBALS['PAGE'] = new \moodle_page();
         $created = \mod_kanban\external\card_api::create_card(
             $board->id,
             kanban_get_workflow_column_ids($board->id)['todo'],
@@ -2274,6 +2277,7 @@ class kanban_external_test extends advanced_testcase {
         $this->setUser($teacher);
         $team::save($cm, $group->id, $a->id, []);
         $team::set_deadline($cm, time() + 7200);
+        $GLOBALS['PAGE'] = new \moodle_page();
         $create = static function ($column, $recipient, $due) use ($cm) {
             return \mod_kanban\external\card_api::create_card(
                 $cm->instance,
@@ -2327,6 +2331,7 @@ class kanban_external_test extends advanced_testcase {
         $team::save($cm, $group->id, $leader->id, []);
         $SESSION->activegroup[$course->id]['aag'][0] = $group->id;
         $create = static function () use ($cm, $todo, $leader) {
+            $GLOBALS['PAGE'] = new \moodle_page();
             return \mod_kanban\external\card_api::create_card(
                 $cm->instance,
                 $todo->id,
@@ -2392,6 +2397,7 @@ class kanban_external_test extends advanced_testcase {
         file_put_contents($path, 'Original instructions');
         $files = ['attachments' => ['name' => ['instructions.txt'], 'tmp_name' => [$path], 'error' => [UPLOAD_ERR_OK]]];
         $token = bin2hex(random_bytes(12));
+        $GLOBALS['PAGE'] = new \moodle_page();
         $first = $assignment::create($cm, $request, 'bulk', $versions, $token, $files);
         $retry = $assignment::create($cm, $request, 'bulk', $versions, $token, $files);
         $this->assertCount(2, $first['cardids']);
@@ -2450,6 +2456,7 @@ class kanban_external_test extends advanced_testcase {
             'cmid' => $cm->id, 'kanbanid' => $cm->instance, 'columnid' => $todo->id,
             'title' => 'Test', 'description' => '', 'duedate' => time() + DAYSECS, 'assignees' => [],
         ];
+        $GLOBALS['PAGE'] = new \moodle_page();
         $whole = $assignment::create($cm, $request, 'whole', $versions, bin2hex(random_bytes(12)), []);
         $request['assignees'] = [$member->id];
         $person = $assignment::create($cm, $request, 'people', $versions, bin2hex(random_bytes(12)), []);
@@ -2726,6 +2733,7 @@ class kanban_external_test extends advanced_testcase {
         ]);
         $snapshot = $DB->get_record('kanban_cards', ['id' => $cardid]);
         $board = $DB->get_record('kanban', ['id' => $cm->instance]);
+        $GLOBALS['PAGE'] = new \moodle_page();
         \mod_kanban\external\card_api::request_revision($cardid, $cm->id, 'Please revise', $snapshot->timemodified);
         $this->setUser($leader);
         $SESSION->activegroup[$course->id][SEPARATEGROUPS][0] = $group->id;

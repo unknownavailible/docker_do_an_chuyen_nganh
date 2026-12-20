@@ -2293,7 +2293,7 @@ function kanban_final_file_rows($cm, int $groupid): array {
         $authorid = (int)$file->get_userid();
         if (!isset($authors[$authorid])) {
             $person = $DB->get_record('user', ['id' => $authorid, 'deleted' => 0]);
-            $authors[$authorid] = $person ? fullname($person) : get_string('deleteduser');
+            $authors[$authorid] = $person ? fullname($person) : get_string('deleteduser', 'mod_kanban');
         }
         $label = isset($meta['kanbanversion']) ? 'v' . (int)$meta['kanbanversion'] . ' · ' : '';
         $label .= $authors[$authorid] . ' · ' . userdate($file->get_timecreated());

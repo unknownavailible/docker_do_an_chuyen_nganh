@@ -1688,7 +1688,7 @@ class card_api extends \core_external\external_api {
             $adjusted = isset($adjustments[$uid]);
             $deliverables = $deliverablesbyuser[$uid] ?? ['total' => 0, 'accepted' => 0, 'submitted' => 0, 'revision' => 0];
             $members[] = [
-                'userid' => (int)$uid, 'name' => $user ? fullname($user) : get_string('deleteduser'),
+                'userid' => (int)$uid, 'name' => $user ? fullname($user) : get_string('deleteduser', 'mod_kanban'),
                 'earned' => (int)($weights['earned'][$uid] ?? 0),
                 'share' => evidence_summary::share($weights['earned'][$uid] ?? 0, $weights['total']) ?? -1,
                 'percent' => $adjusted ? (float)$adjustments[$uid]->percent : 0.0,
@@ -1710,7 +1710,7 @@ class card_api extends \core_external\external_api {
             $user = $users[$uid] ?? null;
             $cardassignees[] = [
                 'userid' => (int)$uid,
-                'name' => $user ? fullname($user) : get_string('deleteduser'),
+                'name' => $user ? fullname($user) : get_string('deleteduser', 'mod_kanban'),
             ];
         }
         $writable = task_policy::working($card) && !\mod_kanban\local\board_team::locked($kanban, $context, (int)$card->groupid);
@@ -1752,14 +1752,14 @@ class card_api extends \core_external\external_api {
                 'weight' => (int)$subtask->weight, 'duedate' => (int)$subtask->duedate, 'status' => $subtask->status,
                 'statuslabel' => get_string('memberwork_' . $subtask->status, 'mod_kanban'),
                 'assigneeid' => (int)$subtask->assigneeid,
-                'assigneename' => $assignee ? fullname($assignee) : get_string('deleteduser'),
+                'assigneename' => $assignee ? fullname($assignee) : get_string('deleteduser', 'mod_kanban'),
                 'submissioncontent' => $subtask->submissioncontent ?? '', 'submissionurl' => $subtask->submissionurl ?? '',
                 'submittedby' => $submitter ? fullname($submitter) : '', 'submittedtime' => (int)$subtask->submittedtime,
                 'reviewedby' => $reviewer ? fullname($reviewer) : '', 'reviewedtime' => (int)$subtask->reviewedtime,
                 'reviewcomment' => (!$shared && $isteacher) ? '' : ($subtask->reviewcomment ?? ''), 'files' => $files,
                 'messages' => array_map(function ($message) use ($users, $USER) {
                     $author = $users[(int)$message->userid] ?? null;
-                    return ['author' => $author ? fullname($author) : get_string('deleteduser'),
+                    return ['author' => $author ? fullname($author) : get_string('deleteduser', 'mod_kanban'),
                         'message' => $message->message, 'timecreated' => (int)$message->timecreated,
                         'mine' => (int)$message->userid === (int)$USER->id];
                 }, $messagesbywork[(int)$subtask->id] ?? []),
@@ -1777,9 +1777,10 @@ class card_api extends \core_external\external_api {
             $person = $users[(int)$entry->userid] ?? null;
             $author = $users[(int)$entry->setby] ?? null;
             $adjusthistorydata[] = [
-                'member' => $person ? fullname($person) : get_string('deleteduser'),
+                'member' => $person ? fullname($person) : get_string('deleteduser', 'mod_kanban'),
                 'percent' => (float)$entry->percent, 'note' => $entry->note,
-                'setby' => $author ? fullname($author) : get_string('deleteduser'), 'timecreated' => (int)$entry->timecreated,
+                'setby' => $author ? fullname($author) : get_string('deleteduser', 'mod_kanban'),
+                'timecreated' => (int)$entry->timecreated,
             ];
         }
         $activitylabels = [
@@ -1792,7 +1793,7 @@ class card_api extends \core_external\external_api {
         foreach (array_slice(array_values($activities), -30) as $event) {
             $actor = $users[(int)$event->userid] ?? null;
             $activitydata[] = [
-                'actor' => $actor ? fullname($actor) : get_string('deleteduser'),
+                'actor' => $actor ? fullname($actor) : get_string('deleteduser', 'mod_kanban'),
                 'label' => preg_match('/^(whole|users)_[a-f0-9]{24}$/D', $event->action)
                     ? get_string('assignto', 'mod_kanban') : ($activitylabels[$event->action] ?? $event->action),
                 'details' => (string)$event->details, 'timecreated' => (int)$event->timecreated,

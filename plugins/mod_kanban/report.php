@@ -61,7 +61,7 @@ $data = ledger::load($cm, $board, $group, $personal, $archive);
 $people = [];
 foreach ($data['stats'] as $members) {
     foreach ($members as $uid => $stat) {
-        $people[$uid] = $data['names'][$uid] ?? get_string('deleteduser');
+        $people[$uid] = $data['names'][$uid] ?? get_string('deleteduser', 'mod_kanban');
     }
 }
 if ($person && !isset($people[$person])) {

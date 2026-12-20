@@ -81,7 +81,7 @@ final class report_table {
                     continue;
                 }
                 $summary[] = ['cells' => [
-                    $data['groups'][$gid], $names[$uid] ?? get_string('deleteduser'), $stat['earned'],
+                    $data['groups'][$gid], $names[$uid] ?? get_string('deleteduser', 'mod_kanban'), $stat['earned'],
                     self::percentage($stat['share']), $stat['done'] . '/' . $stat['count'],
                     self::percentage($stat['completion']),
                     $stat['timed'] ? $stat['ontime'] . '/' . $stat['timed'] : '—', $stat['returns'],
@@ -96,7 +96,7 @@ final class report_table {
                 continue;
             }
             $card = $data['cards'][$entry->cardid];
-            $unknown = get_string('deleteduser');
+            $unknown = get_string('deleteduser', 'mod_kanban');
             $adjustments[] = ['cells' => [
                 $data['groups'][$card->groupid], $names[$entry->userid] ?? $unknown, $card->title,
                 $entry->before === null ? '—' : (float)$entry->before . '%', (float)$entry->percent . '%',
