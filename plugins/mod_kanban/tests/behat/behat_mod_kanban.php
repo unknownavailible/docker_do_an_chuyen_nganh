@@ -307,7 +307,32 @@ class behat_mod_kanban extends behat_base {
         $this->cardid = $this->create_card('In Progress', $group, 'Submission waiting for review');
         kanban_set_card_assignees($this->cardid, [$this->users[$group]]);
         $DB->set_field('kanban_cards', 'workflow_state', 'review', ['id' => $this->cardid]);
+        $DB->set_field('kanban_cards', 'submittedby', $this->users[$group], ['id' => $this->cardid]);
+        $DB->set_field('kanban_cards', 'submittedtime', time(), ['id' => $this->cardid]);
         $DB->set_field('kanban_cards', 'submission_url', 'https://example.test/submission', ['id' => $this->cardid]);
+    }
+
+    /**
+     * SVG nodes use their own XML namespace in the browser.
+     * @Then /^the Kanban burndown displays both lines$/
+     */
+    public function check_burndown(): void {
+        $visible = $this->getSession()->evaluateScript(
+            "Array.from(document.querySelectorAll('#kb-burndown svg polyline')).filter(" .
+            "line => line.points.length > 1 && line.ownerSVGElement.getBoundingClientRect().width > 0).length === 2"
+        );
+        if (!$visible) {
+            throw new ExpectationException('Missing actual or planned task line.', $this->getSession());
+        }
+    }
+
+    /**
+     * Use the ISO input value, independent of the browser's calendar locale.
+     * @When /^I set the Kanban plan end date to next week$/
+     */
+    public function set_plan_end(): void {
+        $date = gmdate('Y-m-d', time() + WEEKSECS);
+        $this->getSession()->executeScript("document.querySelector('#kb-burndown input[name=planend]').value = '$date';");
     }
 
     /**
@@ -404,6 +429,7 @@ class behat_mod_kanban extends behat_base {
         $generator = testing_util::get_data_generator();
         $this->course = $generator->create_course();
         $this->users['Group A'] = $generator->create_user([
+            'firstname' => 'Thảo', 'lastname' => 'Nguyễn',
             'username' => 'kanban_student_a',
             'password' => 'kanban_student_a',
         ])->id;

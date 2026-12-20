@@ -34,6 +34,7 @@ Feature: Kanban permissions and WIP enforcement
     Then group "Group A" can see and move it
     And group "Group B" cannot see or operate on it
 
+  @kanban_dashboard
   Scenario: Teacher opens the exact submitted card from the dashboard review queue
     Given I am logged in as a teacher
     And a submitted card is waiting for review in group "Group A"
@@ -49,6 +50,7 @@ Feature: Kanban permissions and WIP enforcement
     And ".kb-review .kanban-card" "css_element" should exist
     And ".kb-review .kanban-card-list" "css_element" should not exist
 
+  @kanban_dashboard
   Scenario: Teacher dashboard shows the selected group's review queue and export action
     Given I am logged in as a teacher
     And a submitted card is waiting for review in group "Group A"
@@ -67,6 +69,59 @@ Feature: Kanban permissions and WIP enforcement
     When I click on ".kb-controls .btn-open-modal" "css_element"
     Then "#card-title-input" "css_element" should be visible
     And "#card-assignee-input" "css_element" should exist
+
+  @kanban_dashboard
+  Scenario: Teacher filters the dashboard and approves a submission
+    Given I am logged in as a teacher
+    And a submitted card is waiting for review in group "Group A"
+    When I open the teacher dashboard for group "Group A"
+    And I click on ".kb-stat-students" "css_element"
+    Then ".kb-report table a[href*='student=']" "css_element" should exist
+    When I click on ".kb-report table a[href*='student=']" "css_element"
+    Then I should see "Thảo" in the ".kb-profile" "css_element"
+    And I should see "Submission waiting for review"
+    When I click on ".kb-stat-tasks" "css_element"
+    Then I should see "Submission waiting for review"
+    When I click on ".kb-report a[href*='section=contribution']" "css_element"
+    Then ".kb-report table tbody tr" "css_element" should exist
+    When I click on ".kb-report a[href*='section=files']" "css_element"
+    Then ".kb-report table tbody tr" "css_element" should exist
+    When I click on ".kb-stat-review" "css_element"
+    And I click on ".kb-report td summary" "css_element"
+    And I click on ".kb-report button[value='completed']" "css_element"
+    Then I should not see "Submission waiting for review"
+    When I click on ".kb-stat-done" "css_element"
+    Then I should see "Submission waiting for review"
+
+  @kanban_dashboard @kanban_exports
+  Scenario: Teacher downloads activity reports on a narrow screen
+    Given I am logged in as a teacher
+    And a submitted card is waiting for review in group "Group A"
+    When I change viewport size to "390x844"
+    And I open the teacher dashboard for group "Group A"
+    And I click on ".kb-stat-tasks" "css_element"
+    Then following "CSV" should download a file that:
+      | Contains text | Submission waiting for review |
+      | Contains text | Group A |
+      | Contains text | Thảo |
+    And following "Excel" should download a file that:
+      | Contains file in zip | xl/worksheets/sheet1.xml |
+    And following "PDF" should download a file that:
+      | Has mimetype | application/pdf |
+
+  @kanban_dashboard @kanban_burndown
+  Scenario: A teacher plans the remaining tasks of one group
+    Given I am logged in as a teacher
+    And a submitted card is waiting for review in group "Group A"
+    When I open the teacher dashboard for group "Group A"
+    And I set the field "planned" to "20"
+    And I set the Kanban plan end date to next week
+    And I click on "#kb-burndown button" "css_element"
+    And I should see "Plan and actual starting workload saved"
+    Then I should see "20 → 0" in the "#kb-burndown" "css_element"
+    And the Kanban burndown displays both lines
+    When I open the teacher dashboard for group "Group B"
+    Then I should see "No plan for this scope" in the "#kb-burndown" "css_element"
 
   Scenario: Appointed leader assigns work without teacher controls
     Given I open Kanban as the appointed leader of group A

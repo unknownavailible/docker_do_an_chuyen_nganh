@@ -763,10 +763,27 @@ function kanban_get_linked_assignment_progress($kanban, $cm, $groupid = 0) {
         'u.lastname, u.firstname'
     );
     $showgrades = $assignment->can_view_grades($groupid ?: null);
+    $gradeitem = $showgrades ? $assignment->get_grade_item() : null;
+    $hidden = $gradeitem ? $DB->get_records_menu('grade_grades', ['itemid' => $gradeitem->id], '', 'userid,hidden') : [];
+    $flags = $DB->get_records('assign_user_flags', ['assignment' => $assignmentrecord->id], '',
+        'userid,extensionduedate,workflowstate');
+    $hasoverrides = $assignment->has_overrides();
     $rows = [];
     foreach ($participants as $participant) {
+        $uid = (int)$participant->id;
+        if ($hasoverrides) {
+            $assignment->update_effective_access($uid);
+        }
+        $due = max((int)$assignment->get_instance($uid)->duedate, (int)($flags[$uid]->extensionduedate ?? 0));
+        $ambiguous = false;
         if (!empty($assignmentrecord->teamsubmission)) {
             $submissiongroup = $assignment->get_submission_group($participant->id);
+            // Kanban groups and Assignment submission groups may use different groupings.
+            $ambiguous = !$submissiongroup || (!$accessallgroups && $separategroups &&
+                !isset($allowedgroups[$submissiongroup->id]));
+            if ($ambiguous) {
+                $submissiongroup = false;
+            }
             $submission = $submissiongroup ?
                 $assignment->get_group_submission($participant->id, $submissiongroup->id, false) : false;
         } else {
@@ -785,8 +802,9 @@ function kanban_get_linked_assignment_progress($kanban, $cm, $groupid = 0) {
             // Passing an attempt number prevents get_user_grade() creating absent submissions.
             $grade = $assignment->get_user_grade($participant->id, false, (int)$submission->attemptnumber);
             if ($grade && $grade->grade !== null && (float)$grade->grade >= 0) {
-                $gradeitem = $assignment->get_grade_item();
-                if ($gradeitem) {
+                $released = empty($assignmentrecord->markingworkflow) || ($flags[$uid]->workflowstate ?? '') === 'released';
+                $hideuntil = (int)($hidden[$uid] ?? 0);
+                if ($gradeitem && !$gradeitem->is_hidden() && $released && $hideuntil !== 1 && $hideuntil <= time()) {
                     $gradevalue = grade_format_gradevalue($grade->grade, $gradeitem);
                     $hasgrade = ($gradevalue !== '');
                 }
@@ -795,10 +813,18 @@ function kanban_get_linked_assignment_progress($kanban, $cm, $groupid = 0) {
 
         $rows[] = [
             'name' => fullname($participant),
-            'status' => get_string($statuskey, 'assign'),
+            'status' => $ambiguous ? get_string('dash_unknown', 'mod_kanban') : get_string($statuskey, 'assign'),
+            'due' => $due,
+            'userid' => (int)$participant->id,
+            'attempt' => $submission ? (int)$submission->attemptnumber + 1 : 0,
+            'submitted' => $status === 'submitted' ? (int)$submission->timemodified : 0,
+            'team' => !empty($assignmentrecord->teamsubmission),
+            'groupname' => !empty($assignmentrecord->teamsubmission) && $submissiongroup ? $submissiongroup->name : '',
             'grade' => $gradevalue,
             'hasgrade' => $hasgrade,
-            'url' => $info['url'],
+            'url' => !$ambiguous && has_capability('mod/assign:grade', $assignmentcontext)
+                ? (new moodle_url('/mod/assign/view.php', ['id' => $assignmentcm->id, 'action' => 'grader',
+                    'userid' => $uid]))->out(false) : $info['url'],
         ];
     }
 
@@ -856,6 +882,7 @@ function kanban_delete_instance($id) {
 
     $DB->delete_records('kanban_team_limits', ['kanbanid' => $id]);
     $DB->delete_records('kanban_members', ['kanbanid' => $id]);
+    $DB->delete_records('kanban_burndown', ['kanbanid' => $id]);
     $DB->delete_records('kanban_cards', ['kanbanid' => $id]);
     $DB->delete_records('kanban_columns', ['kanbanid' => $id]);
     $DB->delete_records('kanban', ['id' => $id]);
@@ -1063,10 +1090,8 @@ function kanban_aggregate_course_dashboard_stats(
             continue;
         }
 
-        $workflowstate = $card->workflow_state ?? '';
-        $state = $workflowstate ?: ($columnstates[(int)$card->columnid] ?? 'notstarted');
-        $completed = $state === 'completed' ||
-            (!$workflowstate && (int)($donecolumnids[$boardid] ?? 0) === (int)$card->columnid);
+        $state = \mod_kanban\local\dashboard_stats::state($card, $columnstates, (int)($donecolumnids[$boardid] ?? 0));
+        $completed = $state === 'completed';
         $boards[$boardid]['stats']['cards']++;
         if ($completed) {
             $boards[$boardid]['stats']['completed']++;
@@ -1075,7 +1100,7 @@ function kanban_aggregate_course_dashboard_stats(
         } else if ($state === 'review') {
             $boards[$boardid]['stats']['review']++;
         }
-        if (!$completed && !empty($card->duedate) && (int)$card->duedate < $now) {
+        if (\mod_kanban\local\dashboard_stats::overdue($state, (int)$card->duedate, $now)) {
             $boards[$boardid]['stats']['overdue']++;
         }
     }

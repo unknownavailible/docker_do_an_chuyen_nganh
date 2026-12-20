@@ -39,6 +39,7 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
         $paths[] = new restore_path_element('column', '/activity/kanban/columns/column');
         $paths[] = new restore_path_element('card', '/activity/kanban/cards/card');
         $paths[] = new restore_path_element('assignee', '/activity/kanban/cards/card/assignees/assignee');
+        $paths[] = new restore_path_element('burnpoint', '/activity/kanban/burndown/burnpoint');
         $paths[] = new restore_path_element('teamlimit', '/activity/kanban/teamlimits/teamlimit');
         $paths[] = new restore_path_element('member', '/activity/kanban/members/member');
         $paths[] = new restore_path_element('comment', '/activity/kanban/cards/card/comments/comment');
@@ -133,6 +134,23 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
         if ($data->cardid && $data->userid) {
             $DB->insert_record('kanban_card_assignees', $data);
         }
+    }
+
+    /** Preserve event order and shift the planning window with the course. */
+    protected function process_burnpoint($data) {
+        global $DB;
+        $gid = $this->map_groupid($data['groupid']);
+        if (!$gid && $data['groupid']) {
+            return;
+        }
+        unset($data['id']);
+        $data['kanbanid'] = $this->get_new_parentid('kanban');
+        $data['groupid'] = $gid;
+        $data['timecreated'] = $this->apply_date_offset($data['timecreated']);
+        if ($data['deadline']) {
+            $data['deadline'] = $this->apply_date_offset($data['deadline']);
+        }
+        $DB->insert_record('kanban_burndown', $data);
     }
 
     /**

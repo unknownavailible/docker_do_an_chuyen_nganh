@@ -99,6 +99,13 @@ class backup_kanban_activity_structure_step extends backup_activity_structure_st
         $cards->add_child($card);
         $card->add_child($assignees);
         $assignees->add_child($assignee);
+        $burndown = new backup_nested_element('burndown');
+        $point = new backup_nested_element('burnpoint', ['id'],
+            ['groupid', 'timecreated', 'deadline', 'planned', 'total', 'remaining']);
+        $kanban->add_child($burndown);
+        $burndown->add_child($point);
+        $point->set_source_table('kanban_burndown', ['kanbanid' => backup::VAR_PARENTID], 'id ASC');
+        $point->annotate_ids('group', 'groupid');
         $kanban->add_child($limits);
         $limits->add_child($limit);
         $kanban->add_child($members);

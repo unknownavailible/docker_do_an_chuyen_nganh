@@ -36,6 +36,7 @@ class workflow_service {
      * @return string[]
      */
     public static function get_allowed_transitions(\stdClass $card, \stdClass $cm, \context_module $context): array {
+        global $USER;
         $current = $card->workflow_state ?? 'notstarted';
         $canmanage = has_capability('mod/kanban:managecards', $context);
         $canupdate = \kanban_can_update_card_progress($card, $cm, $context);
@@ -58,13 +59,14 @@ class workflow_service {
                 }
                 break;
             case 'review':
+                $ownsubmission = (int)($card->submittedby ?? 0) === (int)$USER->id;
                 if (
-                    ($canmanage || board_team::is_leader($cm, (int)$card->groupid)) &&
+                    !$ownsubmission && ($canmanage || board_team::is_leader($cm, (int)$card->groupid)) &&
                     kanban_ready_for_review($card->id)
                 ) {
                     $allowed[] = 'completed';
                 }
-                if ($canmanage) {
+                if ($canmanage && !$ownsubmission) {
                     $allowed[] = 'revision';
                 }
                 if ($cansubmit || $canmanage) {
@@ -248,6 +250,7 @@ class workflow_service {
         // Distinguish consecutive decisions made in the same second.
         $card->timemodified = max($now, (int)$card->timemodified + 1);
         $DB->update_record('kanban_cards', $card);
+        burndown::change($card, $fromstate, $tostate);
 
         $commentid = 0;
         if ($trimmedcomment !== '' && $DB->get_manager()->table_exists('kanban_card_comments')) {
@@ -265,6 +268,9 @@ class workflow_service {
             ])->trigger();
         }
 
+        if ($tostate === 'review') {
+            \kanban_log_card_change($card->id, 'submission_due', '0:' . $now . ':' . (int)$card->duedate);
+        }
         $eventid = \kanban_log_card_change($card->id, $tostate === 'revision' ? 'revision' : 'progress', $tostate);
         $transaction->allow_commit();
 

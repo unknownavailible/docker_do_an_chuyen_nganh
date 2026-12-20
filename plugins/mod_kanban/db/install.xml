@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<XMLDB PATH="mod/kanban/db" VERSION="20261218" COMMENT="XMLDB file for Moodle mod_kanban"
+<XMLDB PATH="mod/kanban/db" VERSION="20261220" COMMENT="XMLDB file for Moodle mod_kanban"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xsi:noNamespaceSchemaLocation="../../../lib/xmldb/xmldb.xsd"
 >
@@ -131,6 +131,25 @@
     </TABLE>
 
     <!-- Bảng 4: Thành viên & Tự đánh giá (Course_Members mapping) -->
+    <TABLE NAME="kanban_burndown" COMMENT="Task plan baselines and signed scope or remaining changes, independent of deleted cards">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="kanbanid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="groupid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="deadline" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Nonzero only for a new plan"/>
+        <FIELD NAME="planned" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="total" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="remaining" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+        <KEY NAME="kanban_fk" TYPE="foreign" FIELDS="kanbanid" REFTABLE="kanban" REFFIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="board_group_time" UNIQUE="false" FIELDS="kanbanid,groupid,timecreated"/>
+      </INDEXES>
+    </TABLE>
     <TABLE NAME="kanban_team_limits" COMMENT="Team size limits independent of leader assignments">
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>

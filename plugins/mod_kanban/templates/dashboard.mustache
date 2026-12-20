@@ -1,21 +1,46 @@
-<div class="container-fluid kb-dashboard px-0 mt-3">
-    {{#contributiontablesmissing}}
-    <div class="alert alert-warning" role="alert">{{#str}}dbtablesmissing, mod_kanban{{/str}}</div>
-    {{/contributiontablesmissing}}
-    <div class="kb-metrics">
-        <div class="kb-panel"><i aria-hidden="true" class="fa fa-tasks"></i>
-            <div>{{#str}}kb_total, mod_kanban{{/str}}<strong>{{totalcards}}</strong></div><small></small>
-        </div>
-        <div class="kb-panel"><i aria-hidden="true" class="fa fa-check-circle-o"></i>
-            <div>{{#str}}kb_done, mod_kanban{{/str}}<strong>{{donecount}}</strong></div><small>{{progresspercent}}%</small>
-        </div>
-        <div class="kb-panel"><i aria-hidden="true" class="fa fa-hourglass-half"></i>
-            <div>{{#str}}kb_review, mod_kanban{{/str}}<strong>{{reviewcount}}</strong></div><small></small>
-        </div>
-        <div class="kb-panel"><i aria-hidden="true" class="fa fa-exclamation-triangle"></i>
-            <div>{{#str}}kb_late, mod_kanban{{/str}}<strong>{{overduecount}}</strong></div><small>{{#str}}dashboard_kpi_duesoon, mod_kanban{{/str}} · {{duesooncount}}</small>
-        </div>
+<div class="kb-dashboard kb-report mt-3">
+    {{#contributiontablesmissing}}<div class="alert alert-warning">{{#str}}dbtablesmissing, mod_kanban{{/str}}</div>{{/contributiontablesmissing}}
+    <div class="kb-tools mb-3">
+        <h3 class="mb-0">{{#str}}dashboard, mod_kanban{{/str}}</h3>
+        <small>{{#str}}boarddeadline, mod_kanban{{/str}} · {{deadline}}</small>
+        <small class="ml-auto">{{asof}}</small>
+        <a href="{{refresh}}"><i class="fa fa-refresh" aria-hidden="true"></i> {{#str}}dash_refresh, mod_kanban{{/str}}</a>
     </div>
+    <form class="kb-tools mb-3" method="get">
+        <input type="hidden" name="id" value="{{id}}">
+        <input type="hidden" name="section" value="{{section}}">
+        {{#student}}<input type="hidden" name="student" value="{{student}}"><strong>#{{student}}</strong>{{/student}}
+        {{#grouped}}<select class="custom-select" name="group" aria-label="{{#str}}dash_groups, mod_kanban{{/str}}">
+            {{#options}}<option value="{{value}}" {{#active}}selected{{/active}}>{{label}}</option>{{/options}}
+        </select>{{/grouped}}
+        {{#hasfilters}}<select class="custom-select" name="filter" aria-label="{{#str}}dash_filter, mod_kanban{{/str}}">
+            <option value="">{{#str}}dash_all, mod_kanban{{/str}}</option>
+            {{#filters}}<option value="{{value}}" {{#active}}selected{{/active}}>{{label}}</option>{{/filters}}
+        </select>{{/hasfilters}}
+        {{#search}}<input class="form-control" type="search" name="q" value="{{query}}" aria-label="{{#str}}dash_search, mod_kanban{{/str}}" placeholder="{{#str}}dash_search, mod_kanban{{/str}}">{{/search}}
+        <button class="btn btn-primary">{{#str}}dash_filter, mod_kanban{{/str}}</button>
+        <a href="{{clear}}">{{#str}}dash_clear, mod_kanban{{/str}}</a>
+    </form>
+    <div class="kb-metrics">
+        {{#metrics}}<a class="kb-panel kb-stat-{{key}}" href="{{url}}">
+            <span><i class="fa fa-{{icon}}" aria-hidden="true"></i> {{label}}</span>
+            <strong>{{value}}</strong><small>{{hint}}</small>
+        </a>{{/metrics}}
+    </div>
+    {{#overview}}
+    <section class="kb-panel mb-3">
+        <h3>{{#str}}dash_action, mod_kanban{{/str}}</h3>
+        {{#alerts}}<a class="kb-alertrow" href="{{url}}"><b>{{name}}</b><span>{{reason}}</span><i class="fa fa-angle-right ml-auto" aria-hidden="true"></i></a>{{/alerts}}
+        {{^alerts}}{{#str}}dash_quiet, mod_kanban{{/str}}{{/alerts}}
+        {{#hasmore}}<details><summary>{{#str}}dash_details, mod_kanban{{/str}}</summary>
+            {{#morealerts}}<a class="kb-alertrow" href="{{url}}"><b>{{name}}</b>{{reason}}</a>{{/morealerts}}
+        </details>{{/hasmore}}
+    </section>
+    {{/overview}}
+    <nav class="nav nav-pills mb-3" aria-label="{{#str}}dashboard, mod_kanban{{/str}}">
+        {{#tabs}}<a href="{{url}}" class="nav-link {{#active}}active{{/active}}" {{#active}}aria-current="page"{{/active}}>{{label}}</a>{{/tabs}}
+    </nav>
+    {{#overview}}
     <div class="kb-charts">
         <section class="kb-panel">
             <h3>{{#str}}kb_distribution, mod_kanban{{/str}}</h3>
@@ -23,291 +48,122 @@
                 <div class="kb-ring" aria-hidden="true" style="background:conic-gradient({{#distribution}}var(--{{key}}) 0 {{end}}%,{{/distribution}}#e4eaf3 0)">
                     <strong>{{totalcards}}</strong>
                 </div>
-                <div>{{#distribution}}
-                    <div class="kb-key" style="--tone:var(--{{key}})">{{label}} <b>{{count}}</b></div>
-                {{/distribution}}</div>
+                <div>{{#distribution}}<div class="kb-key" style="--tone:var(--{{key}})">{{label}} <b>{{count}}</b></div>{{/distribution}}</div>
             </div>
+            <small>{{#str}}dash_formula, mod_kanban{{/str}}</small>
         </section>
         <section class="kb-panel">
             <h3>{{#str}}kb_groups, mod_kanban{{/str}}</h3>
             <div class="kb-bars">
-                {{#grouphealth}}
-                <div class="kb-row">
+                {{#grouphealth}}<a class="kb-row" href="{{url}}">
                     <span>{{name}}</span>
                     <div class="kb-stack">{{#segments}}
-                        <span style="flex:{{count}};background:var(--{{key}})" title="{{label}} · {{count}}">
-                            <span class="sr-only">{{label}} · {{count}}</span>
-                        </span>
+                        <span style="flex:{{count}};background:var(--{{key}})" title="{{label}} · {{count}}"><span class="sr-only">{{label}} · {{count}}</span></span>
                     {{/segments}}</div>
-                    <b>{{chartpercent}}%</b>
-                </div>
-                {{/grouphealth}}
-                {{^hasgrouphealth}}{{strings.nodata}}{{/hasgrouphealth}}
+                    <b>{{progress}}</b>
+                </a>{{/grouphealth}}
             </div>
+            <div class="kb-alertrow">{{#str}}dash_subs, mod_kanban{{/str}} <b>{{subprogress}}</b></div>
+            <div class="kb-alertrow">{{#str}}dash_weight, mod_kanban{{/str}} <b>{{weighted}}</b></div>
         </section>
     </div>
-    <!-- Bảng mức độ đóng góp cá nhân -->
-    <div id="kb-members" class="card shadow-sm border-0 mb-4">
-        <div class="card-header bg-white py-3">
-            <h5 class="card-title mb-0 fw-bold text-dark">
-                <i class="fa fa-users text-primary me-2"></i>
-                {{strings.membertitle}}
-            </h5>
+    <section id="kb-members" class="kb-panel mb-3">
+        <details><summary>{{#str}}dash_history, mod_kanban{{/str}}</summary>
+            {{#line}}
+            <svg viewBox="-4 -5 608 130" aria-hidden="true" class="w-100">
+                <path d="M0 0H600 M0 60H600 M0 120H600" stroke="#d8e0eb" fill="none"/>
+                <polyline points="{{line}}" fill="none" stroke="#2463b1" stroke-width="3" stroke-linejoin="round"/>
+            </svg>
+            <div class="d-flex justify-content-between"><small>{{startday}}</small><small>{{endday}}</small></div>
+            {{/line}}
+            <div class="kb-bars"><table class="table"><tbody>
+                {{#history}}<tr><th>{{day}}</th><td><progress value="{{done}}" max="{{total}}"></progress></td><td>{{done}}/{{total}}</td></tr>{{/history}}
+                {{^history}}<tr><td>{{#str}}dash_unknown, mod_kanban{{/str}}</td></tr>{{/history}}
+            </tbody></table></div>
+        </details>
+        {{#csvurl}}<a href="{{csvurl}}">{{#str}}dash_csv, mod_kanban{{/str}}</a>{{/csvurl}}
+    </section>
+    {{#burn}}{{> mod_kanban/burndown}}{{/burn}}
+    <section class="kb-queues kb-panel">
+        <h3>{{#str}}dash_review, mod_kanban{{/str}}</h3>
+        <div>{{#preview}}<a class="kb-alertrow" href="{{url}}">{{groupname}} · {{title}}</a>{{/preview}}
+        {{^preview}}{{#str}}dash_empty, mod_kanban{{/str}}{{/preview}}</div>
+    </section>
+    {{/overview}}
+    {{^overview}}
+    {{#profile}}
+    <section class="kb-panel mb-3 kb-profile">
+        <div class="kb-tools">
+            <h3 class="mr-auto mb-0">{{fullname}} #{{student}}</h3>
+            <a href="{{back}}">{{#str}}dash_students, mod_kanban{{/str}}</a>
         </div>
-        <div class="card-body p-0">
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light">
-                        <tr>
-                            <th>{{strings.thmember}}</th>
-                            <th>{{strings.thtasks}}</th>
-                            <th>{{strings.thdone}}</th>
-                            <th>{{strings.threview}}</th>
-                            <th>{{strings.thoverdue}}</th>
-                            <th>{{strings.thpercent}}</th>
-                            <th>{{strings.thprogress}}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {{^hasmemberrows}}
-                            <tr>
-                                <td colspan="7" class="text-center py-4 text-muted">
-                                    {{strings.nodata}}
-                                </td>
-                            </tr>
-                        {{/hasmemberrows}}
-                        {{#memberrows}}
-                                <tr>
-                                    <td class="fw-semibold">{{#avatar}}<img class="kb-avatar" src="{{avatar}}" alt="">{{/avatar}}{{name}}</td>
-                                    <td><span class="badge bg-secondary">{{total}}</span></td>
-                                    <td><span class="badge bg-success">{{done}}</span></td>
-                                    <td><span class="badge bg-info">{{review}}</span></td>
-                                    <td>
-                                        <span class="badge {{overdueclass}}">
-                                            {{overdue}}
-                                        </span>
-                                    </td>
-                                    <td>{{percent}}%</td>
-                                    <td style="width: 25%;">
-                                        <div class="progress" style="height: 10px; border-radius: 5px;">
-                                            <div class="progress-bar bg-info" style="width: {{percent}}%"></div>
-                                        </div>
-                                    </td>
-                                </tr>
-                        {{/memberrows}}
-                    </tbody>
-                </table>
+        <p>{{groups}}{{#leader}} · {{#str}}dash_leader, mod_kanban{{/str}}{{/leader}}</p>
+        <dl class="row mb-1">
+            <div class="col-6 col-lg-3"><dt>{{#str}}dash_done, mod_kanban{{/str}}</dt><dd>{{tasks}}</dd></div>
+            <div class="col-6 col-lg-3"><dt>{{#str}}dash_subs, mod_kanban{{/str}}</dt><dd>{{subtasks}}</dd></div>
+            <div class="col-6 col-lg-3"><dt>{{#str}}dash_review, mod_kanban{{/str}}</dt><dd>{{waiting}}</dd></div>
+            <div class="col-6 col-lg-3"><dt>{{#str}}dash_overdue, mod_kanban{{/str}}</dt><dd>{{late}}</dd></div>
+        </dl>
+        <small>{{#str}}dash_active, mod_kanban{{/str}} · {{lastseen}}</small>
+        {{#haschanges}}
+        <details>
+            <summary>{{#str}}dash_changes, mod_kanban{{/str}}</summary>
+            {{#changes}}
+            <div class="border-top py-2">
+                <a href="{{evidenceurl}}">{{title}}</a> · <strong>{{before}} → {{after}}</strong>
+                <p class="mb-1">{{reason}}</p>
+                <small>{{author}} · {{when}}</small>
             </div>
+            {{/changes}}
+        </details>
+        {{/haschanges}}
+    </section>
+    {{/profile}}
+    <section class="kb-panel">
+        <div class="kb-tools mb-3">
+            <h3 class="mr-auto mb-0">{{title}} · {{count}}</h3>
+            {{#exports}}<a href="{{url}}" class="btn btn-sm btn-outline-primary">{{label}}</a>{{/exports}}
         </div>
-    </div>
-    <div class="card shadow-sm border-0 mb-4">
-        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-            <h5 class="mb-0 fw-bold">{{strings.contributiontitle}}</h5><a class="btn btn-sm btn-outline-primary" href="{{csvurl}}">{{strings.exportcsv}}</a>
+        {{#note}}<p>{{note}}</p>{{/note}}
+        {{#assignmentmessage}}<p class="alert alert-info">{{assignmentmessage}}</p>{{/assignmentmessage}}
+        {{#assignmentname}}
+        <h3><a href="{{assignmenturl}}">{{assignmentname}}</a></h3>
+        <div class="table-responsive"><table class="table"><thead><tr>
+            <th>{{#str}}dash_students, mod_kanban{{/str}}</th><th>{{#str}}assignment_submission_status, mod_kanban{{/str}}</th>
+            <th>{{#str}}dash_attempt, mod_kanban{{/str}}</th><th>{{#str}}dashboard_th_duedate, mod_kanban{{/str}}</th>
+            <th>{{#str}}dash_submittedat, mod_kanban{{/str}}</th>
+            <th>{{#str}}assignment_grade, mod_kanban{{/str}}</th>
+        </tr></thead><tbody>{{#assignmentrows}}<tr>
+            <td><a href="{{gradeurl}}">{{name}}</a> · {{mode}}</td><td>{{status}}</td><td>{{attempt}}</td><td>{{due}}</td><td>{{time}}</td><td>{{grade}}</td>
+        </tr>{{/assignmentrows}}</tbody></table></div>
+        {{/assignmentname}}
+        <div class="table-responsive" tabindex="0" role="region" aria-label="{{title}}">
+            <table class="table table-hover"><thead><tr>
+                {{#headers}}<th scope="col">{{.}}</th>{{/headers}}
+                {{#actions}}<th scope="col">{{#str}}dashboard_action, mod_kanban{{/str}}</th>{{/actions}}
+            </tr></thead><tbody>
+            {{#rows}}<tr>
+                {{#cells}}<td>{{#href}}<a href="{{href}}">{{value}}</a>{{/href}}{{^href}}{{value}}{{/href}}</td>{{/cells}}
+                {{#actions}}<td>
+                    {{#submissionurl}}<a href="{{submissionurl}}" target="_blank" rel="noopener noreferrer">{{#str}}dashboard_open_submission, mod_kanban{{/str}}</a>{{/submissionurl}}
+                    {{#files}}<a class="d-block" href="{{fileurl}}">{{filename}}</a>{{/files}}
+                    {{#detail}}<a href="{{detail}}">{{#str}}dash_details, mod_kanban{{/str}}</a>{{/detail}}
+                    {{#decide}}<details><summary>{{#str}}dashboard_review_action, mod_kanban{{/str}}</summary>
+                        <form method="post" action="{{post}}" class="kb-decision">
+                            <input type="hidden" name="sesskey" value="{{sesskey}}">
+                            <input type="hidden" name="cardid" value="{{cid}}">
+                            <input type="hidden" name="modified" value="{{modified}}">
+                            <label>{{#str}}dash_reason, mod_kanban{{/str}}<textarea class="form-control" name="comment" required></textarea></label>
+                            <button type="submit" class="btn btn-sm btn-success" name="decision" value="completed" formnovalidate>{{#str}}dash_decision, mod_kanban{{/str}}</button>
+                            <button type="submit" class="btn btn-sm btn-outline-danger" name="decision" value="revision">{{#str}}requestrevision, mod_kanban{{/str}}</button>
+                        </form>
+                    </details>{{/decide}}
+                </td>{{/actions}}
+            </tr>{{/rows}}
+            </tbody></table>
+            {{^rows}}<p class="text-muted text-center">{{#str}}dash_empty, mod_kanban{{/str}}</p>{{/rows}}
         </div>
-        <div class="card-body p-0"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
-            <thead class="table-light"><tr><th>{{strings.group}}</th><th>{{strings.thmember}}</th><th>Tỷ lệ GV điều chỉnh</th><th>{{strings.thtasks}}</th><th>Được chấp nhận/tổng phần việc</th><th>Đã nộp (gồm đã duyệt)</th><th>Cần bổ sung</th><th>{{strings.thlastactive}}</th></tr></thead>
-            <tbody>{{^hascontributionrows}}<tr><td colspan="8" class="text-center text-muted py-4">{{strings.nodata}}</td></tr>{{/hascontributionrows}}
-            {{#contributionrows}}<tr><td>{{group}}</td><td class="fw-semibold">{{name}} {{#warning}}<span class="badge bg-warning text-dark">{{warning}}</span>{{/warning}}</td><td>{{#hasadjusted}}{{percent}}%{{/hasadjusted}}{{^hasadjusted}}—{{/hasadjusted}}</td><td>{{cards}}</td><td>{{subtasks}}</td><td>{{submitted}}</td><td>{{needsrevision}}</td><td>{{lastactive}}</td></tr>{{/contributionrows}}</tbody>
-        </table></div></div>
-    </div>
-    <div class="kb-queues" id="kb-queues">
-
-    <!-- Danh sách bài học viên đã gửi để giáo viên duyệt -->
-    <div class="card shadow-sm border-0 mb-4">
-        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-            <h5 class="card-title mb-0 fw-bold text-dark">
-                <i class="fa fa-check-square-o text-info me-2"></i>
-                {{strings.reviewtitle}}
-            </h5>
-            <span class="badge bg-info">{{reviewcount}}</span>
-        </div>
-        <div class="card-body p-0"><div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light"><tr>
-                    <th>{{strings.card}}</th>
-                    <th>{{strings.assignees}}</th>
-                    <th>{{strings.submissionurl}}</th>
-                    <th>{{strings.submissionfile}}</th>
-                    <th>{{strings.updated}}</th>
-                    <th>{{strings.action}}</th>
-                </tr></thead>
-                <tbody>
-                {{^hasreviewrows}}
-                    <tr>
-                        <td colspan="6" class="text-center py-4 text-muted">
-                            {{strings.noreview}}
-                        </td>
-                    </tr>
-                {{/hasreviewrows}}
-                {{#reviewrows}}
-                        <tr>
-                            <td class="fw-semibold">{{title}}</td>
-                            <td>{{assignees}}</td>
-                            <td>
-                                {{#hasurl}}
-                                    <a href="{{submissionurl}}" target="_blank" rel="noopener noreferrer">
-                                        {{strings.opensubmission}}
-                                    </a>
-                                {{/hasurl}}
-                                {{^hasurl}}
-                                    —
-                                {{/hasurl}}
-                            </td>
-                            <td>
-                                {{^hasfiles}}
-                                    —
-                                {{/hasfiles}}
-                                {{#files}}
-                                        <a class="d-block" href="{{url}}" target="_blank">
-                                            {{name}}
-                                        </a>
-                                {{/files}}
-                            </td>
-                            <td>{{updated}}</td>
-                            <td>
-                                <a class="btn btn-sm btn-primary"
-                                    href="{{reviewurl}}">
-                                    {{strings.reviewaction}}
-                                </a>
-                            </td>
-                        </tr>
-                {{/reviewrows}}
-                </tbody>
-            </table>
-        </div></div>
-    </div>
-
-
-    <!-- Danh sách cảnh báo trễ hạn / sắp đến hạn -->
-    <div class="card shadow-sm border-0 mb-4">
-        <div class="card-header bg-white py-3">
-            <h5 class="card-title mb-0 fw-bold text-dark">
-                <i class="fa fa-bell text-warning me-2"></i>
-                {{strings.overduetitle}}
-            </h5>
-        </div>
-        <div class="card-body p-0">
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light">
-                        <tr>
-                            <th>{{strings.card}}</th>
-                            <th>{{strings.thstatus}}</th>
-                            <th>{{strings.assignees}}</th>
-                            <th>{{strings.thduedate}}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {{^haswarningrows}}
-                            <tr>
-                                <td colspan="4" class="text-center py-4 text-muted">
-                                    {{strings.nowarning}}
-                                </td>
-                            </tr>
-                        {{/haswarningrows}}
-                        {{#warningrows}}
-                                <tr>
-                                    <td class="fw-semibold">{{title}}</td>
-                                    <td>{{status}}</td>
-                                    <td>{{assignees}}</td>
-                                    <td>
-                                        <span class="badge {{#overdue}}bg-danger{{/overdue}}{{^overdue}}bg-warning text-dark{{/overdue}}">
-                                            {{date}}
-                                        </span>
-                                    </td>
-                                </tr>
-                        {{/warningrows}}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-    </div>
-    <div class="card shadow-sm border-0 mb-4">
-        <div class="card-header bg-white py-3"><h5 class="mb-0 fw-bold">{{strings.healthtitle}}</h5></div>
-        <div class="card-body"><div class="row g-3">
-            {{#hasgrouphealth}}{{#grouphealth}}
-            <div class="col-md-6 col-xl-4"><div class="border rounded p-3 h-100">
-                <div class="d-flex justify-content-between"><strong>{{name}}</strong><span class="badge {{healthclass}}">{{healthlabel}}</span></div>
-                <div class="progress my-2"><div class="progress-bar" style="width:{{progress}}%" role="progressbar" aria-valuenow="{{progress}}"></div></div>
-                <small class="text-muted">{{progress}}% · {{done}}/{{cards}} thẻ hoàn thành · {{review}} chờ duyệt · {{overdue}} quá hạn</small>
-            </div></div>
-            {{/grouphealth}}{{/hasgrouphealth}}
-            {{^hasgrouphealth}}<div class="col text-muted">{{strings.nodata}}</div>{{/hasgrouphealth}}
-        </div></div>
-    </div>
-
-    {{#assignmentprogress}}
-    <div class="card shadow-sm border-0 mb-4">
-        <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <h5 class="card-title mb-0 fw-bold text-dark">
-                <i class="fa fa-book text-primary me-2"></i>
-                {{assignment.title}}
-            </h5>
-            <a class="btn btn-sm btn-outline-primary" href="{{assignment.url}}">{{strings.assignmentview}}</a>
-        </div>
-        <div class="card-body">
-            <p class="mb-3">
-                <strong>{{strings.linkedassignment}}:</strong>
-                <a href="{{assignment.url}}">{{assignment.name}}</a>
-            </p>
-            {{^assignmentready}}
-                <div class="alert alert-info">{{assignment.message}}</div>
-                {{#assignmentselectgroup}}{{{assignmentgroupselector}}}{{/assignmentselectgroup}}
-            {{/assignmentready}}
-            {{#assignmentready}}
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0">
-                        <thead class="table-light">
-                            <tr>
-                                <th>{{strings.thmember}}</th>
-                                <th>{{strings.submissionstatus}}</th>
-                                <th>{{strings.grade}}</th>
-                                <th>{{strings.feedback}}</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {{^hasassignmentrows}}
-                                <tr>
-                                    <td colspan="4" class="text-center py-4 text-muted">
-                                        {{strings.noparticipants}}
-                                    </td>
-                                </tr>
-                            {{/hasassignmentrows}}
-                            {{#assignmentrows}}
-                                    <tr>
-                                        <td class="fw-semibold">{{name}}</td>
-                                        <td>{{status}}</td>
-                                        <td>{{grade}}</td>
-                                        <td><a href="{{url}}">{{strings.assignmentview}}</a></td>
-                                    </tr>
-                            {{/assignmentrows}}
-                        </tbody>
-                    </table>
-                </div>
-            {{/assignmentready}}
-        </div>
-    </div>
-    {{/assignmentprogress}}
-    {{#showcharts}}
-    <details><summary>{{#str}}kb_reports, mod_kanban{{/str}}</summary>
-    <!-- Biểu đồ -->
-    <div class="row g-3 mb-4">
-        <div class="col-12">
-            <div class="card shadow-sm border-0">
-                <div class="card-body">
-                    {{{columnchart}}}
-                </div>
-            </div>
-        </div>
-        <div class="col-12">
-            <div class="card shadow-sm border-0">
-                <div class="card-body">
-                    {{{progresschart}}}
-                </div>
-            </div>
-        </div>
-    </div>
-    </details>
-    {{/showcharts}}
+        {{{paging}}}
+    </section>
+    {{/overview}}
 </div>

@@ -1,0 +1,57 @@
+<section class="kb-panel mb-3" id="kb-burndown" aria-labelledby="kb-burn-title">
+    <h3 id="kb-burn-title">{{#str}}burn_title, mod_kanban{{/str}} · {{scope}}</h3>
+    {{#mismatch}}<p class="alert alert-warning">{{#str}}burn_mismatch, mod_kanban{{/str}}</p>{{/mismatch}}
+    {{^planid}}<p>{{#str}}burn_empty, mod_kanban{{/str}}</p>{{/planid}}
+    {{#chart}}
+    <div class="kb-tools">
+        <span>{{start}} → {{end}}</span>
+        <span class="ml-auto text-primary">{{#str}}burn_actual, mod_kanban{{/str}} <strong>{{left}}</strong></span>
+        <span>{{#str}}burn_target, mod_kanban{{/str}} <strong>{{ideal}}</strong></span>
+    </div>
+    <svg viewBox="-36 -13 650 193" class="w-100" style="max-height:320px" aria-hidden="true">
+        <path d="M0 0H600 M0 40H600 M0 80H600 M0 120H600 M0 160H600" stroke="#d8e0eb" fill="none"/>
+        <g fill="#425670" font-size="12" text-anchor="end"><text x="-6" y="4">{{peak}}</text><text x="-6" y="164">0</text></g>
+        <polyline points="{{target}}" fill="none" stroke="#53617b" stroke-width="2" stroke-dasharray="6 4"/>
+        <polyline points="{{line}}" fill="none" stroke="#1769aa" stroke-width="2.5" stroke-linejoin="round"/>
+        <circle cx="{{todayx}}" cy="{{todayy}}" r="4" fill="#1769aa"/>
+    </svg>
+    <div class="kb-tools small">
+        <b>{{#str}}burn_scope, mod_kanban{{/str}} {{total}}</b>
+        <span>{{#str}}burn_added, mod_kanban{{/str}} +{{added}}</span>
+        <span>{{#str}}burn_removed, mod_kanban{{/str}} −{{removed}}</span>
+        <span>{{#str}}dash_done, mod_kanban{{/str}} {{accepted}}</span>
+        <span>{{#str}}burn_reopened, mod_kanban{{/str}} {{reopened}}</span>
+    </div>
+    <p class="small mt-2">{{#str}}burn_legend, mod_kanban{{/str}} ({{planned}} → 0)</p>
+    <details>
+        <summary>{{#str}}burn_table, mod_kanban{{/str}}</summary>
+            {{#condensed}}<p>{{#str}}burn_condensed, mod_kanban{{/str}}</p>{{/condensed}}
+        <div class="table-responsive kb-bars" tabindex="0">
+            <table class="table mb-0">
+                <thead><tr><th>{{#str}}time{{/str}}</th><th>{{#str}}burn_scope, mod_kanban{{/str}}</th>
+                    <th>{{#str}}burn_target, mod_kanban{{/str}}</th><th>{{#str}}burn_actual, mod_kanban{{/str}}</th></tr></thead>
+                <tbody>{{#rows}}<tr><th scope="row">{{date}}</th><td>{{size}}</td><td>{{ideal}}</td><td>{{actual}}</td></tr>{{/rows}}</tbody>
+            </table>
+        </div>
+    </details>
+    {{/chart}}
+    {{#canplan}}
+    <details {{^planid}}open{{/planid}}>
+        <summary>{{#planid}}{{#str}}burn_replace, mod_kanban{{/str}}{{/planid}}{{^planid}}{{#str}}burn_create, mod_kanban{{/str}}{{/planid}}</summary>
+        <p class="small">{{#str}}burn_hint, mod_kanban{{/str}}</p>
+        {{#source}}<p class="small">{{#str}}burn_suggestion, mod_kanban{{/str}} · {{source}}</p>{{/source}}
+        <form method="post" action="{{post}}" class="kb-tools">
+            <input type="hidden" name="sesskey" value="{{sesskey}}">
+            <input type="hidden" name="previous" value="{{planid}}">
+            <input type="hidden" name="saveplan" value="1">
+            <label>{{#str}}burn_planned, mod_kanban{{/str}}
+                <input class="form-control" name="planned" type="number" min="1" max="1000000" {{#initial}}value="{{initial}}"{{/initial}} required>
+            </label>
+            <label>{{#str}}burn_end, mod_kanban{{/str}}
+                <input class="form-control" name="planend" type="date" min="{{today}}" max="2038-01-18" value="{{defaultend}}" required>
+            </label>
+            <button class="btn btn-primary" type="submit">{{#str}}burn_save, mod_kanban{{/str}}</button>
+        </form>
+    </details>
+    {{/canplan}}
+</section>

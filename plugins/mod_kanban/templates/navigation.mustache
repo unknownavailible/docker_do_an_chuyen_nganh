@@ -14,7 +14,7 @@
         </div>
     </div>
     <nav class="kb-tabs" aria-label="{{kanbanname}}">
-        <a href="{{config.wwwroot}}/mod/kanban/view.php?id={{cmid}}" {{#boardactive}}aria-current="page"{{/boardactive}}>
+        <a href="{{config.wwwroot}}/mod/kanban/view.php?id={{cmid}}{{#boardgroup}}&amp;group={{boardgroup}}{{/boardgroup}}" {{#boardactive}}aria-current="page"{{/boardactive}}>
             <i class="fa fa-columns" aria-hidden="true"></i> {{#str}}kb_board, mod_kanban{{/str}}
         </a>
         {{#can_view_dashboard}}
@@ -29,11 +29,11 @@
     </nav>
     <nav class="kb-rail" aria-label="{{#str}}kb_board, mod_kanban{{/str}}">
         <i class="fa fa-graduation-cap" aria-hidden="true"></i>
-        <a href="{{config.wwwroot}}/mod/kanban/view.php?id={{cmid}}" title="{{#str}}kb_board, mod_kanban{{/str}}" {{#boardactive}}aria-current="page"{{/boardactive}}><i class="fa fa-columns"></i></a>
+        <a href="{{config.wwwroot}}/mod/kanban/view.php?id={{cmid}}{{#boardgroup}}&amp;group={{boardgroup}}{{/boardgroup}}" title="{{#str}}kb_board, mod_kanban{{/str}}" {{#boardactive}}aria-current="page"{{/boardactive}}><i class="fa fa-columns"></i></a>
         {{#can_view_dashboard}}
         <a href="{{dashboard_url}}" title="{{#str}}kb_dashboard, mod_kanban{{/str}}" {{#dashboardactive}}aria-current="page"{{/dashboardactive}}><i class="fa fa-bar-chart"></i></a>
-        <a href="{{dashboard_url}}#kb-members" title="{{#str}}dashboard_member_title, mod_kanban{{/str}}"><i class="fa fa-address-book"></i></a>
-        <a href="{{dashboard_url}}#kb-queues" title="{{#str}}dashboard_review_title, mod_kanban{{/str}}"><i class="fa fa-inbox"></i></a>
+        <a href="{{dashboard_url}}&amp;section=students" title="{{#str}}dashboard_member_title, mod_kanban{{/str}}"><i class="fa fa-address-book"></i></a>
+        <a href="{{dashboard_url}}&amp;section=review" title="{{#str}}dashboard_review_title, mod_kanban{{/str}}"><i class="fa fa-inbox"></i></a>
         {{/can_view_dashboard}}
         {{#teamurl}}<a href="{{teamurl}}" title="{{teamtitle}}" aria-label="{{teamtitle}}" {{#teamactive}}aria-current="page"{{/teamactive}}><i class="fa fa-users" aria-hidden="true"></i></a>{{/teamurl}}
     </nav>

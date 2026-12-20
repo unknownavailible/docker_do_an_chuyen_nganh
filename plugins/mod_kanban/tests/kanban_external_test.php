@@ -95,6 +95,73 @@ class kanban_external_test extends advanced_testcase {
         return [$course, $teacher, $studenta, $studentb, $groupa, $groupb, $cm, $column1, $column2];
     }
 
+    public function test_burndown_linear_plan(): void {
+        $plan = (object)['timecreated' => 100, 'deadline' => 600, 'planned' => 20, 'remaining' => 20, 'total' => 20];
+        $events = [];
+        foreach ([200, 300, 400, 500] as $stamp) {
+            $events[] = (object)['timecreated' => $stamp, 'total' => 0, 'remaining' => -1];
+        }
+        $result = \mod_kanban\local\burndown::series($plan, $events, 600);
+        $this->assertEquals([20, 16, 12, 8, 4, 0], array_column($result['rows'], 'ideal'));
+        $this->assertSame(16, $result['left']);
+        $this->assertSame(4, $result['accepted']);
+        $large = array_fill(0, 1000, (object)['timecreated' => 150, 'total' => 1, 'remaining' => 1]);
+        $result = \mod_kanban\local\burndown::series($plan, $large, 200);
+        $this->assertTrue($result['condensed']);
+        $this->assertSame(1020, $result['left']);
+        $this->assertCount(3, $result['rows']);
+    }
+
+    public function test_burndown_lifecycle(): void {
+        global $DB, $SESSION;
+        [$course, $teacher, $student, , $a, $b, $cm, $todo] = $this->create_kanban_data();
+        $this->setUser($teacher);
+        $SESSION->activegroup[$course->id][SEPARATEGROUPS][0] = $a->id;
+        $SESSION->activegroup[$course->id]['aag'][0] = $a->id;
+        $board = $DB->get_record('kanban', ['id' => $cm->instance]);
+        $burn = \mod_kanban\local\burndown::class;
+        $api = \mod_kanban\external\card_api::class;
+        $report = static fn($gid) => new \mod_kanban\local\activity_report($cm, $gid, time(), true);
+        $view = static fn($gid) => $burn::view($cm, $board, $report($gid), time());
+        $end = gmdate('Y-m-d', time() + WEEKSECS);
+        foreach ([0, $a->id, $b->id] as $gid) {
+            $burn::start($cm, $report($gid), $end, 20, 0);
+        }
+        $card = $api::create_card($cm->instance, $todo->id, $cm->id, 'Test', '', time() + DAYSECS, '', [$student->id]);
+        $cid = $card['cardid'];
+        $this->assertSame(1, $view($a->id)['chart']['left']);
+        $this->assertNotEmpty($view($a->id)['defaultend']);
+        $this->assertEmpty($view($b->id)['defaultend']);
+        $this->assertSame(0, $view($b->id)['chart']['left']);
+        $api::transition_card($cid, $cm->id, 'inprogress');
+        $api::transition_card($cid, $cm->id, 'completed');
+        $this->assertSame(0, $view(0)['chart']['left']);
+        $api::transition_card($cid, $cm->id, 'inprogress');
+        $this->assertSame(1, $view(0)['chart']['left']);
+        $api::delete_card($cid, $cm->id);
+        $chart = $view($a->id)['chart'];
+        $this->assertSame([0, 1, 0, 1, 0, 0], array_column($chart['rows'], 'actual'));
+        $this->assertSame(1, $chart['removed']);
+        $this->assertSame(1, $chart['reopened']);
+        $this->assertSame(1, $chart['added']);
+        $this->assertSame(0, $chart['total']);
+        $burn::start($cm, $report($a->id), $end, 8, $view($a->id)['planid']);
+        $this->assertSame(0, $view($a->id)['chart']['added']);
+        $this->assertSame(1, $view(0)['chart']['added']);
+        try {
+            $burn::start($cm, $report(0), '2026-02-31', 0, $view(0)['planid']);
+            $this->fail('Invalid plan saved');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('burn_invalid', $e->errorcode);
+        }
+        $DB->insert_record('kanban_burndown', ['kanbanid' => $cm->instance, 'groupid' => $b->id,
+            'total' => 1, 'remaining' => 1, 'timecreated' => time()]);
+        $this->assertTrue($view($b->id)['mismatch']);
+        $this->assertArrayNotHasKey('chart', $view(0));
+        $this->expectException(\moodle_exception::class);
+        $burn::start($cm, $report($a->id), $end, 8, 0);
+    }
+
     /**
      * Updating only task content does not generate a duplicate assignment notice.
      */

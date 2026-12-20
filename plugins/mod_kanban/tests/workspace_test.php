@@ -54,7 +54,7 @@ final class workspace_test extends \advanced_testcase {
         global $OUTPUT;
         $this->resetAfterTest();
         $html = $OUTPUT->render_from_template('mod_kanban/dashboard', [
-            'totalcards' => 3, 'csvurl' => '/export.csv', 'hasgrouphealth' => true,
+            'overview' => true, 'totalcards' => 3, 'csvurl' => '/export.csv', 'hasgrouphealth' => true,
             'distribution' => [['key' => 'completed', 'end' => 100, 'count' => 3]],
             'grouphealth' => [['name' => 'Group A', 'chartpercent' => 100,
                 'segments' => [['key' => 'completed', 'count' => 3]]]],

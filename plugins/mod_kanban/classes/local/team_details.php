@@ -41,7 +41,7 @@ final class team_details {
         $stats = $DB->get_records_sql(
             "SELECT groupid, COUNT(*) AS total,
                     SUM(CASE WHEN workflow_state = 'completed' THEN 1 ELSE 0 END) AS done,
-                    SUM(CASE WHEN workflow_state <> 'completed' AND duedate > 0 AND duedate < ? THEN 1 ELSE 0 END) AS late
+                    SUM(CASE WHEN workflow_state IN ('notstarted', 'inprogress') AND duedate > 0 AND duedate < ? THEN 1 ELSE 0 END) AS late
                FROM {kanban_cards}
               WHERE kanbanid = ?
            GROUP BY groupid",
@@ -193,7 +193,7 @@ final class team_details {
                 'title' => $card->title, 'creator' => $names[$card->creatorid] ?? '',
                 'assignees' => implode(', ', $assignees) ?: get_string('teamnone', 'mod_kanban'),
                 'status' => self::state($state), 'deadline' => $card->duedate ? userdate($card->duedate) : '',
-                'overdue' => $state !== 'completed' && $card->duedate && $card->duedate < time(),
+                'overdue' => dashboard_stats::overdue($state, (int)$card->duedate, time()),
                 'files' => $files[$card->id] ?? [],
                 'submission' => preg_match('~^https?://~i', (string)$card->submission_url)
                     ? clean_param($card->submission_url, PARAM_URL) : '',
@@ -239,7 +239,7 @@ final class team_details {
         $rows = $DB->get_records_sql(
             "SELECT h.id, h.userid, h.details, h.action, h.timecreated, c.title
                FROM {kanban_card_history} h JOIN {kanban_cards} c ON c.id = h.cardid
-              WHERE c.kanbanid = ? AND c.groupid = ?
+              WHERE c.kanbanid = ? AND c.groupid = ? AND h.action <> 'submission_due'
            ORDER BY h.timecreated DESC, h.id DESC",
             [$cm->instance, $groupid],
             0,

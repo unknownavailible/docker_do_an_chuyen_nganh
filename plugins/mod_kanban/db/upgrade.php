@@ -638,5 +638,23 @@ function xmldb_kanban_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026121804, 'kanban');
     }
 
+    if ($oldversion < 2026122001) {
+        $table = new xmldb_table('kanban_burndown');
+        if (!$dbman->table_exists($table)) {
+            $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE);
+            $table->add_field('kanbanid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL);
+            $table->add_field('groupid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, 0);
+            $table->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL);
+            foreach (['deadline', 'planned', 'total', 'remaining'] as $field) {
+                $table->add_field($field, XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, 0);
+            }
+            $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+            $table->add_key('kanban_fk', XMLDB_KEY_FOREIGN, ['kanbanid'], 'kanban', ['id']);
+            $table->add_index('board_group_time', XMLDB_INDEX_NOTUNIQUE, ['kanbanid', 'groupid', 'timecreated']);
+            $dbman->create_table($table);
+        }
+        upgrade_mod_savepoint(true, 2026122001, 'kanban');
+    }
+
     return true;
 }

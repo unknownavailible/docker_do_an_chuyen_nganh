@@ -111,9 +111,13 @@ foreach ($boardrecords as $board) {
         continue;
     }
 
-    if (!has_capability('moodle/site:accessallgroups', $modcontext)) {
-        $restrictedgroups[(int)$board->kanbanid] = kanban_get_user_group_ids($courseid, $USER->id);
+    $all = has_capability('moodle/site:accessallgroups', $modcontext);
+    $grouped = groups_get_activity_groupmode($cm);
+    $allowed = $grouped ? array_keys(\mod_kanban\local\board_groups::visible($cm, $all ? 0 : $USER->id)) : [];
+    if ($all || (!$grouped && kanban_user_has_group_access($cm, 0, $modcontext))) {
+        $allowed[] = 0;
     }
+    $restrictedgroups[(int)$board->kanbanid] = array_map('intval', $allowed);
     if (!isset($coursecontextdata[$courseid])) {
         $coursecontextdata[$courseid] = [
             'id' => $courseid,
@@ -166,7 +170,7 @@ if ($kanbanids) {
     );
     foreach ($cards as $cardid => $card) {
         $allowed = $restrictedgroups[(int)$card->kanbanid] ?? null;
-        if ($allowed !== null && (int)$card->groupid !== 0 && !in_array((int)$card->groupid, $allowed, true)) {
+        if ($allowed !== null && !in_array((int)$card->groupid, $allowed, true)) {
             unset($cards[$cardid]);
         }
     }

@@ -29,6 +29,41 @@
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 final class linked_assignment_test extends advanced_testcase {
+    public function test_different_submission_group_and_draft(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $gen = $this->getDataGenerator();
+        $course = $gen->create_course();
+        $student = $gen->create_user();
+        $teacher = $gen->create_user();
+        $gen->enrol_user($teacher->id, $course->id, 'editingteacher');
+        $gen->enrol_user($student->id, $course->id, 'student');
+        $grouping = $gen->create_grouping(['courseid' => $course->id]);
+        $boardgroup = $gen->create_group(['courseid' => $course->id]);
+        $team = $gen->create_group(['courseid' => $course->id, 'name' => 'Nhóm nộp bài']);
+        $gen->create_grouping_group(['groupingid' => $grouping->id, 'groupid' => $team->id]);
+        foreach ([$boardgroup, $team] as $group) {
+            $gen->create_group_member(['groupid' => $group->id, 'userid' => $student->id]);
+        }
+        $assign = $gen->create_module('assign', ['course' => $course->id, 'teamsubmission' => 1,
+            'teamsubmissiongroupingid' => $grouping->id, 'submissiondrafts' => 1]);
+        $board = $gen->create_module('kanban', ['course' => $course->id, 'assignmentid' => $assign->id]);
+        $cm = get_coursemodule_from_instance('kanban', $board->id, $course->id, false, MUST_EXIST);
+        $DB->insert_record('assign_submission', [
+            'assignment' => $assign->id, 'userid' => 0, 'groupid' => $team->id,
+            'timecreated' => time(), 'timemodified' => time(), 'status' => 'draft',
+            'attemptnumber' => 0, 'latest' => 1,
+        ]);
+        $this->setUser($teacher);
+        $result = kanban_get_linked_assignment_progress($board, $cm, $boardgroup->id);
+        $this->assertCount(1, $result['rows']);
+        $row = $result['rows'][0];
+        $this->assertSame($team->name, $row['groupname']);
+        $this->assertSame(get_string('submissionstatus_draft', 'assign'), $row['status']);
+        $this->assertSame(0, $row['submitted']);
+        $this->assertStringContainsString('action=grader', $row['url']);
+    }
+
     /**
      * Verify the dashboard reads current submission and grade data without creating records.
      */
@@ -95,6 +130,10 @@ final class linked_assignment_test extends advanced_testcase {
         $this->assertSame(get_string('submissionstatus_submitted', 'assign'), $rowsbyname[fullname($student)]['status']);
         $this->assertTrue($rowsbyname[fullname($student)]['hasgrade']);
         $this->assertNotEmpty($rowsbyname[fullname($student)]['grade']);
+        $this->assertSame(1, $rowsbyname[fullname($student)]['attempt']);
+        $DB->set_field('assign', 'markingworkflow', 1, ['id' => $assign->id]);
+        $unreleased = kanban_get_linked_assignment_progress($kanban, $kanbancm);
+        $this->assertEmpty(array_filter(array_column($unreleased['rows'], 'hasgrade')));
         $this->assertSame(
             get_string('submissionstatus_', 'assign'),
             $rowsbyname[fullname($studentwithoutsubmission)]['status']

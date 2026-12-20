@@ -189,21 +189,21 @@ Ví dụ Burndown tính theo số Task còn lại, từ lúc bắt đầu đến
 
 Đánh dấu sau khi có bằng chứng kiểm thử. Ghi trạng thái riêng nếu mã còn ở worktree, chưa tích hợp hoặc chưa chạy trên Moodle.
 
-- [ ] **D01** Thống nhất định nghĩa quá hạn, chờ duyệt và nộp muộn ở mọi nơi.
-- [ ] **D02** Hiển thị nhóm chưa có Task, kể cả khi cả bảng trống.
-- [ ] **D03** Hiển thị sinh viên chưa có nhóm hoặc chưa có việc.
-- [ ] **D04** Tách trách nhiệm người học và người duyệt, giải thích cảnh báo.
-- [ ] **D05** Tách tiến độ Task, Subtask và khối lượng có trọng số.
-- [ ] **D06** Thêm khu vực Cần xử lý theo mức ưu tiên.
-- [ ] **D07** Liên kết sáu thẻ số liệu với danh sách đã lọc.
-- [ ] **D08** Tổ chức sáu tab, điều hướng và bố cục di động.
-- [ ] **D09** Hoàn thiện hồ sơ nhóm, sinh viên và liên kết minh chứng.
-- [ ] **D10** Duyệt hoặc trả sửa trực tiếp, đồng bộ với bảng chính.
-- [ ] **D11** Theo dõi bài cuối, nơi nộp chính thức và tình trạng chấm.
-- [ ] **D12** Kiểm tra trọng số, đóng góp và nhật ký điều chỉnh.
-- [ ] **D13** Đối chiếu CSV, bổ sung Excel và PDF.
-- [ ] **D14** Bổ sung tiến độ theo thời gian khi có lịch sử.
-- [ ] **D15** Bổ sung Burndown sau khi có dữ liệu kế hoạch và thay đổi phạm vi.
+- [x] **D01** Thống nhất định nghĩa quá hạn, chờ duyệt và nộp muộn ở mọi nơi.
+- [x] **D02** Hiển thị nhóm chưa có Task, kể cả khi cả bảng trống.
+- [x] **D03** Hiển thị sinh viên chưa có nhóm hoặc chưa có việc.
+- [x] **D04** Tách trách nhiệm người học và người duyệt, giải thích cảnh báo.
+- [x] **D05** Tách tiến độ Task, Subtask và khối lượng có trọng số.
+- [x] **D06** Thêm khu vực Cần xử lý theo mức ưu tiên.
+- [x] **D07** Liên kết sáu thẻ số liệu với danh sách đã lọc.
+- [x] **D08** Tổ chức sáu tab, điều hướng và bố cục di động.
+- [x] **D09** Hoàn thiện hồ sơ nhóm, sinh viên và liên kết minh chứng.
+- [x] **D10** Duyệt hoặc trả sửa trực tiếp, đồng bộ với bảng chính.
+- [x] **D11** Theo dõi bài cuối, nơi nộp chính thức và tình trạng chấm.
+- [x] **D12** Kiểm tra trọng số, đóng góp và nhật ký điều chỉnh.
+- [x] **D13** Đối chiếu CSV, bổ sung Excel và PDF.
+- [x] **D14** Bổ sung tiến độ theo thời gian khi có lịch sử.
+- [x] **D15** Bổ sung Burndown sau khi có dữ liệu kế hoạch và thay đổi phạm vi.
 
 ## 10. Kịch bản nghiệm thu
 
@@ -235,3 +235,36 @@ Dùng PHPUnit cho công thức và quyền, Behat hoặc kiểm tra trình duy�
 | Khi lập tài liệu | Phân tích | Ghi nhận hiện trạng và mục tiêu | Đọc mã, chưa chạy nghiệm thu Dashboard | Chưa thay đổi ứng dụng | D01–D05 |
 
 Sau mỗi đợt ghi thêm dòng, cập nhật checklist và nêu phụ thuộc chưa giải quyết. Các quyết định cần ghi rõ gồm nguồn thời hạn, tiêu chí mốc bắt buộc, ngưỡng cảnh báo, phạm vi trọng số và nơi nộp bài chính thức.
+
+### Phiên 20/12/2026 · main từ 2c9c8d9
+
+| Phạm vi | Thay đổi và bằng chứng |
+|---|---|
+| D01–D05 | `classes/local/dashboard_stats.php` và `activity_report.php` dùng chung thời điểm tính, lấy nhóm và người học đang ghi danh trước khi ghép thẻ. T01–T05 có ca PHPUnit tại `tests/activity_report_test.php`. Tách 2/5 nghiệm thu, 3 Task chờ và 0 trễ. Đếm việc con riêng, kiểm tra 3/5 theo số lượng và 3/12 theo trọng số. |
+| D06–D08 | Xếp việc quá hạn theo tỷ lệ, hiển thị thời gian trễ nhất. Cảnh báo việc sắp đến hạn và chờ trên 48 giờ. Không gán mức chậm tiến độ khi không có mốc bắt buộc. Sáu thẻ và sáu tab, phân trang 30 dòng, giữ nhóm qua đường dẫn. |
+| D09–D10 | Mở chi tiết nhóm, lọc theo ID sinh viên, đi tới thẻ và minh chứng. Task được duyệt hoặc trả sửa qua `workflow_service` có khóa, kiểm tra phiên bản và bắt buộc lý do trả sửa. Người gửi không tự duyệt. Khi thiếu người gửi, mở thẻ để kiểm tra. Việc con giữ quy trình duyệt của trưởng trên bảng. Chưa có hồ sơ sinh viên riêng tập hợp mọi lần nộp. |
+| D11–D12 | Tách tệp cuối Kanban và kết quả Assignment liên kết. Đọc hạn theo người học, lần nộp, trạng thái và điểm theo quyền, ẩn điểm chưa phát hành qua marking workflow. Tách tỷ trọng việc con đã đạt và điều chỉnh trên thẻ. Dùng nhật ký điều chỉnh sẵn có. Chưa nghiệm thu đủ tổ hợp nhóm khác nhau giữa hai hoạt động và báo cáo thay đổi trước/sau. |
+| D13–D14 | Giữ CSV đóng góp. Xuất toàn bộ danh sách đã lọc qua Moodle dataformat. Hiện lịch sử nghiệm thu theo ngày của các thẻ hiện có nếu có sự kiện tạo và trạng thái cuối khớp. Vẽ đường khi có ít nhất hai ngày. Không phục dựng thẻ đã xóa. |
+| D15 | Chưa có kế hoạch khối lượng theo ngày và lịch sử đổi phạm vi đáng tin cậy. Dashboard nêu thiếu dữ liệu, không nội suy Burndown. |
+
+**Quy ước áp dụng** — Hạn Task và việc con lấy từ chính công việc. Lưu hạn lúc nộp bằng sự kiện `submission_due` cho các lần nộp mới. Không suy hạn lịch sử từ hạn hiện tại. Chưa có hạn sửa riêng nên không quy việc bị trả sửa là trễ. Trọng số chỉ tính tại cấp việc con. Liên kết Assignment được hiểu là nơi nộp chính thức, nếu không liên kết thì dùng Kanban. Không thay đổi cấu trúc CSDL hoặc nhập lại dữ liệu.
+
+**Kiểm thử trình duyệt** — Moodle 4.3.12, PHP 8.2.35, MariaDB 10.11.19. Chạy `php admin/tool/behat/cli/run.php --profile=chrome --tags=@kanban_dashboard` trong container. Đạt 4 kịch bản, 55 bước. Kiểm tra mở đúng thẻ, lọc nhóm, duyệt, tải báo cáo ở 390 × 844, nội dung CSV có tên Thảo và nhóm, cấu trúc XLSX và MIME PDF. Chưa kiểm tra trực quan dấu tiếng Việt ở PDF/XLSX, chuyển kích thước khi ngăn Moodle đang mở, toàn bộ thao tác bàn phím, hai phiên duyệt đồng thời hay tải 50.000 việc con. Chưa đo mục tiêu 10–15 giây với giáo viên.
+
+**Kiểm thử PHPUnit** — `php vendor/bin/phpunit --testsuite mod_kanban_testsuite` đạt 73 bài, 535 kiểm tra, 2 phút 28 giây, 89 MB cho toàn bộ bộ kiểm thử. Bao gồm trường hợp bảng không phân nhóm, từ chối giáo viên xem nhóm khác, sinh viên không có quyền, không tự duyệt, mở lại thẻ và ẩn điểm chưa phát hành. Thời gian và bộ nhớ này không phải số đo tải trang.
+
+**Tích hợp** — Đã đồng bộ plugin vào container Moodle đang chạy và build lại image `moodle-kanban:local`. Các thay đổi ở worktree, chưa commit.
+
+### Bổ sung D09, D11 và D12 · 20/12/2026
+
+- D09 — Chọn tên trong Sinh viên hoặc Đóng góp để xem nhóm, vai trò, tiến độ, hoạt động gần nhất và danh sách công việc có liên kết minh chứng.
+- D11 — Tra nhóm nộp theo cấu hình Assignment, kể cả khi khác nhóm Kanban. Hiện hạn hiệu lực, trạng thái, thời gian nộp và đường dẫn chấm theo quyền. Nháp không có giờ nộp chính thức. Nhãn đúng hạn dựa trên hạn hiệu lực hiện tại của Assignment.
+- D12 — Hồ sơ hiển thị lịch sử điều chỉnh theo quyền, gồm người chỉnh, lý do, thời gian, giá trị trước và sau. Giá trị trước lấy từ bản ghi liền trước cùng thẻ và sinh viên. Dấu gạch thể hiện thiếu bản ghi trước.
+- Đã chạy lại hai lớp PHPUnit `activity_report_test`, `linked_assignment_test` với 6 bài và 63 kiểm tra đạt, gồm tỷ trọng 30/24/20/16/10%, nhóm chưa có kết quả và bài nháp khác nhóm. Kịch bản Chrome mở hồ sơ, xem công việc và duyệt đạt 20 bước. Đã build lại image. D15 vẫn chờ nguồn dữ liệu kế hoạch và thay đổi phạm vi.
+
+### D15 · Burndown · 20/12/2026 · phiên bản 2026122001
+
+- Vào **Thống kê hoạt động → Tổng quan → Burndown**. Chọn nhóm hoặc tất cả nhóm trước khi lưu. Người có quyền xem thống kê và quản lý thẻ nhập số Task dự kiến còn lại và ngày kết thúc. Mặc định lấy số Task chưa nghiệm thu và gợi ý hạn bảng còn hiệu lực, sau đó mới xét hạn muộn nhất của các Task còn lại. Không có hạn thì để ngày trống.
+- Bảng mới `kanban_burndown` lưu mốc khi nhấn **Bắt đầu theo dõi**, số dự kiến, tổng và số còn lại thực tế, cùng các biến động thêm, xóa, nghiệm thu, mở lại. Mốc toàn hoạt động và từng nhóm độc lập. Lập kế hoạch mới giữ dữ liệu cũ và hiển thị mốc mới nhất. Không ghi kế hoạch giả vào bảng đang dùng.
+- Đường kế hoạch giảm đều đến 0 lúc 23:59:59 ngày chọn theo múi giờ người lập. Thực tế đếm mỗi Task chưa nghiệm thu một lần, kể cả chờ duyệt. Không dự báo phần thực tế sau thời điểm xem. Trên 600 thay đổi thì gộp điểm theo thời gian. Nếu lịch sử lệch số liệu hiện tại, ẩn biểu đồ và báo cần kiểm tra.
+- Đã nâng cấp Moodle cục bộ, chạy 7 bài PHPUnit liên quan với 78 kiểm tra và 1 kịch bản Chrome với 11 bước. Bao gồm 20 → 16 → 12 → 8 → 4 → 0, thêm và xóa thẻ, mở lại, 1.000 biến động mô phỏng, đổi kế hoạch, phân tách nhóm và từ chối biểu đồ khi số liệu lệch. Có mã sao lưu và khôi phục mốc theo nhóm, chưa thử vòng xuất rồi nhập khóa học thực tế.

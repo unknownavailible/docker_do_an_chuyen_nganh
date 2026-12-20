@@ -53,7 +53,10 @@ $canaccessallgroups = has_capability('moodle/site:accessallgroups', $context);
 // participant turn a group-scoped board into an unfiltered board via URL.
 $currentgroup = ($ignoregroup && $canaccessallgroups) ? 0 : groups_get_activity_group($cm, true);
 if (!$canaccessallgroups && groups_get_activity_groupmode($cm)) {
-    $currentgroup = (int)array_key_first(\mod_kanban\local\board_groups::visible($cm, $USER->id));
+    $available = \mod_kanban\local\board_groups::visible($cm, $USER->id);
+    if (!isset($available[$currentgroup])) {
+        $currentgroup = (int)array_key_first($available);
+    }
 }
 $autopencardid = 0;
 $autopensubtaskid = 0;
@@ -170,8 +173,10 @@ foreach ($columns as $col) {
     foreach ($cards as $card) {
         // Kiểm tra trễ hạn và sắp đến hạn.
         $isdone = ($card->columnid == $donecolid);
-        $isoverdue = (!$isdone && $card->duedate > 0 && $card->duedate < time());
-        $isduesoon = (!$isdone && !$isoverdue && $card->duedate > 0 && $card->duedate <= (time() + 86400 * 2)); // Trong 48h.
+        $state = \mod_kanban\local\dashboard_stats::state($card, [$col->id => $col->statekey], (int)$donecolid);
+        $isoverdue = \mod_kanban\local\dashboard_stats::overdue($state, (int)$card->duedate, time());
+        $isduesoon = !$isoverdue && in_array($state, ['notstarted', 'inprogress'], true)
+            && $card->duedate > 0 && $card->duedate <= time() + 48 * HOURSECS;
         $commentcount = $batch['commentcounts'][(int)$card->id] ?? 0;
         $hasfeedback = $commentcount > 0;
         $attachmentcount = $batch['attachmentcounts'][(int)$card->id] ?? 0;
@@ -400,7 +405,7 @@ $templatecontext = \mod_kanban\local\board_team::navigation($cm, $teamgroup) + [
         has_capability('mod/kanban:viewdashboard', $context),
     'can_view_dashboard' => has_capability('mod/kanban:viewdashboard', $context),
     'is_teacher_view' => has_capability('mod/kanban:managecards', $context),
-    'dashboard_url' => (new moodle_url('/mod/kanban/dashboard.php', ['id' => $cm->id]))->out(),
+    'dashboard_url' => (new moodle_url('/mod/kanban/dashboard.php', ['id' => $cm->id, 'group' => $currentgroup]))->out(false),
     'teacher_dashboard_url' => (new moodle_url('/mod/kanban/teacher_dashboard.php'))->out(),
     'show_group_members' => $currentgroupname !== '',
     'currentgroupname' => $currentgroupname,

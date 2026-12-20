@@ -141,6 +141,10 @@ class card_api extends \core_external\external_api {
             }
             $card->timemodified = time();
             $DB->update_record('kanban_cards', $card);
+            if ($card->workflow_state !== $oldworkflowstate) {
+                \mod_kanban\local\burndown::change($card, $oldworkflowstate, $card->workflow_state);
+                kanban_log_card_change($card->id, 'progress', $card->workflow_state);
+            }
         }
 
         // Sắp xếp lại sortorder trong cột đích (cùng group để khớp hiển thị đã lọc).
@@ -434,8 +438,11 @@ class card_api extends \core_external\external_api {
         $card->timecreated = time();
         $card->timemodified = time();
 
+        $transaction = $DB->start_delegated_transaction();
         $cardid = $DB->insert_record('kanban_cards', $card);
+        \mod_kanban\local\burndown::change($card, null, $card->workflow_state);
         kanban_set_card_assignees($cardid, $assigneeids);
+        $transaction->allow_commit();
         \mod_kanban\event\card_created::create([
             'objectid' => $cardid,
             'context' => $context,
@@ -642,7 +649,10 @@ class card_api extends \core_external\external_api {
         foreach (['kanban_card_subtasks', 'kanban_time_log', 'kanban_contrib_adjust', 'kanban_contrib_adjust_history'] as $table) {
             $DB->delete_records($table, ['cardid' => $deletedcardid]);
         }
+        $transaction = $DB->start_delegated_transaction();
         $DB->delete_records('kanban_cards', ['id' => $deletedcardid]);
+        \mod_kanban\local\burndown::change($card, $card->workflow_state, null);
+        $transaction->allow_commit();
         \mod_kanban\event\card_deleted::create([
             'objectid' => $deletedcardid,
             'context' => $context,
@@ -967,6 +977,9 @@ class card_api extends \core_external\external_api {
         $history = [];
         if ($historyenabled && $canviewhistory) {
             foreach ($DB->get_records('kanban_card_history', ['cardid' => $card->id], 'timecreated DESC') as $entry) {
+                if ($entry->action === 'submission_due') {
+                    continue;
+                }
                 if ($entry->action === 'notification_sent') {
                     continue;
                 }
@@ -1172,7 +1185,7 @@ class card_api extends \core_external\external_api {
      * @param mixed $submissionurl
      */
     public static function update_progress($cardid, $cmid, $workflowstate, $submissionurl = '') {
-        global $DB;
+        global $DB, $USER;
         $params = self::validate_parameters(self::update_progress_parameters(), compact(
             'cardid',
             'cmid',
@@ -1208,6 +1221,10 @@ class card_api extends \core_external\external_api {
             throw new \moodle_exception('reviewblocked', 'mod_kanban');
         }
 
+        if ($card->workflow_state === 'review' && $params['workflowstate'] === 'completed' &&
+                (int)$card->submittedby === (int)$USER->id) {
+            throw new \required_capability_exception($context, 'mod/kanban:managecards', 'nopermissions', '');
+        }
         // Keep the workflow label and the board column in sync.
         $transaction = $DB->start_delegated_transaction();
         $workflowcolumns = kanban_get_workflow_column_ids($kanban->id);
@@ -1238,13 +1255,20 @@ class card_api extends \core_external\external_api {
         $wasnotstarted = $oldworkflowstate === 'notstarted';
         $card->workflow_state = $params['workflowstate'];
         $card->submission_url = $params['submissionurl'];
-        $card->timemodified = time();
+        $now = time();
+        $card->timemodified = max($now, (int)$card->timemodified + 1);
+        if ($card->workflow_state === 'review' && $oldworkflowstate !== 'review') {
+            $card->submittedby = $USER->id;
+            $card->submittedtime = $now;
+            kanban_log_card_change($card->id, 'submission_due', '0:' . $now . ':' . (int)$card->duedate);
+        }
         $DB->update_record('kanban_cards', $card);
+        \mod_kanban\local\burndown::change($card, $oldworkflowstate, $card->workflow_state);
         $transaction->allow_commit();
         $eventid = kanban_log_card_change(
             $card->id,
             'progress',
-            get_string('history_progress_' . $params['workflowstate'], 'mod_kanban')
+            $params['workflowstate']
         );
         if (
             $oldworkflowstate !== $params['workflowstate'] &&
@@ -1536,7 +1560,8 @@ class card_api extends \core_external\external_api {
                 $messagesbywork[(int)$message->subtaskid][] = $message;
             }
         }
-        $activities = $DB->get_records('kanban_card_history', ['cardid' => $card->id], 'timecreated ASC');
+        $activities = $DB->get_records_select('kanban_card_history', 'cardid = ? AND action <> ?',
+            [$card->id, 'submission_due'], 'timecreated ASC');
         $activities = array_filter($activities, function ($activity) use ($isteacher) {
             if ($activity->action === 'timelog' || $activity->action === 'notification_sent') {
                 return false;
@@ -1960,6 +1985,7 @@ class card_api extends \core_external\external_api {
         $subtask->donetime = 0;
         $transaction = $DB->start_delegated_transaction();
         $DB->update_record('kanban_card_subtasks', $subtask);
+        kanban_log_card_change($card->id, 'submission_due', $subtask->id . ':' . $now . ':' . (int)$subtask->duedate);
         kanban_log_card_change($card->id, 'memberwork_submitted', (string)$subtask->id . ':' . $subtask->title);
         $transaction->allow_commit();
         kanban_notify_member_work_status($card, $cm, $subtask, 'submitted');
