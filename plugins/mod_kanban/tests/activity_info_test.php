@@ -1,0 +1,71 @@
+<?php
+// This file is part of Moodle - https://moodle.org/
+// Licensed under the GNU GPL v3 or later.
+
+namespace mod_kanban;
+
+final class activity_info_test extends \advanced_testcase {
+    public function test_modal_updates_intro_only(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course();
+        $teacher = $generator->create_user();
+        $generator->enrol_user($teacher->id, $course->id, 'editingteacher');
+        $board = $generator->create_module('kanban', ['course' => $course->id, 'name' => 'Project']);
+        $DB->set_field('kanban', 'boarddeadline', 2000000000, ['id' => $board->id]);
+        $this->setUser($teacher);
+        $text = '<p><a href="https://example.org/">Resources</a></p>';
+        $_POST['sesskey'] = sesskey();
+        $response = \core_form\external\dynamic_form::execute(form\activity_info::class, http_build_query([
+            'cmid' => $board->cmid, 'sesskey' => sesskey(), '_qf__mod_kanban_form_activity_info' => 1,
+            'activityfiles' => file_get_unused_draft_itemid(),
+            'introeditor' => ['text' => $text, 'format' => FORMAT_HTML, 'itemid' => file_get_unused_draft_itemid()],
+        ], '', '&'));
+        unset($_POST['sesskey']);
+        $this->assertTrue($response['submitted']);
+        $record = $DB->get_record('kanban', ['id' => $board->id]);
+        $this->assertSame($text, $record->intro);
+        $this->assertEquals(FORMAT_HTML, $record->introformat);
+        $this->assertSame('Project', $record->name);
+        $this->assertEquals(2000000000, $record->boarddeadline);
+    }
+    public function test_student_cannot_open_editor(): void {
+        $this->resetAfterTest();
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course();
+        $student = $generator->create_user();
+        $generator->enrol_user($student->id, $course->id, 'student');
+        $board = $generator->create_module('kanban', ['course' => $course->id]);
+        $this->setUser($student);
+        $this->expectException(\required_capability_exception::class);
+        new form\activity_info(null, null, 'post', '', [], true, ['cmid' => $board->cmid], true);
+    }
+
+    public function test_settings_files_survive_unrelated_updates_and_can_be_removed(): void {
+        global $CFG, $DB, $USER;
+        require_once($CFG->dirroot . '/mod/kanban/lib.php');
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course();
+        $board = $generator->create_module('kanban', ['course' => $course->id]);
+        $context = \context_module::instance($board->cmid);
+        $draft = file_get_unused_draft_itemid();
+        $fs = get_file_storage();
+        $fs->create_file_from_string(['contextid' => \context_user::instance($USER->id)->id,
+            'component' => 'user', 'filearea' => 'draft', 'itemid' => $draft,
+            'filepath' => '/', 'filename' => 'brief.txt'], 'Shared brief');
+        $data = (object)['instance' => $board->id, 'coursemodule' => $board->cmid,
+            'activityfiles' => $draft, 'intro' => '<a href="https://example.org/">Brief</a>', 'introformat' => FORMAT_HTML];
+        kanban_update_instance($data);
+        unset($data->activityfiles);
+        kanban_update_instance($data);
+        $file = $fs->get_file($context->id, 'mod_kanban', 'activityfiles', 0, '/', 'brief.txt');
+        $this->assertSame('Shared brief', $file->get_content());
+        $this->assertSame($data->intro, $DB->get_field('kanban', 'intro', ['id' => $board->id]));
+        $data->activityfiles = file_get_unused_draft_itemid();
+        kanban_update_instance($data);
+        $this->assertFalse($fs->file_exists($context->id, 'mod_kanban', 'activityfiles', 0, '/', 'brief.txt'));
+    }
+}

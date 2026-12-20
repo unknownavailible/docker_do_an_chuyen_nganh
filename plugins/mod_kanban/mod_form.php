@@ -47,6 +47,8 @@ class mod_kanban_mod_form extends moodleform_mod {
 
         // 2. Phần mô tả / Yêu cầu đề bài (Tích hợp sẵn bộ soạn thảo rich text của Moodle)
         $this->standard_intro_elements();
+        $mform->addElement('filemanager', 'activityfiles', get_string('activityfiles', 'mod_kanban'),
+            null, ['subdirs' => false, 'maxfiles' => -1]);
 
         // 2b. Liên kết bài tập (mod_assign) trong cùng khóa học.
         $assignoptions = [0 => get_string('nolinkedassignment', 'mod_kanban')];
@@ -87,5 +89,12 @@ class mod_kanban_mod_form extends moodleform_mod {
 
         // 4. Nút bấm Lưu và Hủy
         $this->add_action_buttons();
+    }
+
+    public function data_preprocessing(&$defaultvalues) {
+        parent::data_preprocessing($defaultvalues);
+        $draftid = file_get_submitted_draft_itemid('activityfiles');
+        file_prepare_draft_area($draftid, $this->context->id, 'mod_kanban', 'activityfiles', 0);
+        $defaultvalues['activityfiles'] = $draftid;
     }
 }

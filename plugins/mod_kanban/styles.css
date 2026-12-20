@@ -396,3 +396,13 @@
     margin: .25rem 0 0;
     font-weight: 600;
 }
+
+.kanban-toolbar-actions { flex-wrap: wrap; min-width: 0; }
+.kanban-toolbar-actions .kb-info-button { color: #1260b3; border-color: #1260b3; }
+.kanban-toolbar-actions .kb-info-button:is(:hover, :focus) { background: #1260b3; color: #fff; }
+#kb-info .modal-body { overflow-wrap: anywhere; }
+#kb-info :is(img, video, iframe) { max-width: 100%; }
+#kb-info img { height: auto; }
+@media (max-width: 767.98px) {
+    .kanban-toolbar-actions .btn { grid-column: 1 / -1; white-space: normal; justify-content: center; }
+}

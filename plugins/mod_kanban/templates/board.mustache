@@ -28,6 +28,9 @@
         <div id="kanban-filter-status" class="kanban-filter-status" aria-live="polite"></div>
         <div class="kanban-toolbar-actions">
             {{#show_group_members}}<button type="button" class="btn btn-sm btn-outline-primary btn-view-group-members"><i class="fa fa-users" aria-hidden="true"></i> {{#str}}viewgroupmembers, mod_kanban{{/str}}</button>{{/show_group_members}}
+            <button type="button" class="btn btn-sm btn-outline-primary kb-info-button" data-toggle="modal" data-target="#kb-info" aria-haspopup="dialog">
+                <i class="fa fa-info-circle" aria-hidden="true"></i> {{#str}}activityinfo, mod_kanban{{/str}}
+            </button>
             {{#can_manage_columns}}<button type="button" class="btn btn-sm btn-outline-secondary btn-add-column"><i class="fa fa-columns" aria-hidden="true"></i> {{#str}}addcolumn, mod_kanban{{/str}}</button>{{/can_manage_columns}}
         </div>
     </div>
@@ -524,3 +527,49 @@
         </div>
     </div>
 </div>
+
+<div class="modal fade" id="kb-info" tabindex="-1" aria-labelledby="kb-info-title" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="kb-info-title" class="modal-title h5">{{#str}}activityinfo, mod_kanban{{/str}}</h2>
+                <button type="button" class="close" data-dismiss="modal" aria-label="{{#str}}close, core_form{{/str}}"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <h3 class="h4">{{{kanbanname}}}</h3>
+                <p class="text-muted"><i class="fa fa-calendar" aria-hidden="true"></i>
+                    {{#str}}boarddeadline, mod_kanban{{/str}} · {{boarddeadline}}{{^boarddeadline}}{{#str}}noduedate, mod_kanban{{/str}}{{/boarddeadline}}
+                </p>
+                <h4 class="h6">{{#str}}description{{/str}}</h4>
+                <div class="mb-4">{{{intro}}}{{^intro}}<span class="text-muted">{{#str}}emptyactivityintro, mod_kanban{{/str}}</span>{{/intro}}</div>
+                <h4 class="h6">{{#str}}activityfiles, mod_kanban{{/str}}</h4>
+                {{#activityfiles}}<a class="d-block py-2" href="{{url}}"><i class="fa fa-download mr-1" aria-hidden="true"></i> {{name}}</a>{{/activityfiles}}
+                {{^activityfiles}}<p class="text-muted">{{#str}}nofiles, mod_kanban{{/str}}</p>{{/activityfiles}}
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">{{#str}}close, core_form{{/str}}</button>
+                {{#caneditinfo}}<button type="button" class="btn btn-primary" id="kb-edit-info">{{#str}}editactivityinfo, mod_kanban{{/str}}</button>{{/caneditinfo}}
+            </div>
+        </div>
+    </div>
+</div>
+{{#caneditinfo}}
+{{#js}}
+require(['jquery', 'core_form/modalform'], function($, ModalForm) {
+    $('#kb-edit-info').on('click', function() {
+        var form = new ModalForm({
+            formClass: 'mod_kanban\\form\\activity_info',
+            args: {cmid: {{cmid}}},
+            modalConfig: {title: this.textContent, large: true},
+            returnFocus: document.querySelector('.kb-info-button')
+        });
+        form.addEventListener(form.events.FORM_SUBMITTED, function() {
+            window.location.reload();
+        });
+        $('#kb-info').one('hidden.bs.modal', function() {
+            form.show();
+        }).modal('hide');
+    });
+});
+{{/js}}
+{{/caneditinfo}}

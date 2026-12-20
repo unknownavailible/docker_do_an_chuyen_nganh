@@ -72,6 +72,7 @@ function kanban_add_instance($kanban, $mform = null) {
 
     // 1. Lưu bản ghi chính vào bảng mdl_kanban.
     $kanbanid = $DB->insert_record('kanban', $kanban);
+    kanban_save_activity_files($kanban);
 
     // Ensure the standard workflow exists for newly created activities.
     kanban_ensure_default_columns($kanbanid);
@@ -101,7 +102,17 @@ function kanban_update_instance($kanban, $mform = null) {
     );
 
     $updated = $DB->update_record('kanban', $kanban);
+    kanban_save_activity_files($kanban);
     return $updated;
+}
+
+/** Save only when the file manager was actually submitted. */
+function kanban_save_activity_files($data) {
+    if (!empty($data->activityfiles)) {
+        $context = context_module::instance($data->coursemodule);
+        require_capability('moodle/course:manageactivities', $context);
+        file_save_draft_area_files($data->activityfiles, $context->id, 'mod_kanban', 'activityfiles', 0);
+    }
 }
 
 /**
@@ -772,6 +783,7 @@ function kanban_delete_instance($id) {
         $fs = get_file_storage();
         $context = context_module::instance($cm->id);
         $fs->delete_area_files($context->id, 'mod_kanban', 'intro', 0);
+        $fs->delete_area_files($context->id, 'mod_kanban', 'activityfiles', 0);
         $fs->delete_area_files($context->id, 'mod_kanban', 'card_attachments');
         $fs->delete_area_files($context->id, 'mod_kanban', 'submission_files');
         $fs->delete_area_files($context->id, 'mod_kanban', 'member_work_submission');
@@ -1546,6 +1558,19 @@ function kanban_get_accessible_card_attachment($course, $cm, $context, $filearea
  * Serve a Kanban activity file after checking access.
  */
 function kanban_pluginfile($course, $cm, $context, $filearea, $args, $forcedownload, array $options = []) {
+    if ($filearea === 'activityfiles') {
+        require_login($course, true, $cm);
+        require_capability('mod/kanban:view', $context);
+        if ($context->contextlevel != CONTEXT_MODULE || $context->instanceid != $cm->id ||
+                count($args) != 2 || array_shift($args) !== '0') {
+            send_file_not_found();
+        }
+        $file = get_file_storage()->get_file($context->id, 'mod_kanban', $filearea, 0, '/', array_pop($args));
+        if (!$file || $file->is_directory()) {
+            send_file_not_found();
+        }
+        send_stored_file($file, 0, 0, true, $options);
+    }
     $file = kanban_get_accessible_card_attachment($course, $cm, $context, $filearea, $args);
     if (!$file) {
         send_file_not_found();

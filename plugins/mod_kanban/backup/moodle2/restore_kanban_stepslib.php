@@ -285,6 +285,7 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
      */
     protected function after_execute() {
         $this->add_related_files('mod_kanban', 'intro', null);
+        $this->add_related_files('mod_kanban', 'activityfiles', null);
         $this->add_related_files('mod_kanban', 'member_work_submission', 'kanban_subtask');
         $this->add_related_files('mod_kanban', 'final_submissions', 'kanban_final_group');
         $this->add_related_files('mod_kanban', 'final_submissions', null, null, 0);

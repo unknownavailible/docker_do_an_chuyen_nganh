@@ -46,7 +46,7 @@ $PAGE->set_url('/mod/kanban/view.php', ['id' => $cm->id]);
 $PAGE->set_title(format_string($kanban->name));
 $PAGE->set_heading(format_string($course->fullname));
 $PAGE->set_context($context);
-$PAGE->requires->css(new moodle_url('/mod/kanban/styles.css', ['v' => '2026121804']));
+$PAGE->requires->css(new moodle_url('/mod/kanban/styles.css', ['v' => '2026121901']));
 
 $canaccessallgroups = has_capability('moodle/site:accessallgroups', $context);
 // Ignore-group links are used by teachers from the dashboard. Never let a
@@ -356,7 +356,18 @@ if ($isteacher && array_intersect(['leader', 'member'], $teamroles)) {
         }
     }
 }
+$activityfiles = [];
+foreach (get_file_storage()->get_area_files($context->id, 'mod_kanban', 'activityfiles', 0, 'filename', false) as $file) {
+    $activityfiles[] = [
+        'name' => $file->get_filename(),
+        'url' => moodle_url::make_pluginfile_url($context->id, 'mod_kanban', 'activityfiles', 0, '/',
+            $file->get_filename(), true)->out(false),
+    ];
+}
+$PAGE->activityheader->set_description('');
 $templatecontext = \mod_kanban\local\board_team::navigation($cm, $teamgroup) + [
+    'activityfiles' => $activityfiles,
+    'caneditinfo' => has_capability('moodle/course:manageactivities', $context),
     'can_read_work' => has_capability('mod/kanban:updateprogress', $context),
     'cmid' => $cm->id,
     'currentuserid' => (int)$USER->id,
@@ -365,7 +376,7 @@ $templatecontext = \mod_kanban\local\board_team::navigation($cm, $teamgroup) + [
     'kanbanname' => format_string($kanban->name),
     'linkedassignment' => $assignmentcontext,
     'creatorname' => $creator ? fullname($creator) : get_string('unknowncreator', 'mod_kanban'),
-    'intro' => format_module_intro('kanban', $kanban, $cm->id),
+    'intro' => html_is_blank($kanban->intro ?? '') ? '' : format_module_intro('kanban', $kanban, $cm->id),
     'can_manage' => has_capability('mod/kanban:managecards', $context),
     'boardlocked' => $boardlocked,
     'boarddeadline' => empty($kanban->boarddeadline) ? '' : userdate($kanban->boarddeadline),

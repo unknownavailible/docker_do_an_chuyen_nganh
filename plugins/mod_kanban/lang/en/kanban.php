@@ -563,3 +563,7 @@ $string['term_busy'] = 'Another teacher is updating terms. Please try again.';
 $string['final_group_sent'] = 'Submitted';
 $string['final_group_pending'] = 'Not submitted';
 $string['final_group_none'] = 'Ungrouped';
+$string['activityinfo'] = 'Activity information';
+$string['editactivityinfo'] = 'Edit activity information';
+$string['activityfiles'] = 'Attached resources';
+$string['emptyactivityintro'] = 'This activity has no description yet.';

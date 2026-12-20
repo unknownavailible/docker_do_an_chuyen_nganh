@@ -572,3 +572,7 @@ $string['term_busy'] = 'Giảng viên khác đang cập nhật học kỳ. Vui l
 $string['final_group_sent'] = 'Đã nộp';
 $string['final_group_pending'] = 'Chưa nộp';
 $string['final_group_none'] = 'Không phân nhóm';
+$string['activityinfo'] = 'Thông tin hoạt động';
+$string['editactivityinfo'] = 'Chỉnh sửa thông tin hoạt động';
+$string['activityfiles'] = 'Tài liệu đính kèm';
+$string['emptyactivityintro'] = 'Chưa có mô tả cho hoạt động này.';

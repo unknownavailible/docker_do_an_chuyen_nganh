@@ -134,6 +134,7 @@ class backup_kanban_activity_structure_step extends backup_activity_structure_st
         $kanban->set_source_table('kanban', ['id' => backup::VAR_ACTIVITYID]);
 
         $kanban->annotate_files('mod_kanban', 'intro', null);
+        $kanban->annotate_files('mod_kanban', 'activityfiles', null);
         $card->annotate_files('mod_kanban', 'card_attachments', 'id');
         $card->annotate_files('mod_kanban', 'submission_files', 'id');
         $subtask->annotate_files('mod_kanban', 'member_work_submission', 'id');
