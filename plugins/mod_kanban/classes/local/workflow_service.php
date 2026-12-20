@@ -36,48 +36,33 @@ class workflow_service {
      * @return string[]
      */
     public static function get_allowed_transitions(\stdClass $card, \stdClass $cm, \context_module $context): array {
-        $current = $card->workflow_state ?? 'notstarted';
-        $canmanage = has_capability('mod/kanban:managecards', $context);
-        $canupdate = \kanban_can_update_card_progress($card, $cm, $context);
-        $cansubmit = \kanban_can_submit_group_work($card, $cm, $context);
-
         $allowed = [];
-        switch ($current) {
+        switch ($card->workflow_state) {
             case 'notstarted':
-                if ($canupdate || $canmanage) {
+                if (kanban_can_update_card_progress($card, $cm, $context)) {
                     $allowed[] = 'inprogress';
                 }
                 break;
             case 'inprogress':
             case 'revision':
-                if (($cansubmit || $canmanage) && kanban_ready_for_review($card->id)) {
+                if (kanban_can_submit_group_work($card, $cm, $context) && kanban_ready_for_review($card->id)) {
                     $allowed[] = 'review';
-                    if ($canmanage) {
+                }
+                break;
+            case 'review':
+                if (task_policy::reviewer($card, $cm, $context)) {
+                    $allowed[] = 'revision';
+                    if (kanban_ready_for_review($card->id)) {
                         $allowed[] = 'completed';
                     }
                 }
                 break;
-            case 'review':
-                if (
-                    ($canmanage || board_team::is_leader($cm, (int)$card->groupid)) &&
-                    kanban_ready_for_review($card->id)
-                ) {
-                    $allowed[] = 'completed';
-                }
-                if ($canmanage) {
-                    $allowed[] = 'revision';
-                }
-                if ($cansubmit || $canmanage) {
-                    $allowed[] = 'inprogress';
-                }
-                break;
             case 'completed':
-                if ($canmanage) {
+                if (has_capability('mod/kanban:managecards', $context)) {
                     $allowed[] = 'inprogress';
                 }
                 break;
         }
-
         return array_values(array_unique($allowed));
     }
 
@@ -102,36 +87,20 @@ class workflow_service {
         string $tostate,
         int $expectedmodified = 0,
         string $comment = '',
-        ?string $submissionurl = null
+        ?string $submissionurl = null,
+        ?board_write $guard = null
     ): \stdClass {
-        $factory = \core\lock\lock_config::get_lock_factory('mod_kanban');
-        $lock = $factory->get_lock('card-transition:' . $card->id, 10);
-        if (!$lock) {
+        global $DB;
+        $guard = $guard ?? new board_write($kanban->id);
+        $kanban = $DB->get_record('kanban', ['id' => $cm->instance], '*', MUST_EXIST);
+        $fresh = \kanban_validate_and_get_card($card->id, $cm, $kanban, 'mod/kanban:updateprogress');
+        if ((int)$fresh->timemodified !== (int)$card->timemodified ||
+                $fresh->workflow_state !== $card->workflow_state || (int)$fresh->groupid !== (int)$card->groupid) {
             throw new \moodle_exception('error_conflict', 'mod_kanban');
         }
-        try {
-            $capability = $tostate === 'revision' ? 'mod/kanban:managecards' : 'mod/kanban:updateprogress';
-            $fresh = \kanban_validate_and_get_card($card->id, $cm, $kanban, $capability);
-            if (
-                (int)$fresh->timemodified !== (int)$card->timemodified ||
-                $fresh->workflow_state !== $card->workflow_state ||
-                (int)$fresh->groupid !== (int)$card->groupid
-            ) {
-                throw new \moodle_exception('error_conflict', 'mod_kanban');
-            }
-            return self::apply_locked_transition(
-                $fresh,
-                $kanban,
-                $cm,
-                $context,
-                $tostate,
-                $expectedmodified,
-                $comment,
-                $submissionurl
-            );
-        } finally {
-            $lock->release();
-        }
+        return self::apply_locked_transition(
+            $fresh, $kanban, $cm, $context, $tostate, $expectedmodified, $comment, $submissionurl
+        );
     }
 
     /**
@@ -149,7 +118,7 @@ class workflow_service {
     ): \stdClass {
         global $DB, $USER;
 
-        board_team::require_open($kanban, $context);
+        board_team::require_open($kanban, $context, (int)$card->groupid);
         if ($tostate === 'completed' && !kanban_ready_for_review($card->id)) {
             throw new \moodle_exception('reviewblocked', 'mod_kanban');
         }
@@ -191,9 +160,10 @@ class workflow_service {
             }
         }
 
-        $transaction = $DB->start_delegated_transaction();
-
         $workflowcolumns = \kanban_get_workflow_column_ids($kanban->id);
+        if (!$workflowcolumns) {
+            throw new \moodle_exception('workflowcolumn', 'mod_kanban');
+        }
         $targetcolumnid = (int)$card->columnid;
         if ($workflowcolumns) {
             if ($tostate === 'notstarted') {
@@ -221,9 +191,10 @@ class workflow_service {
             $card->columnid = $targetcolumnid;
         }
 
+        $transaction = $DB->start_delegated_transaction();
         $now = time();
         $card->workflow_state = $tostate;
-        if ($submissionurl !== null && $tostate !== 'completed') {
+        if ($submissionurl !== null && $tostate === 'review') {
             $card->submission_url = trim($submissionurl);
         }
         if ($tostate === 'review') {
@@ -256,7 +227,8 @@ class workflow_service {
             ])->trigger();
         }
 
-        $eventid = \kanban_log_card_change($card->id, $tostate === 'revision' ? 'revision' : 'progress', $tostate);
+        $eventid = \kanban_log_card_change($card->id, $tostate === 'revision' ? 'revision' : 'progress',
+            $tostate === 'revision' ? $trimmedcomment : $tostate);
         $transaction->allow_commit();
 
         if ($fromstate !== $tostate && in_array($tostate, ['review', 'revision', 'completed'], true)) {

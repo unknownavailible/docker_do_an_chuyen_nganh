@@ -53,4 +53,20 @@ final class evidence_summary_test extends \basic_testcase {
         $this->assertSame(1, $summary['members'][7]['accepted']);
         $this->assertArrayNotHasKey('percent', $summary['members'][7]);
     }
+
+    public function test_approved_weights_and_reopened_work(): void {
+        $rows = [];
+        foreach ([[5, 5], [5, 2], [5], [3]] as $index => $weights) {
+            foreach ($weights as $value) {
+                $rows[] = ['id' => count($rows) + 1, 'assigneeid' => $index + 1, 'weight' => $value, 'status' => 'accepted'];
+            }
+        }
+        $result = evidence_summary::weights(array_merge($rows, [$rows[0]]));
+        $this->assertSame([40.0, 28.0, 20.0, 12.0], array_values(array_map(
+            static fn($value) => evidence_summary::share($value, $result['total']), $result['earned']
+        )));
+        $rows[0]['status'] = 'revision';
+        $this->assertSame(20, evidence_summary::weights($rows)['total']);
+        $this->assertNull(evidence_summary::share(0, 0));
+    }
 }

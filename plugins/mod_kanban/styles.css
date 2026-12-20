@@ -97,6 +97,14 @@
 .kb-form > div {grid-column:1/-1; min-width:0}
 .kb-form > div:has(.kanban-assignee-list) {grid-column:auto}
 .kb-form .kanban-assignee-list {max-height:148px}
+#kb-targets {min-width:0; border:0; padding:0}
+#kb-targets legend {float:none; font-size:1rem}
+#kb-targets select {width:100%; max-width:100%}
+#kb-targets [data-bulk] .kanban-assignee-list {overflow:auto; max-height:14rem}
+#kb-targets [data-bulk] label {cursor:pointer; overflow-wrap:anywhere}
+#kb-targets [data-bulk] label:has(:disabled) {cursor:default; opacity:.75}
+#kb-targets:has([data-bulk]:not([hidden])) {grid-column:1/-1}
+#kb-targets [data-preview] {color:#1543aa}
 .kb-form .form-check:has(:checked) {background:#eaf2ff; color:#1543aa}
 .kb-form .form-check-label {cursor:pointer; width:100%; font-weight:500}
 .kb-context {color:#1856cf; font-weight:600}
@@ -158,7 +166,7 @@
 .kb-rail {display: none}
 @media (min-width: 1100px) {
     #region-main:has(.kb-heading) {position: relative; padding-left: 84px}
-    .kb-rail {display: flex; position: absolute; inset: 0 auto 0 0; width: 66px; flex-direction: column;
+    #region-main .kb-rail {display: flex; position: absolute; inset: 0 auto 0 0; width: 66px; flex-direction: column;
         align-items: center; gap: 1.35rem; background: #0b1830; padding: 1.6rem 0; border-radius: 16px; color: white; font-size: 1.25rem}
     .kb-rail a {display: grid; place-items: center; color: white; width: 44px; height: 44px; border-radius: 12px}
     .kb-rail a:hover, .kb-rail a[aria-current] {background: var(--kb-accent); text-decoration: none}
@@ -396,3 +404,74 @@
     margin: .25rem 0 0;
     font-weight: 600;
 }
+
+.kanban-toolbar-actions { flex-wrap: wrap; min-width: 0; }
+.kanban-toolbar-actions .kb-info-button { color: #1260b3; border-color: #1260b3; }
+.kanban-toolbar-actions .kb-info-button:is(:hover, :focus) { background: #1260b3; color: #fff; }
+#kb-info .modal-body { overflow-wrap: anywhere; }
+#kb-info :is(img, video, iframe) { max-width: 100%; }
+#kb-info img { height: auto; }
+@media (max-width: 767.98px) {
+    .kanban-toolbar-actions .btn { grid-column: 1 / -1; white-space: normal; justify-content: center; }
+}
+
+.kb-setup {
+    margin: .75rem 0;
+    padding: .75rem 1rem;
+    border: 1px solid var(--kb-line, #d9e1ee);
+    border-radius: .75rem;
+    background: var(--kb-surface, white);
+    overflow-wrap: anywhere;
+}
+.kb-setup summary { cursor: pointer; font-weight: 600; }
+.kb-setup ol { padding-inline-start: 1.5rem; margin: .5rem 0; }
+.kb-setup li { padding: .45rem 0; }
+.kb-setup li::marker { color: var(--kb-accent, #1260b3); font-weight: 600; }
+.kb-setup .btn { white-space: normal; }
+.kb-setup .kb-skipped > :not([data-setup-skip]) { display: none !important; }
+.kb-setup .kb-skipped::before { content: attr(data-label); color: #586475; text-decoration: line-through; }
+
+.kb-lane .kb-column-toggle {
+    width: 2.5rem;
+    height: 2.5rem;
+    font-size: 1.1rem;
+}
+.kb-column-toggle[aria-expanded="true"] { background: white; color: var(--kb-accent); }
+.kb-lane > .card-header > div:first-child { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.kb-column-actions:not([hidden]) {
+    display: grid;
+    gap: .125rem;
+    flex: none;
+    margin: 0 .5rem .5rem;
+    padding: .25rem;
+    border-radius: .65rem;
+    background: white;
+}
+.kb-column-actions button {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    min-height: 2.5rem;
+    padding: .5rem .75rem;
+    text-align: start;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    border-radius: .45rem;
+}
+.kb-column-actions button:disabled { opacity: .5; }
+.kb-column-actions button:enabled:is(:hover, :focus) { background: #edf4fc; }
+.kb-column-actions i { width: 1rem; text-align: center; }
+
+.kanban-toolbar .kb-lookup {flex: 1 1 18rem; min-width: 0}
+.kb-advanced {flex: 1 1 100%; min-width: 0}
+.kb-advanced summary {cursor: pointer; color: var(--kb-accent); font-weight: 600; padding: .35rem 0}
+.kb-filter-fields {display: grid; gap: .65rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr))}
+.kb-filter-fields label {min-width: 0; font-size: .875rem; margin: 0}
+.kb-filter-fields .form-control {margin-top: .25rem; width: 100%; min-width: 0}
+.kb-filter-scope {display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; max-width: 100%; overflow-wrap: anywhere}
+.kb-filter-scope :is(form, select) {max-width: 100%; margin: 0}
+
+.kanban-board .kanban-card, .kb-titlebar h2, #group-members-modal .list-group-item,
+#modalCardDetail .modal-title, #card-error-alert {min-width: 0; overflow-wrap: anywhere}
+.kanban-board .kanban-card:focus-visible, #card-error-alert:focus {outline: 3px solid #1260b3; outline-offset: 2px}

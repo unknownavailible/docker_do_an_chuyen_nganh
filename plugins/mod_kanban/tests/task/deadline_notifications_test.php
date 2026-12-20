@@ -130,4 +130,30 @@ final class deadline_notifications_test extends \advanced_testcase {
             'action' => 'deadline_warning',
         ]));
     }
+
+    /** Due dates are distinct reminder windows. Review and completed cards are silent. */
+    public function test_reminders_follow_the_current_due_date_and_state(): void {
+        global $DB;
+        $this->resetAfterTest();
+        [$student, $module, $cm, $card] = $this->create_due_card();
+        kanban_set_card_assignees($card->id, [$student->id]);
+        set_config('enablenotifications', 1, 'mod_kanban');
+        $sink = $this->redirectMessages();
+        $task = new deadline_notifications();
+        $task->execute();
+        $where = ['id' => $card->id];
+        $DB->set_field('kanban_cards', 'duedate', $card->duedate + HOURSECS, $where);
+        foreach (['review', 'completed', 'archived'] as $state) {
+            $DB->set_field('kanban_cards', 'workflow_state', $state, $where);
+            $task->execute();
+            $this->assertCount(1, $sink->get_messages());
+        }
+        $DB->set_field('kanban_cards', 'workflow_state', 'revision', $where);
+        $task->execute();
+        $task->execute();
+        $messages = $sink->get_messages();
+        $this->assertCount(2, $messages);
+        $this->assertSame((int)$student->id, (int)$messages[1]->useridto);
+        $this->assertStringContainsString('cardid=' . $card->id, $messages[1]->contexturl);
+    }
 }

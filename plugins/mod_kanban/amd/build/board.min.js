@@ -12,17 +12,111 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
 
     return {
         init: function(cmid, kanbanid, autoOpenCardId, currentGroupId, autoOpenSubtaskId, autoOpenCommentId, autoOpenTab) {
+            var guide = document.querySelector('.kb-setup');
+            if (guide) {
+                var prefix = 'mod_kanban.setup.' + cmid + '.' + guide.dataset.setupUser + '.' +
+                    guide.dataset.setupGroup + '.';
+                var remember = function(key, value) {
+                    try {
+                        if (value === undefined) {
+                            return window.localStorage.getItem(prefix + key);
+                        }
+                        window.localStorage.setItem(prefix + key, value);
+                    } catch (error) {
+                        // Private browsing can disable storage. Controls still work for this page.
+                    }
+                };
+                var expanded = remember('open');
+                if (expanded !== null && expanded !== undefined) {
+                    guide.open = expanded === '1';
+                }
+                guide.addEventListener('toggle', function() {
+                    remember('open', guide.open ? '1' : '0');
+                });
+                var showGuide = document.querySelector('[data-setup-show]');
+                guide.hidden = remember('hidden') === '1';
+                showGuide.hidden = !guide.hidden;
+                guide.querySelector('[data-setup-hide]').addEventListener('click', function() {
+                    remember('hidden', '1');
+                    guide.hidden = true;
+                    showGuide.hidden = false;
+                    showGuide.focus();
+                });
+                showGuide.addEventListener('click', function() {
+                    remember('hidden', '0');
+                    showGuide.hidden = true;
+                    guide.hidden = false;
+                    guide.open = true;
+                    guide.querySelector('summary').focus();
+                });
+                guide.querySelectorAll('[data-setup-skip]').forEach(function(button) {
+                    var step = button.closest('[data-step]');
+                    var key = step.dataset.step;
+                    var skip = button.textContent;
+                    var update = function(skipped) {
+                        step.classList.toggle('kb-skipped', skipped);
+                        button.setAttribute('aria-pressed', String(skipped));
+                        button.textContent = skipped ? button.dataset.undo : skip;
+                        button.setAttribute('aria-label', button.textContent + ' · ' + step.dataset.label);
+                    };
+                    update(remember(key) === '1');
+                    button.addEventListener('click', function() {
+                        var skipped = button.getAttribute('aria-pressed') !== 'true';
+                        update(skipped);
+                        remember(key, skipped ? '1' : '0');
+                    });
+                });
+            }
+
+            var browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+            document.querySelectorAll('[data-kanban-timezone]').forEach(function(label) {
+                label.textContent = browserZone;
+            });
             var draggedCard = null;
             var restoreDrag = null;
             var isDragging = false;
 
             // Search and quick filters keep dense course boards scannable without a reload.
             var searchInput = document.getElementById('kanban-search-input');
-            var groupSearchInput = document.getElementById('kanban-group-search-input');
-            var studentSearchInput = document.getElementById('kanban-student-search-input');
+            var fields = document.querySelectorAll('[data-kb-filter]');
+            var clearFilters = document.getElementById('kb-clear-filters');
+            var filterCount = document.getElementById('kb-filter-count');
+            var dateError = document.getElementById('kb-date-error');
             var filterButtons = document.querySelectorAll('[data-kanban-filter]');
             var filterStatus = document.getElementById('kanban-filter-status');
             var activeFilter = 'all';
+
+            // These dialogs are opened manually, without Bootstrap's focus management.
+            var dialogTriggers = new WeakMap();
+            function focusDialog(dialog, trigger, first) {
+                if (!dialog.contains(document.activeElement)) {
+                    dialogTriggers.set(dialog, trigger);
+                    (dialog.querySelector(first) || dialog).focus();
+                }
+            }
+
+            function restoreFocus(dialog) {
+                var trigger = dialogTriggers.get(dialog);
+                dialogTriggers.delete(dialog);
+                if (trigger && trigger.isConnected) {
+                    trigger.focus();
+                }
+            }
+
+            function wrapTab(event, dialog) {
+                var controls = Array.from(dialog.querySelectorAll(
+                    'button, a[href], input, select, textarea, summary, [tabindex]'
+                )).filter(function(element) {
+                    return element.tabIndex >= 0 && !element.matches(':disabled') &&
+                        element.getClientRects().length && getComputedStyle(element).visibility !== 'hidden';
+                });
+                var first = controls[0] || dialog;
+                var last = controls[controls.length - 1] || dialog;
+                if (!controls.includes(event.target) || event.target === (event.shiftKey ? first : last)) {
+                    event.preventDefault();
+                    (event.shiftKey ? last : first).focus();
+                }
+            }
 
             var groupMembersModal = document.getElementById('group-members-modal');
             function closeGroupMembersModal() {
@@ -31,6 +125,7 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                 }
                 groupMembersModal.classList.remove('show');
                 groupMembersModal.style.display = 'none';
+                restoreFocus(groupMembersModal);
                 groupMembersModal.setAttribute('aria-hidden', 'true');
                 document.body.classList.remove('modal-open');
             }
@@ -40,6 +135,7 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                     groupMembersModal.style.display = 'block';
                     groupMembersModal.classList.add('show');
                     groupMembersModal.setAttribute('aria-hidden', 'false');
+                    focusDialog(groupMembersModal, e.target.closest('.btn-view-group-members'), '.btn-close');
                     document.body.classList.add('modal-open');
                     return;
                 }
@@ -61,7 +157,7 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                 if (!list) { return function() {}; }
                 var root = list.closest('.kb-picker');
                 var search = root.querySelector('input[type="search"]');
-                var team = root.querySelector('[data-team]');
+                var team = (!prefix && document.getElementById('kb-assign-group')) || root.querySelector('[data-team]');
                 var all = root.querySelector('[data-all]');
                 var clear = root.querySelector('[data-clear]');
                 var chips = root.querySelectorAll('[data-scope]');
@@ -82,12 +178,14 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                     var total = 0;
                     var matches = 0;
                     var checked = 0;
+                    var groupSize = 0;
                     var eligible = 0;
                     var selected = 0;
                     people.forEach(function(person) {
                         var active = person.box.checked;
-                        if (active) { total++; }
                         var inGroup = !group || (group === 'none' ? !person.groups.some(function(id) { return id !== 'team'; }) : person.groups.includes(group));
+                        if (active) { total++; }
+                        if (inGroup) { groupSize++; }
                         var match = inGroup && person.name.includes(query);
                         if (match) {
                             eligible++;
@@ -99,7 +197,7 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                             if (active) { checked++; }
                         }
                     });
-                    root.querySelector('[data-tally]').textContent = total + '/' + people.length;
+                    root.querySelector('[data-tally]').textContent = total + '/' + (team && team.id === 'kb-assign-group' ? groupSize : people.length);
                     root.querySelector('[data-yes]').textContent = selected;
                     root.querySelector('[data-no]').textContent = eligible - selected;
                     root.querySelector('[data-matches]').textContent = matches;
@@ -127,7 +225,9 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                 }
 
                 search.addEventListener('input', filter);
-                if (team) { team.addEventListener('change', filter); }
+                if (team && team.id !== 'kb-assign-group') {
+                    team.addEventListener('change', filter);
+                }
                 chips.forEach(function(chip) {
                     chip.addEventListener('click', function() {
                         scope = chip.dataset.scope;
@@ -142,7 +242,7 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                     var chosen = new Set(ids);
                     scope = 'all';
                     search.value = '';
-                    if (team) { team.value = ''; }
+                    if (team && team.id !== 'kb-assign-group') { team.value = ''; }
                     people.forEach(function(person) {
                         person.box.checked = chosen.has(person.box.value);
                     });
@@ -152,6 +252,70 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
 
             var resetCreatePicker = setupPicker('');
             var resetEditPicker = setupPicker('edit-');
+
+            // The board filter only supplies the default. Each dialog owns its recipient list and retry key.
+            var targets = document.getElementById('kb-targets');
+            var mode = document.getElementById('kb-assign-mode');
+            var group = document.getElementById('kb-assign-group');
+            var requestId;
+            function selectedTargets() {
+                if (mode.value === 'bulk') {
+                    return Array.from(targets.querySelectorAll('[data-bulk] input[data-version]:checked:not(:disabled)'));
+                }
+                return group.value ? [group.options[group.selectedIndex]] : [];
+            }
+
+            function refreshTargets() {
+                var bulk = mode.value === 'bulk';
+                var chosen = selectedTargets();
+                var missingLeader = mode.value === 'whole' && chosen.length && chosen[0].dataset.leader === '0';
+                targets.querySelector('[data-single]').hidden = bulk;
+                targets.querySelectorAll('[data-summary]').forEach(function(row) {
+                    row.hidden = row.dataset.summary !== group.value;
+                });
+                var bulkList = targets.querySelector('[data-bulk]');
+                if (bulkList) {
+                    bulkList.hidden = !bulk;
+                    var toggle = targets.querySelector('[data-select-all]');
+                    var count = bulkList.querySelectorAll('input[data-version]:not(:disabled)').length;
+                    toggle.disabled = !count;
+                    toggle.checked = bulk && count > 0 && chosen.length === count;
+                    toggle.indeterminate = bulk && chosen.length > 0 && chosen.length < count;
+                }
+                document.getElementById('kb-create-people').hidden = mode.value !== 'people' || !group.value;
+                targets.querySelector('[data-preview]').textContent = missingLeader ? getString('assignneedleader') :
+                    (mode.value === 'people' ? '' : getString('assignpreview', String(chosen.length)));
+            }
+
+            function resetTargets() {
+                if (!targets) { return; }
+                requestId = Array.from(window.crypto.getRandomValues(new Uint8Array(12)), function(byte) {
+                    return byte.toString(16).padStart(2, '0');
+                }).join('');
+                mode.value = 'people';
+                group.selectedIndex = Array.from(group.options).findIndex(function(option) {
+                    return option.defaultSelected;
+                });
+                if (group.selectedIndex < 0) { group.selectedIndex = 0; }
+                targets.querySelectorAll('input').forEach(function(box) { box.checked = false; });
+                targets.querySelector('[data-cleared]').textContent = '';
+                refreshTargets();
+            }
+
+            if (targets) {
+                targets.addEventListener('change', function(event) {
+                    if (event.target === mode || event.target === group) {
+                        var hadSelection = document.querySelector('#card-assignee-input input:checked');
+                        resetCreatePicker([]);
+                        targets.querySelector('[data-cleared]').textContent = hadSelection ? getString('assigncleared') : '';
+                    } else if (event.target.hasAttribute('data-select-all')) {
+                        targets.querySelectorAll('input[data-version]:not(:disabled)').forEach(function(box) {
+                            box.checked = event.target.checked;
+                        });
+                    }
+                    refreshTargets();
+                });
+            }
 
             var finalSubmissionModal = document.getElementById('modalFinalSubmission');
             var finalSubmissionGroupId = 0;
@@ -184,6 +348,7 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                     methodname: 'mod_kanban_toggle_card_pin',
                     args: {
                         cardid: parseInt(pinButton.dataset.cardid, 10),
+                        expectedmodified: Number(pinButton.closest('.kanban-card').dataset.timemodifiedraw),
                         cmid: parseInt(cmid, 10)
                     }
                 }])[0].done(function(response) {
@@ -197,6 +362,7 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                     }
 
                     var card = pinButton.closest('.kanban-card');
+                    setModified(card.dataset.cardid, response.modified);
                     var pinned = Boolean(response.pinned);
                     card.dataset.pinned = pinned ? '1' : '0';
                     card.classList.toggle('kanban-card-pinned', pinned);
@@ -222,6 +388,7 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                     return;
                 }
                 finalSubmissionModal.style.display = 'none';
+                restoreFocus(finalSubmissionModal);
                 finalSubmissionModal.classList.remove('show');
                 finalSubmissionModal.setAttribute('aria-hidden', 'true');
                 document.body.classList.remove('modal-open');
@@ -243,16 +410,13 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                         finalSubmissionModal.style.display = 'block';
                         finalSubmissionModal.classList.add('show');
                         finalSubmissionModal.setAttribute('aria-hidden', 'false');
+                        focusDialog(finalSubmissionModal, openFinalSubmissionButton, '#final-submission-files');
                         document.body.classList.add('modal-open');
                         if (!document.getElementById('final-submission-backdrop')) {
                             var backdrop = document.createElement('div');
                             backdrop.id = 'final-submission-backdrop';
                             backdrop.className = 'modal-backdrop fade show';
                             document.body.appendChild(backdrop);
-                        }
-                        var fileInput = document.getElementById('final-submission-files');
-                        if (fileInput) {
-                            fileInput.focus();
                         }
                     }
                     return;
@@ -313,28 +477,41 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
 
 
             function applyBoardFilters() {
-                var taskQuery = searchInput ? searchInput.value.trim().toLocaleLowerCase() : '';
-                var groupQuery = groupSearchInput ? groupSearchInput.value.trim().toLocaleLowerCase() : '';
-                var studentQuery = studentSearchInput ? studentSearchInput.value.trim().toLocaleLowerCase() : '';
+                var query = normalizePersonName(searchInput ? searchInput.value : '');
+                var values = {};
+                fields.forEach(function(field) {
+                    if (field.value) {
+                        values[field.dataset.kbFilter] = field.value;
+                    }
+                });
+                var count = Object.keys(values).length;
+                if (filterCount) {
+                    filterCount.textContent = count ? '(' + count + ')' : '';
+                }
+                if (dateError) {
+                    dateError.hidden = !(values.from && values.to && values.from > values.to);
+                }
                 var visible = 0;
                 document.querySelectorAll('.kanban-card').forEach(function(card) {
-                    var taskText = ((card.dataset.title || '') + ' ' + (card.dataset.description || '')).toLocaleLowerCase();
-                    var groupText = (card.dataset.group || '').toLocaleLowerCase();
-                    var studentText = (card.dataset.assignees || '').toLocaleLowerCase();
-                    var matchesSearch = (!taskQuery || taskText.indexOf(taskQuery) !== -1) &&
-                        (!groupQuery || groupText.indexOf(groupQuery) !== -1) &&
-                        (!studentQuery || studentText.indexOf(studentQuery) !== -1);
+                    var data = card.dataset;
+                    var matchesSearch = !query || normalizePersonName([data.title, data.description, data.assignees]
+                        .join(' ')).includes(query);
+                    var matchesFields = (!values.person || (data.assigneeids || '').split(',').includes(values.person)) &&
+                        (!values.state || data.filterState === values.state) &&
+                        (!values.priority || data.priority === values.priority) &&
+                        (!values.from || (data.dueDay && data.dueDay >= values.from)) &&
+                        (!values.to || (data.dueDay && data.dueDay <= values.to));
                     var matchesQuick = activeFilter === 'all' ||
                         (activeFilter === 'mine' && card.dataset.mine === '1') ||
                         (activeFilter === 'soon' && card.dataset.soon === '1') ||
                         (activeFilter === 'overdue' && card.dataset.overdue === '1') ||
                         (activeFilter === 'unassigned' && card.dataset.unassigned === '1');
-                    card.hidden = !(matchesSearch && matchesQuick);
+                    card.hidden = !(matchesSearch && matchesFields && matchesQuick);
                     if (!card.hidden) {
                         visible++;
                     }
                 });
-                var hasActiveFilter = Boolean(taskQuery || groupQuery || studentQuery || activeFilter !== 'all');
+                var hasActiveFilter = Boolean(query || count || activeFilter !== 'all');
                 document.querySelectorAll('.kb-lane').forEach(function(column) {
                     var hideEmpty = hasActiveFilter && !column.querySelector('.kanban-card:not([hidden])');
                     column.classList.toggle('is-empty-filtered', hideEmpty);
@@ -347,11 +524,18 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
             if (searchInput) {
                 searchInput.addEventListener('input', applyBoardFilters);
             }
-            if (groupSearchInput) {
-                groupSearchInput.addEventListener('input', applyBoardFilters);
-            }
-            if (studentSearchInput) {
-                studentSearchInput.addEventListener('input', applyBoardFilters);
+            fields.forEach(function(field) {
+                field.addEventListener('change', applyBoardFilters);
+            });
+            if (clearFilters) {
+                clearFilters.addEventListener('click', function() {
+                    searchInput.value = '';
+                    fields.forEach(function(field) {
+                        field.value = '';
+                    });
+                    document.querySelector('[data-kanban-filter="all"]').click();
+                    searchInput.focus();
+                });
             }
             filterButtons.forEach(function(button) {
                 button.addEventListener('click', function() {
@@ -494,6 +678,7 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                                 cardid: parseInt(cardId),
                                 targetcolumnid: parseInt(targetColumnId),
                                 cmid: parseInt(cmid),
+                                expectedmodified: Number(draggedCard.dataset.timemodifiedraw),
                                 newposition: newPosition
                             }
                         }])[0].done(function(response) {
@@ -513,6 +698,7 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
             // ==========================================
             // 2. ADD CARD MODAL
             // ==========================================
+            var createTrigger;
             var modal = document.getElementById('modalAddCard');
             var errorAlert = document.getElementById('card-error-alert');
             var attachmentsInput = document.getElementById('card-attachments-input');
@@ -540,7 +726,8 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                 if (attachmentsInput) {
                     attachmentsInput.value = '';
                 }
-                resetCreatePicker([], '');
+                resetTargets();
+                resetCreatePicker([]);
                 if (errorAlert) {
                     errorAlert.classList.add('d-none');
                     errorAlert.innerText = '';
@@ -577,6 +764,9 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                 if (backdrop) {
                     backdrop.remove();
                 }
+                if (createTrigger) {
+                    createTrigger.focus();
+                }
             }
 
             // ==========================================
@@ -612,8 +802,10 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                 select.querySelectorAll('option[value="review"], option[value="completed"]').forEach(function(option) {
                     option.disabled = blocked;
                 });
+                var submit = document.getElementById('detail-progress-submit');
+                if (submit) { submit.disabled = select.value === 'review' && blocked; }
                 var hint = document.getElementById('kb-review-blocked');
-                if (hint) { hint.hidden = !blocked || select.classList.contains('d-none'); }
+                if (hint) { hint.hidden = !blocked || select.value !== 'review' || select.classList.contains('d-none'); }
             }
 
             function refreshCardFiles(cardElement) {
@@ -695,11 +887,15 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                             if (element) { element.textContent = ''; }
                         });
                 }
+                var childDue = document.getElementById('detail-subtask-duedate');
+                if (childDue) {
+                    childDue.max = timestampToDatetimeLocal(Number(cardElement.dataset.duedate || 0));
+                }
                 var workForm = document.getElementById('detail-memberwork-create');
                 if (workForm) {
                     workForm.open = false;
                     workForm.querySelectorAll('input, textarea, select').forEach(function(field) {
-                        field.value = '';
+                        field.value = field.id === 'detail-subtask-weight' ? '1' : '';
                     });
                 }
                 var addWork = document.getElementById('detail-subtask-add');
@@ -708,6 +904,7 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                     addWork.textContent = addWork.dataset.create;
                 }
                 detailModal.dataset.cardid = cardId;
+                detailModal.dataset.workversion = cardElement.dataset.timemodifiedraw || '0';
                 detailModal.dataset.modified = cardElement.dataset.timemodifiedraw || '0';
                 document.getElementById('kb-context').textContent = cardElement.dataset.group || '';
                 var decision = detailModal.querySelector('.kb-decision');
@@ -794,21 +991,33 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                     leaderLabel.textContent = cardElement.dataset.groupleadername
                         ? getString('group_leader_display', cardElement.dataset.groupleadername) : '';
                 }
-                var boardRoot = document.querySelector('.kanban-board-container');
-                var canManageCards = boardRoot && boardRoot.dataset.canmanage === '1';
                 var memberworkCreate = document.getElementById('detail-memberwork-create');
                 if (memberworkCreate) {
                     // Keep hidden until the server returns the authoritative permission.
                     memberworkCreate.classList.add('d-none');
                 }
-                var isGroupLeader = boardRoot && boardRoot.dataset.currentuserid === cardElement.dataset.groupleaderid;
-                document.querySelectorAll('#modalCardDetail .group-submission-control').forEach(function(control) {
-                    control.classList.toggle('d-none', !canManageCards && !isGroupLeader);
+                var next = cardElement.dataset.next || '';
+                var editable = cardElement.dataset.editable === '1';
+                var submitting = next === 'review';
+                var showFile = submitting || editable;
+                var commentInput = document.getElementById('detail-card-comment-input');
+                if (commentInput) {
+                    commentInput.closest('.input-group').hidden = cardElement.dataset.workflowstate === 'archived';
+                }
+                document.querySelectorAll('#modalCardDetail .group-submission-control, #detail-task-file-submit').forEach(function(control) {
+                    var id = control.id || control.htmlFor || '';
+                    var visible = Boolean(next);
+                    if (id === 'detail-file-input') { visible = showFile; }
+                    if (id === 'detail-task-file-submit') { visible = editable; }
+                    if (id === 'detail-submission-file-submit' || id === 'detail-submission-url-input') {
+                        visible = submitting;
+                    }
+                    control.classList.toggle('d-none', !visible);
                 });
                 var detailFileInput = document.getElementById('detail-file-input');
-                if (detailFileInput && !canManageCards && !isGroupLeader) {
-                    detailFileInput.value = '';
-                }
+                if (detailFileInput) { detailFileInput.value = ''; }
+                var revise = document.getElementById('detail-request-revision');
+                if (revise) { revise.disabled = false; }
                 document.getElementById('detail-card-duedate').textContent = duedateText || getString('noduedate');
                 document.getElementById('detail-card-status').textContent =
                     cardElement.dataset.columntitle || getString('unknown');
@@ -840,7 +1049,10 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                 }
                 var workflowSelect = document.getElementById('detail-workflow-state');
                 if (workflowSelect) {
-                    workflowSelect.value = cardElement.dataset.workflowstate || 'notstarted';
+                    Array.from(workflowSelect.options).forEach(function(option) {
+                        option.hidden = option.value !== next;
+                    });
+                    workflowSelect.value = next;
                     updateReviewOption(cardElement.dataset.reviewblocked === '1');
                 }
                 var submissionInput = document.getElementById('detail-submission-url-input');
@@ -860,6 +1072,7 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                 detailModal.style.display = 'block';
                 detailModal.classList.add('show');
                 detailModal.setAttribute('aria-hidden', 'false');
+                focusDialog(detailModal, cardElement.contains(document.activeElement) ? document.activeElement : cardElement, '.btn-close');
                 document.body.classList.add('modal-open');
 
                 var backdrop = document.getElementById('detail-modal-backdrop');
@@ -878,7 +1091,16 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                 messageEl.textContent = message || getString('contribution_save_error');
             }
 
-            function loadContribution(cardId) {
+            function setModified(cardId, modified) {
+                var card = document.querySelector('.kanban-card[data-cardid="' + cardId + '"]');
+                if (card) { card.dataset.timemodifiedraw = modified; }
+                if (detailModal && detailModal.dataset.cardid === String(cardId)) {
+                    detailModal.dataset.modified = modified;
+                    detailModal.dataset.workversion = modified;
+                }
+            }
+
+            function loadContribution(cardId, changed) {
                 var subtasksEl = document.getElementById('detail-subtasks');
                 var contributionEl = document.getElementById('detail-contribution');
                 if (!subtasksEl || !contributionEl) { return; }
@@ -888,10 +1110,12 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                     .done(function(data) {
                         if (String(cardId) !== detailModal.dataset.cardid) { return; }
                         currentContribution = data;
+                        detailModal.dataset.workversion = data.modified;
+                        if (changed) { setModified(cardId, data.modified); }
                         updateReviewOption(!data.readyforreview);
                         var approved = data.subtasks.filter(function(work) { return work.status === 'accepted'; }).length;
                         var count = data.subtasks.length;
-                        var progress = count ? '<strong>' + approved + '/' + count + ' đã duyệt</strong>' +
+                        var progress = count ? '<strong>' + approved + '/' + count + ' ' + escapeHtml(getString('workui_approved')) + '</strong>' +
                             '<progress max="' + count + '" value="' + approved + '"></progress>' : '';
                         document.getElementById('kb-team-progress').innerHTML = progress;
                         document.getElementById('kb-review-summary').innerHTML = progress +
@@ -926,50 +1150,53 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                             var html = '<details id="memberwork-' + s.id + '" class="kb-work-item"' +
                                 (s.cansubmit || Number(autoOpenSubtaskId) === Number(s.id) ? ' open' : '') +
                                 '><summary><strong>' + escapeHtml(s.title) + '</strong>' +
-                                '<span class="badge ' + statusclass + '">' + escapeHtml(s.statuslabel) + '</span><span class="small text-muted ms-auto">Phụ trách: ' + escapeHtml(s.assigneename) + '</span>';
-                            if (s.duedate) { html += '<span class="small text-muted">Hạn: ' + new Date(s.duedate * 1000).toLocaleDateString() + '</span>'; }
+                                '<span class="badge ' + statusclass + '">' + escapeHtml(s.statuslabel) + '</span><span class="small text-muted ms-auto">' + escapeHtml(getString('workui_owner')) + ': ' + escapeHtml(s.assigneename) + '</span>';
+                            html += '<small>' + escapeHtml(getString('g4weight')) + ' ' + Number(s.weight) + '</small>';
+                            if (s.duedate) { html += '<span class="small text-muted">' + escapeHtml(getString('workui_due')) + ': ' + escapeHtml(new Date(s.duedate * 1000).toLocaleString() + ' ' + browserZone) + '</span>'; }
                             html += '</summary><div class="kb-work-body"><div class="kb-tools">';
                             if (s.canmanage) {
-                                html += '<button type="button" class="btn btn-sm btn-outline-secondary" data-edit-memberwork="' + s.id + '">Sửa</button>' +
-                                    '<button type="button" class="btn btn-sm btn-outline-danger" data-subtask-delete="' + s.id + '">Xóa</button>';
+                                html += '<button type="button" class="btn btn-sm btn-outline-secondary" data-edit-memberwork="' + s.id + '">' + escapeHtml(getString('workui_edit')) + '</button>' +
+                                    '<button type="button" class="btn btn-sm btn-outline-danger" data-subtask-delete="' + s.id + '">' + escapeHtml(getString('workui_delete')) + '</button>';
                             }
                             html += '</div>';
                             if (s.description) { html += '<div class="mt-2">' + escapeHtml(s.description).replace(/\n/g, '<br>') + '</div>'; }
                             if (s.submittedtime) {
-                                html += '<div class="small text-muted mt-2">Nộp bởi ' + escapeHtml(s.submittedby) + ' · ' + new Date(s.submittedtime * 1000).toLocaleString() + '</div>';
+                                html += '<div class="small text-muted mt-2">' + escapeHtml(getString('workui_by')) + ' ' + escapeHtml(s.submittedby) + ' · ' + new Date(s.submittedtime * 1000).toLocaleString() + '</div>';
                             }
                             if (s.submissioncontent) { html += '<div class="bg-light rounded p-2 mt-2" style="white-space:pre-wrap">' + escapeHtml(s.submissioncontent) + '</div>'; }
-                            if (s.submissionurl) { html += '<div class="mt-2"><a href="' + escapeHtml(s.submissionurl) + '" target="_blank" rel="noopener">Mở đường dẫn kết quả</a></div>'; }
+                            if (s.submissionurl) { html += '<div class="mt-2"><a href="' + escapeHtml(s.submissionurl) + '" target="_blank" rel="noopener">' + escapeHtml(getString('workui_open')) + '</a></div>'; }
                             if (s.files.length) { html += '<ul class="small mt-2 mb-0">' + s.files.map(function(file) {
                                 return '<li><a href="' + escapeHtml(file.url) + '">' + escapeHtml(file.name) + '</a>' +
-                                    (file.canremove ? ' <button type="button" class="btn btn-link btn-sm text-danger p-0" data-memberwork-file-delete="' + s.id + '" data-filehash="' + escapeHtml(file.hash) + '">Xóa</button>' : '') + '</li>';
+                                    (file.canremove ? ' <button type="button" class="btn btn-link btn-sm text-danger p-0" data-memberwork-file-delete="' + s.id + '" data-filehash="' + escapeHtml(file.hash) + '">' + escapeHtml(getString('workui_delete')) + '</button>' : '') + '</li>';
                             }).join('') + '</ul>'; }
-                            if (s.reviewcomment) { html += '<div class="alert alert-warning mt-2 mb-0"><strong>Phản hồi:</strong> ' + escapeHtml(s.reviewcomment) +
+                            if (s.reviewcomment) { html += '<div class="alert alert-warning mt-2 mb-0"><strong>' + escapeHtml(getString('workui_feedback')) + ':</strong> ' + escapeHtml(s.reviewcomment) +
                                 (s.reviewedby ? '<div class="small">' + escapeHtml(s.reviewedby) + (s.reviewedtime ? ' · ' + new Date(s.reviewedtime * 1000).toLocaleString() : '') + '</div>' : '') + '</div>'; }
                             if (s.cansubmit) {
-                                html += '<div class="kb-submit"><h5><i class="fa fa-upload"></i> Nộp phần việc</h5><label class="form-label">Nội dung kết quả</label><textarea class="form-control mb-2" rows="3" data-memberwork-content="' + s.id + '" placeholder="Nhập kết quả phần việc của bạn">' + escapeHtml(s.submissioncontent) + '</textarea>' +
-                                    '<label class="form-label">Đường dẫn (nếu có)</label><input class="form-control mb-2" type="url" data-memberwork-url="' + s.id + '" value="' + escapeHtml(s.submissionurl) + '">' +
-                                    '<label class="form-label">Tệp kết quả (nếu có)</label><input class="form-control mb-2" type="file" multiple data-memberwork-files="' + s.id + '">' +
-                                    '<button type="button" class="btn btn-primary btn-sm" data-memberwork-submit="' + s.id + '">Nộp phần việc</button></div>';
+                                html += '<div class="kb-submit"><h5><i class="fa fa-upload"></i> ' + escapeHtml(getString('workui_submit')) + '</h5><label class="form-label">' + escapeHtml(getString('workui_result')) + '</label><textarea class="form-control mb-2" rows="3" data-memberwork-content="' + s.id + '" placeholder="' + escapeHtml(getString('workui_placeholder')) + '">' + escapeHtml(s.submissioncontent) + '</textarea>' +
+                                    '<label class="form-label">' + escapeHtml(getString('workui_url')) + '</label><input class="form-control mb-2" type="url" data-memberwork-url="' + s.id + '" value="' + escapeHtml(s.submissionurl) + '">' +
+                                    '<label class="form-label">' + escapeHtml(getString('workui_files')) + '</label><input class="form-control mb-2" type="file" multiple data-memberwork-files="' + s.id + '">' +
+                                    '<button type="button" class="btn btn-primary btn-sm" data-memberwork-submit="' + s.id + '">' + escapeHtml(getString('workui_submit')) + '</button></div>';
                             }
                             if (s.canreview) {
-                                html += '<div class="border-top mt-3 pt-3"><label class="form-label">Nhận xét / yêu cầu bổ sung</label><textarea class="form-control mb-2" rows="2" data-memberwork-review-comment="' + s.id + '"></textarea>';
+                                html += '<div class="border-top mt-3 pt-3"><label class="form-label">' + escapeHtml(getString('workui_comment')) + '</label><textarea class="form-control mb-2" rows="2" data-memberwork-review-comment="' + s.id + '"></textarea>';
                                 if (s.status === 'submitted') {
-                                    html += '<button type="button" class="btn btn-outline-success btn-sm me-2" data-memberwork-decision="accepted" data-subtaskid="' + s.id + '">Chấp nhận</button>';
+                                    html += '<label class="d-block">' + escapeHtml(getString('g4qualityhint')) +
+                                        '<input class="form-control mb-2" maxlength="500" data-quality="' + s.id + '"></label>';
+                                    html += '<button type="button" class="btn btn-outline-success btn-sm me-2" data-memberwork-decision="accepted" data-subtaskid="' + s.id + '">' + escapeHtml(getString('workui_accept')) + '</button>';
                                 }
-                                html += '<button type="button" class="btn btn-outline-warning btn-sm" data-memberwork-decision="revision" data-subtaskid="' + s.id + '">Yêu cầu bổ sung</button></div>';
+                                html += '<button type="button" class="btn btn-outline-warning btn-sm" data-memberwork-decision="revision" data-subtaskid="' + s.id + '">' + escapeHtml(getString('workui_revision')) + '</button></div>';
                             }
-                            html += '<div class="border-top mt-3 pt-3"><strong>Trò chuyện phần việc</strong>';
+                            html += '<div class="border-top mt-3 pt-3"><strong>' + escapeHtml(getString('workui_chat')) + '</strong>';
                             html += s.messages.length ? '<div class="small mt-2">' + s.messages.map(function(message) {
                                 return '<div class="mb-2"><strong>' + escapeHtml(message.author) + '</strong> · ' + new Date(message.timecreated * 1000).toLocaleString() +
                                     '<div class="rounded bg-light p-2" style="white-space:pre-wrap">' + escapeHtml(message.message) + '</div></div>';
-                            }).join('') + '</div>' : '<div class="small text-muted mt-2">Chưa có trao đổi.</div>';
+                            }).join('') + '</div>' : '<div class="small text-muted mt-2">' + escapeHtml(getString('workui_emptychat')) + '</div>';
                             if (s.cancomment) {
-                                html += '<div class="input-group mt-2"><input type="text" class="form-control" data-memberwork-message="' + s.id + '" maxlength="2000" placeholder="Trao đổi hoặc yêu cầu bổ sung"><button type="button" class="btn btn-outline-primary" data-memberwork-message-send="' + s.id + '">Gửi</button></div>';
+                                html += '<div class="input-group mt-2"><input type="text" class="form-control" data-memberwork-message="' + s.id + '" maxlength="2000" placeholder="' + escapeHtml(getString('workui_chatplaceholder')) + '"><button type="button" class="btn btn-outline-primary" data-memberwork-message-send="' + s.id + '">' + escapeHtml(getString('workui_send')) + '</button></div>';
                             }
                             html += '</div>';
                             return html + '</div></details>';
-                        }).join('') : '<div class="text-muted">Chưa có phần việc thành viên.</div>';
+                        }).join('') : '<div class="text-muted">' + escapeHtml(getString('workui_empty')) + '</div>';
                         if (autoOpenSubtaskId) {
                             var targetWork = document.getElementById('memberwork-' + parseInt(autoOpenSubtaskId, 10));
                             if (targetWork) {
@@ -978,29 +1205,31 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                             }
                         }
                         if (!data.hasdata) {
-                            contributionEl.innerHTML = '<div class="text-muted">Chưa có bằng chứng đóng góp.</div>';
+                            contributionEl.innerHTML = '<div class="text-muted">' + escapeHtml(getString('workui_evidence')) + '</div>';
                         } else {
                             contributionEl.innerHTML = data.members.map(function(m) {
                                 var evidence = '<div class="mb-3 border-bottom pb-2"><div class="d-flex justify-content-between"><strong>' + escapeHtml(m.name) + '</strong>' +
-                                    (m.adjusted ? '<strong>' + m.percent.toFixed(1) + '% (GV điều chỉnh)</strong>' : '<span class="text-muted">Chưa có tỷ lệ GV điều chỉnh</span>') + '</div>' +
-                                    '<small class="text-muted">Phần việc: ' + m.accepted + '/' + m.deliverables + ' được chấp nhận · ' + m.submitted + ' đã nộp · ' + m.revision + ' cần bổ sung · ' +
-                                    m.events + ' hoạt động</small>' +
-                                    (m.adjusted ? '<div class="small text-muted">Lý do: ' + escapeHtml(m.adjustmentnote) +
-                                        ' · Người chỉnh: ' + escapeHtml(m.adjustedby) + (m.adjustedtime ? ' · ' + new Date(m.adjustedtime * 1000).toLocaleString() : '') + '</div>' : '') + '</div>';
+                                    '<span>' + escapeHtml(getString('g4cardshare')) + ' · ' +
+                                    (m.share >= 0 ? m.share + '%' : escapeHtml(getString('g4empty'))) + '</span>' +
+                                    (m.adjusted ? '<strong>' + m.percent.toFixed(2) + '% (' + escapeHtml(getString('workui_adjusted')) + ')</strong>' : '<span class="text-muted">' + escapeHtml(getString('workui_unadjusted')) + '</span>') + '</div>' +
+                                    '<small class="text-muted">' + escapeHtml(getString('workui_work')) + ': ' + m.accepted + '/' + m.deliverables + ' ' + escapeHtml(getString('workui_accepted')) + ' · ' + m.submitted + ' ' + escapeHtml(getString('workui_submitted')) + ' · ' + m.revision + ' ' + escapeHtml(getString('workui_revise')) + ' · ' +
+                                    m.events + ' ' + escapeHtml(getString('workui_events')) + '</small>' +
+                                    (m.adjusted ? '<div class="small text-muted">' + escapeHtml(getString('workui_reason')) + ': ' + escapeHtml(m.adjustmentnote) +
+                                        ' · ' + escapeHtml(getString('workui_adjuster')) + ': ' + escapeHtml(m.adjustedby) + (m.adjustedtime ? ' · ' + new Date(m.adjustedtime * 1000).toLocaleString() : '') + '</div>' : '') + '</div>';
                                 return evidence;
                             }).join('');
                         }
                         if (data.canmanage && data.members.length) {
-                            var adjust = '<div class="border rounded p-3 mt-3"><strong>Điều chỉnh của giảng viên</strong><div class="small text-muted mb-2">Tỷ lệ chỉ do giảng viên nhập; tổng phải bằng 100%. Phút và hoạt động chỉ là bằng chứng tham khảo.</div>';
+                            var adjust = '<div class="border rounded p-3 mt-3"><strong>' + escapeHtml(getString('workui_adjustments')) + '</strong><div class="small text-muted mb-2">' + escapeHtml(getString('workui_total')) + '</div>';
                             data.members.forEach(function(m) {
                                 var value = m.adjusted ? m.percent.toFixed(2) : '';
                                 adjust += '<label class="form-label small mb-1">' + escapeHtml(m.name) + ' (%)</label><input class="form-control form-control-sm mb-2" type="number" min="0" max="100" step="0.01" data-adjust-user="' + m.userid + '" value="' + value + '">';
                             });
-                            adjust += '<input class="form-control form-control-sm mb-2" id="detail-adjust-note" placeholder="Lý do điều chỉnh"><button type="button" class="btn btn-sm btn-outline-warning" id="detail-adjust-save">Lưu điều chỉnh</button></div>';
+                            adjust += '<input class="form-control form-control-sm mb-2" id="detail-adjust-note" placeholder="' + escapeHtml(getString('workui_note')) + '"><button type="button" class="btn btn-sm btn-outline-warning" id="detail-adjust-save">' + escapeHtml(getString('workui_save')) + '</button></div>';
                             contributionEl.insertAdjacentHTML('beforeend', adjust);
                         }
                         if (data.adjusthistory.length) {
-                            var historyhtml = '<div class="border rounded p-3 mt-3"><strong>Lịch sử điều chỉnh tỷ lệ</strong><ul class="small mt-2 mb-0">';
+                            var historyhtml = '<div class="border rounded p-3 mt-3"><strong>' + escapeHtml(getString('workui_history')) + '</strong><ul class="small mt-2 mb-0">';
                             data.adjusthistory.forEach(function(entry) {
                                 historyhtml += '<li>' + escapeHtml(entry.member) + ': ' + entry.percent.toFixed(2) + '% · ' +
                                     escapeHtml(entry.setby) + ' · ' + new Date(entry.timecreated * 1000).toLocaleString() + ' · ' +
@@ -1009,7 +1238,7 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                             contributionEl.insertAdjacentHTML('beforeend', historyhtml + '</ul></div>');
                         }
                         if (data.activities.length) {
-                            var activityhtml = '<div class="border rounded p-3 mt-3"><strong>Lịch sử hoạt động có liên quan</strong><ul class="small mt-2 mb-0">';
+                            var activityhtml = '<div class="border rounded p-3 mt-3"><strong>' + escapeHtml(getString('workui_activity')) + '</strong><ul class="small mt-2 mb-0">';
                             data.activities.forEach(function(activity) {
                                 activityhtml += '<li>' + escapeHtml(activity.actor) + ' · ' + escapeHtml(activity.label) +
                                     (activity.details ? ' · ' + escapeHtml(activity.details) : '') + ' · ' +
@@ -1019,10 +1248,10 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                         }
                     }).fail(function(error) {
                         var errorcode = error && (error.errorcode || error.exception || error.error);
-                        var detail = errorcode ? ' Mã lỗi: ' + errorcode + '.' : '';
+                        var detail = errorcode ? ' ' + getString('workui_code') + ': ' + errorcode + '.' : '';
                         if (error) { console.error('Kanban member-work request failed', error); }
-                        subtasksEl.innerHTML = '<div class="text-danger">Không tải được phần việc thành viên.' + escapeHtml(detail) + ' Hãy kiểm tra cập nhật Moodle/cache.</div>';
-                        contributionEl.innerHTML = '<div class="text-danger">Không tải được dữ liệu đóng góp.' + escapeHtml(detail) + '</div>';
+                        subtasksEl.innerHTML = '<div class="text-danger">' + escapeHtml(getString('workui_workerror')) + escapeHtml(detail) + ' ' + escapeHtml(getString('workui_cache')) + '</div>';
+                        contributionEl.innerHTML = '<div class="text-danger">' + escapeHtml(getString('workui_dataerror')) + escapeHtml(detail) + '</div>';
                     });
             }
 
@@ -1046,6 +1275,7 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                     return;
                 }
                 detailModal.style.display = 'none';
+                restoreFocus(detailModal);
                 detailModal.classList.remove('show');
                 detailModal.setAttribute('aria-hidden', 'true');
                 document.body.classList.remove('modal-open');
@@ -1094,6 +1324,8 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                 }
                 editErrorAlert = document.getElementById('edit-card-error-alert');
                 var cardId = cardElement.dataset.cardid;
+                editModal.dataset.modified = cardElement.dataset.timemodifiedraw;
+                document.getElementById('edit-card-priority').value = cardElement.dataset.priority || 'medium';
                 document.getElementById('edit-card-id').value = cardId;
                 document.getElementById('edit-card-title-input').value = cardElement.dataset.title || '';
                 var rawDesc = cardElement.querySelector('.card-desc-raw');
@@ -1113,6 +1345,8 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                 }
                 editModal.style.display = 'block';
                 editModal.classList.add('show');
+                editModal.setAttribute('aria-hidden', 'false');
+                focusDialog(editModal, cardElement.querySelector('.btn-edit-card') || cardElement, '#edit-card-title-input');
                 document.body.classList.add('modal-open');
                 var backdrop = document.getElementById('edit-modal-backdrop');
                 if (!backdrop) {
@@ -1134,6 +1368,8 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                     return;
                 }
                 editModal.style.display = 'none';
+                restoreFocus(editModal);
+                editModal.setAttribute('aria-hidden', 'true');
                 editModal.classList.remove('show');
                 document.body.classList.remove('modal-open');
                 var backdrop = document.getElementById('edit-modal-backdrop');
@@ -1167,8 +1403,19 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
             });
 
             document.addEventListener('keydown', function(e) {
+                if (e.key === 'Tab') {
+                    var dialog = [modal, editModal, detailModal, groupMembersModal, finalSubmissionModal, columnModal]
+                        .find(function(item) { return item && item.classList.contains('show') && item.contains(e.target); });
+                    if (dialog) {
+                        wrapTab(e, dialog);
+                    }
+                }
                 if (e.key === 'Escape') {
-                    if (detailModal && detailModal.classList.contains('show')) {
+                    if (editModal && editModal.classList.contains('show')) {
+                        closeEditModal();
+                    } else if (activeToggle) {
+                        closeColumnActions(true);
+                    } else if (detailModal && detailModal.classList.contains('show')) {
                         closeDetailModal();
                     } else if (finalSubmissionModal && finalSubmissionModal.classList.contains('show')) {
                         closeFinalSubmissionModal();
@@ -1220,8 +1467,10 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                         methodname: 'mod_kanban_update_card',
                         args: {
                             cardid: parseInt(cardIdVal),
+                            expectedmodified: Number(editModal.dataset.modified),
                             cmid: parseInt(cmid),
                             title: newTitle,
+                            priority: document.getElementById('edit-card-priority').value,
                             description: newDesc,
                             duedate: newDuedateTimestamp,
                             submissionurl: newUrl,
@@ -1300,6 +1549,7 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                         methodname: 'mod_kanban_update_progress',
                         args: {
                             cardid: progressCardId,
+                            expectedmodified: Number(detailModal.dataset.modified),
                             cmid: parseInt(cmid, 10),
                             workflowstate: document.getElementById('detail-workflow-state').value,
                             submissionurl: document.getElementById('detail-submission-url-input').value.trim()
@@ -1360,8 +1610,7 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                             expectedmodified: Number(detailModal.dataset.modified || 0)
                         }
                     }])[0].done(function() {
-                        window.location.href = M.cfg.wwwroot + '/mod/kanban/dashboard.php?id=' +
-                            parseInt(cmid, 10) + '&group=' + parseInt(currentGroupId || 0, 10);
+                        window.location.reload();
                     }).fail(function(error) {
                         document.getElementById('detail-action-message').textContent =
                             (error && error.message) ? error.message : getString('errorgeneric');
@@ -1383,6 +1632,7 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                     var uploadData = new FormData();
                     uploadData.append('cmid', cmid);
                     uploadData.append('cardid', detailModal.dataset.cardid);
+                    uploadData.append('expectedmodified', detailModal.dataset.modified);
                     uploadData.append('kind', uploadButton.id === 'detail-task-file-submit' ? 'task' : 'submission');
                     uploadData.append('sesskey', M.cfg.sesskey);
                     Array.from(fileInput.files).forEach(function(file) {
@@ -1398,7 +1648,10 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                             }
                             return data;
                         });
-                    }).then(function() {
+                    }).then(function(data) {
+                        var uploadedId = uploadData.get('cardid');
+                        setModified(uploadedId, data.modified);
+                        if (detailModal.dataset.cardid !== uploadedId) { return; }
                         var detailCard = document.querySelector('.kanban-card[data-cardid="' +
                             detailModal.dataset.cardid + '"]');
                         fileInput.value = '';
@@ -1418,12 +1671,10 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                     ajax.call([{
                         methodname: 'mod_kanban_set_card_cover',
                         args: {cardid: Number(coverCardId), cmid: Number(cmid),
+                            expectedmodified: Number(detailModal.dataset.modified),
                             filehash: coverButton.dataset.filehash, remove: coverButton.dataset.remove === '1'}
                     }])[0].done(function() {
-                        var card = document.querySelector('.kanban-card[data-cardid="' + coverCardId + '"]');
-                        if (card && detailModal.dataset.cardid === coverCardId) {
-                            refreshCardFiles(card);
-                        }
+                        window.location.reload();
                     }).fail(function(error) {
                         coverButton.disabled = false;
                         notification.exception(error);
@@ -1446,8 +1697,11 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                 }
                 ajax.call([{
                     methodname: 'mod_kanban_delete_card_file',
-                    args: {cardid: parseInt(cardId), cmid: parseInt(cmid), filehash: fileHash}
-                }])[0].done(function() {
+                    args: {cardid: parseInt(cardId), cmid: parseInt(cmid), filehash: fileHash,
+                        expectedmodified: Number(detailModal.dataset.modified)}
+                }])[0].done(function(data) {
+                    setModified(cardId, data.modified);
+                    if (String(cardId) !== detailModal.dataset.cardid) { return; }
                     var card = document.querySelector('.kanban-card[data-cardid="' + cardId + '"]');
                     if (card) {
                         openDetailModal(card);
@@ -1492,7 +1746,10 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                         document.getElementById('detail-subtask-description').value = editItem.description;
                         document.getElementById('detail-subtask-assignee').value = editItem.assigneeid;
                         document.getElementById('detail-subtask-duedate').value = editItem.duedate
-                            ? memberworkHelpers.formatDateInput(editItem.duedate) : '';
+                            ? timestampToDatetimeLocal(editItem.duedate) : '';
+                        var weights = document.getElementById('detail-subtask-weight');
+                        weights.value = String(editItem.weight);
+                        if (!weights.value) { weights.add(new Option(editItem.weight, editItem.weight, false, true)); }
                         editButton.dataset.editSubtaskid = editId;
                         editButton.textContent = editButton.dataset.save;
                         document.getElementById('detail-memberwork-create').open = true;
@@ -1504,24 +1761,29 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                     var title = document.getElementById('detail-subtask-title').value.trim();
                     var assignee = parseInt(document.getElementById('detail-subtask-assignee').value, 10) || 0;
                     var description = document.getElementById('detail-subtask-description').value.trim();
-                    var duevalue = document.getElementById('detail-subtask-duedate').value;
-                    var duedate = duevalue ? Math.floor(new Date(duevalue + 'T23:59:59').getTime() / 1000) : 0;
+                    var dateField = document.getElementById('detail-subtask-duedate');
+                    if (!dateField.reportValidity()) { return; }
+                    var duevalue = dateField.value;
+                    var duedate = duevalue ? Math.floor(new Date(duevalue).getTime() / 1000) : 0;
                     var saveButton = document.getElementById('detail-subtask-add');
                     var editSubtaskId = parseInt(saveButton.dataset.editSubtaskid, 10) || 0;
-                    if (!title || !assignee) { showContributionMessage('Nhập tên và chọn người phụ trách phần việc.', true); return; }
+                    if (!title || !assignee) { showContributionMessage(getString('workui_required'), true); return; }
                     saveButton.disabled = true;
                     ajax.call([{methodname: 'mod_kanban_save_subtask', args: {
                         cardid: parseInt(detailModal.dataset.cardid, 10), cmid: parseInt(cmid, 10), subtaskid: editSubtaskId,
+                        expectedmodified: Number(detailModal.dataset.workversion),
+                        weight: Number(document.getElementById('detail-subtask-weight').value || 1),
                         title: title, assigneeid: assignee, description: description, duedate: duedate
                     }}])[0]
                         .done(function() {
                             document.getElementById('detail-subtask-title').value = '';
                             document.getElementById('detail-subtask-description').value = '';
                             document.getElementById('detail-subtask-duedate').value = '';
+                            document.getElementById('detail-subtask-weight').value = '1';
                             delete saveButton.dataset.editSubtaskid;
                             saveButton.textContent = saveButton.dataset.create;
                             showContributionMessage(getString(editSubtaskId ? 'memberwork_updated' : 'subtask_saved'), false);
-                            loadContribution(detailModal.dataset.cardid);
+                            loadContribution(detailModal.dataset.cardid, true);
                         })
                         .fail(function(error) { showContributionMessage(error && error.message, true); })
                         .always(function() { saveButton.disabled = false; });
@@ -1534,11 +1796,14 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                     var resultUrl = document.querySelector('[data-memberwork-url="' + submitId + '"]').value.trim();
                     var resultFiles = document.querySelector('[data-memberwork-files="' + submitId + '"]').files;
                     submitMemberWork.disabled = true;
+                    var workCardId = detailModal.dataset.cardid;
+                    var workVersion = Number(detailModal.dataset.workversion);
                     var uploadPromise = Promise.resolve();
                     if (resultFiles.length) {
                         var memberWorkForm = new FormData();
                         memberWorkForm.append('cmid', cmid);
                         memberWorkForm.append('subtaskid', submitId);
+                        memberWorkForm.append('expectedmodified', detailModal.dataset.workversion);
                         memberWorkForm.append('sesskey', M.cfg.sesskey);
                         Array.from(resultFiles).forEach(function(file) { memberWorkForm.append('attachments[]', file); });
                         uploadPromise = fetch(M.cfg.wwwroot + '/mod/kanban/upload_member_work_file.php', {
@@ -1546,16 +1811,18 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                         }).then(function(response) {
                             return response.json().then(function(data) {
                                 if (!response.ok || !data.status) { throw new Error(data.message || getString('errorgeneric')); }
+                                workVersion = data.modified;
+                                setModified(workCardId, workVersion);
                             });
                         });
                     }
                     uploadPromise.then(function() {
                         return ajax.call([{methodname: 'mod_kanban_submit_member_work', args: {
-                            subtaskid: submitId, cmid: parseInt(cmid, 10), content: resultContent, url: resultUrl
+                            expectedmodified: workVersion, subtaskid: submitId, cmid: parseInt(cmid, 10), content: resultContent, url: resultUrl
                         }}])[0];
                     }).then(function() {
-                        showContributionMessage('Đã nộp phần việc thành công.', false);
-                        loadContribution(detailModal.dataset.cardid);
+                        showContributionMessage(getString('workui_done'), false);
+                        loadContribution(detailModal.dataset.cardid, true);
                     }).catch(function(error) {
                         showContributionMessage(error && error.message, true);
                     }).finally(function() { submitMemberWork.disabled = false; });
@@ -1566,15 +1833,17 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                     var reviewId = parseInt(reviewWork.dataset.subtaskid, 10);
                     var reviewNote = document.querySelector('[data-memberwork-review-comment="' + reviewId + '"]').value.trim();
                     if (reviewWork.dataset.memberworkDecision === 'revision' && !reviewNote) {
-                        showContributionMessage('Nhập nội dung cần bổ sung trước khi trả phần việc.', true);
+                        showContributionMessage(getString('workui_explain'), true);
                         return;
                     }
                     reviewWork.disabled = true;
                     ajax.call([{methodname: 'mod_kanban_review_member_work', args: {
-                        subtaskid: reviewId, cmid: parseInt(cmid, 10), decision: reviewWork.dataset.memberworkDecision, comment: reviewNote
+                        quality: reviewWork.dataset.memberworkDecision === 'accepted' ?
+                            document.querySelector('[data-quality="' + reviewId + '"]').value.trim() : '',
+                        expectedmodified: Number(detailModal.dataset.workversion), subtaskid: reviewId, cmid: parseInt(cmid, 10), decision: reviewWork.dataset.memberworkDecision, comment: reviewNote
                     }}])[0].done(function() {
-                        showContributionMessage(reviewWork.dataset.memberworkDecision === 'accepted' ? 'Đã chấp nhận phần việc.' : 'Đã yêu cầu bổ sung phần việc.', false);
-                        loadContribution(detailModal.dataset.cardid);
+                        showContributionMessage(reviewWork.dataset.memberworkDecision === 'accepted' ? getString('workui_acceptedmsg') : getString('workui_returned'), false);
+                        loadContribution(detailModal.dataset.cardid, true);
                     }).fail(function(error) {
                         showContributionMessage(error && error.message, true);
                     }).always(function() { reviewWork.disabled = false; });
@@ -1585,13 +1854,13 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                     var messageWorkId = parseInt(sendWorkMessage.dataset.memberworkMessageSend, 10);
                     var messageInput = document.querySelector('[data-memberwork-message="' + messageWorkId + '"]');
                     var messageText = messageInput ? messageInput.value.trim() : '';
-                    if (!messageText) { showContributionMessage('Nhập nội dung trao đổi.', true); return; }
+                    if (!messageText) { showContributionMessage(getString('workui_write'), true); return; }
                     sendWorkMessage.disabled = true;
                     ajax.call([{methodname: 'mod_kanban_send_member_work_message', args: {
                         subtaskid: messageWorkId, cmid: parseInt(cmid, 10), message: messageText
                     }}])[0].done(function() {
-                        showContributionMessage('Đã lưu tin nhắn trao đổi.', false);
-                        loadContribution(detailModal.dataset.cardid);
+                        showContributionMessage(getString('workui_sent'), false);
+                        loadContribution(detailModal.dataset.cardid, true);
                     }).fail(function(error) {
                         showContributionMessage(error && error.message, true);
                     }).always(function() { sendWorkMessage.disabled = false; });
@@ -1602,10 +1871,11 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                     deleteWorkFile.disabled = true;
                     ajax.call([{methodname: 'mod_kanban_delete_member_work_file', args: {
                         subtaskid: parseInt(deleteWorkFile.dataset.memberworkFileDelete, 10),
+                        expectedmodified: Number(detailModal.dataset.workversion),
                         cmid: parseInt(cmid, 10), filehash: deleteWorkFile.dataset.filehash
                     }}])[0].done(function() {
-                        showContributionMessage('Đã xóa tệp khỏi kết quả đang chỉnh sửa.', false);
-                        loadContribution(detailModal.dataset.cardid);
+                        showContributionMessage(getString('workui_removed'), false);
+                        loadContribution(detailModal.dataset.cardid, true);
                     }).fail(function(error) {
                         showContributionMessage(error && error.message, true);
                     }).always(function() { deleteWorkFile.disabled = false; });
@@ -1617,29 +1887,30 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                     });
                     var note = document.getElementById('detail-adjust-note').value.trim();
                     var total = adjustments.reduce(function(sum, item) { return sum + item.percent; }, 0);
-                    if (!note || Math.abs(total - 100) > 0.01) { showContributionMessage('Cần ghi lý do và tổng tỷ lệ đúng 100%.', true); return; }
+                    if (!note || Math.abs(total - 100) > 0.01) { showContributionMessage(getString('workui_invalid'), true); return; }
                     ajax.call([{methodname: 'mod_kanban_set_contribution_adjust', args: {cardid: parseInt(detailModal.dataset.cardid, 10), cmid: parseInt(cmid, 10), adjustments: adjustments, note: note}}])[0]
                         .done(function() {
                             showContributionMessage(getString('contribution_adjustment_saved'), false);
-                            loadContribution(detailModal.dataset.cardid);
+                            loadContribution(detailModal.dataset.cardid, true);
                         })
                         .fail(function(error) { showContributionMessage(error && error.message, true); });
                     return;
                 }
                 var deleteSubtask = e.target.closest && e.target.closest('[data-subtask-delete]');
                 if (deleteSubtask) {
-                    ajax.call([{methodname: 'mod_kanban_delete_subtask', args: {subtaskid: parseInt(deleteSubtask.dataset.subtaskDelete, 10), cmid: parseInt(cmid, 10)}}])[0]
+                    ajax.call([{methodname: 'mod_kanban_delete_subtask', args: {expectedmodified: Number(detailModal.dataset.workversion), subtaskid: parseInt(deleteSubtask.dataset.subtaskDelete, 10), cmid: parseInt(cmid, 10)}}])[0]
                         .done(function() {
                             showContributionMessage(getString('subtask_deleted'), false);
-                            loadContribution(detailModal.dataset.cardid);
+                            loadContribution(detailModal.dataset.cardid, true);
                         })
                         .fail(function(error) { showContributionMessage(error && error.message, true); });
                     return;
                 }
-                var btn = e.target.closest && e.target.closest('.btn-open-modal');
+                var btn = e.target.closest && e.target.closest('.btn-open-modal, [data-setup-assign]');
                 if (btn) {
                     e.preventDefault();
                     var colId = btn.dataset.columnid;
+                    createTrigger = btn;
                     openModal(colId);
                     return;
                 }
@@ -1662,7 +1933,7 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                 ajax.call([{methodname: 'mod_kanban_toggle_subtask', args: {subtaskid: parseInt(checkbox.dataset.subtaskToggle, 10), cmid: parseInt(cmid, 10)}}])[0]
                     .done(function() {
                         showContributionMessage(getString('subtask_updated'), false);
-                        loadContribution(detailModal.dataset.cardid);
+                        loadContribution(detailModal.dataset.cardid, true);
                     })
                     .fail(function(error) {
                         checkbox.checked = !checkbox.checked;
@@ -1677,6 +1948,7 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
             var btnSubmit = document.getElementById('btn-submit-card');
             if (btnSubmit) {
                 btnSubmit.addEventListener('click', function() {
+                    if (btnSubmit.disabled) { return; }
                     var columnId = document.getElementById('card-column-id').value;
                     var title = document.getElementById('card-title-input').value.trim();
                     var desc = document.getElementById('card-desc-input').value.trim();
@@ -1715,7 +1987,13 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                         duedateTimestamp = Math.floor(selectedDate.getTime() / 1000);
                     }
 
-                    if (!duedateStr || !assigneeIds.length) {
+                    var chosen = targets ? selectedTargets() : [];
+                    if (targets && (!chosen.length || (mode.value === 'whole' && chosen[0].dataset.leader === '0'))) {
+                        errorAlert.innerText = getString(chosen.length ? 'assignneedleader' : 'assignmentgrouprequired');
+                        errorAlert.classList.remove('d-none');
+                        return;
+                    }
+                    if (!duedateStr || ((!targets || mode.value === 'people') && !assigneeIds.length)) {
                         errorAlert.innerText = getString('error_assignment_fields_required');
                         errorAlert.classList.remove('d-none');
                         return;
@@ -1724,6 +2002,17 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                     var formData = new FormData();
                     formData.append('kanbanid', kanbanid);
                     formData.append('columnid', columnId);
+                    if (targets) {
+                        formData.append('assignmentmode', mode.value);
+                        formData.append('requestid', requestId);
+                        formData.append('targetcount', chosen.length);
+                        chosen.forEach(function(option) {
+                            formData.append('targets[' + option.value + ']', option.dataset.version);
+                        });
+                        if (mode.value !== 'people') { assigneeIds = []; }
+                    } else {
+                        formData.append('group', currentGroupId || 0);
+                    }
                     formData.append('cmid', cmid);
                     formData.append('title', title);
                     formData.append('description', desc);
@@ -1766,8 +2055,12 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                         closeModal();
                         window.location.reload();
                     }).catch(function(error) {
-                        errorAlert.innerText = error.message || getString('errorgeneric');
+                        errorAlert.innerText = error instanceof TypeError ? getString('retryconnection') :
+                            error.message || getString('errorgeneric');
                         errorAlert.classList.remove('d-none');
+                        if (modal.classList.contains('show')) {
+                            errorAlert.focus();
+                        }
                     }).finally(function() {
                         submitButton.disabled = false;
                         submitButton.removeAttribute('aria-busy');
@@ -1799,6 +2092,28 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
             }
 
             var columnModal = document.getElementById('modalColumn');
+            var columnTrigger;
+            var activeToggle;
+
+            function closeColumnActions(restoreFocus) {
+                if (!activeToggle) {
+                    return;
+                }
+                var trigger = activeToggle;
+                activeToggle = null;
+                document.getElementById(trigger.getAttribute('aria-controls')).hidden = true;
+                trigger.setAttribute('aria-expanded', 'false');
+                if (restoreFocus) {
+                    trigger.focus();
+                }
+            }
+
+            document.addEventListener('focusin', function(e) {
+                if (activeToggle && !activeToggle.closest('.kanban-column').contains(e.target)) {
+                    closeColumnActions(false);
+                }
+            });
+
             function closeColumnModal() {
                 if (!columnModal) {
                     return;
@@ -1806,6 +2121,9 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                 columnModal.classList.remove('show');
                 columnModal.style.display = 'none';
                 columnModal.setAttribute('aria-hidden', 'true');
+                if (columnTrigger) {
+                    columnTrigger.focus();
+                }
                 document.body.classList.remove('modal-open');
             }
 
@@ -1827,16 +2145,36 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
             }
 
             document.addEventListener('click', function(e) {
+                var toggle = e.target.closest && e.target.closest('.kb-column-toggle');
+                var previous = activeToggle;
+                closeColumnActions(false);
+                if (toggle) {
+                    if (toggle !== previous) {
+                        activeToggle = toggle;
+                        var actions = document.getElementById(toggle.getAttribute('aria-controls'));
+                        var order = getColumnIds();
+                        var position = order.indexOf(Number(toggle.closest('.kanban-column').dataset.columnid));
+                        actions.querySelector('[data-direction="-1"]').disabled = position <= 0;
+                        actions.querySelector('[data-direction="1"]').disabled = position === order.length - 1;
+                        actions.hidden = false;
+                        toggle.setAttribute('aria-expanded', 'true');
+                    }
+                    return;
+                }
                 var addButton = e.target.closest && e.target.closest('.btn-add-column');
                 var editButton = e.target.closest && e.target.closest('.btn-edit-column');
                 var deleteButton = e.target.closest && e.target.closest('.btn-delete-column');
                 var moveButton = e.target.closest && e.target.closest('.btn-move-column');
 
                 if (addButton || editButton) {
+                    columnTrigger = addButton || previous;
                     openColumnModal(editButton ? editButton.dataset : {});
                     return;
                 }
 
+                if (previous && (deleteButton || moveButton)) {
+                    previous.focus();
+                }
                 if (deleteButton) {
                     if (!confirm(getString('confirmdeletecolumn', deleteButton.dataset.title))) {
                         return;
@@ -1859,6 +2197,15 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                     }
                     var moved = ids.splice(index, 1)[0];
                     ids.splice(target, 0, moved);
+                    // Older boards may store a review column which is now displayed as a queue.
+                    var original = moveButton.closest('.kanban-board').dataset.columnOrder;
+                    if (original) {
+                        var visible = new Set(ids);
+                        var next = 0;
+                        ids = original.split(',').map(Number).map(function(id) {
+                            return visible.has(id) ? ids[next++] : id;
+                        });
+                    }
                     columnRequest('mod_kanban_reorder_columns', {
                         kanbanid: parseInt(kanbanid),
                         columnids: ids
@@ -1915,6 +2262,7 @@ define(['core/ajax', 'core/notification', 'mod_kanban/memberwork_helpers'], func
                         ajax.call([{
                             methodname: 'mod_kanban_delete_card',
                             args: {
+                                expectedmodified: Number(btn.closest('.kanban-card').dataset.timemodifiedraw),
                                 cardid: parseInt(cardId),
                                 cmid: parseInt(cmid)
                             }

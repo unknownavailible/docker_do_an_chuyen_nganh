@@ -3,7 +3,14 @@
         <h2><i class="fa fa-columns" aria-hidden="true"></i>{{kanbanname}}</h2>
         {{#teamleader}}<span class="badge bg-primary"><i class="fa fa-star"></i> {{#str}}boardleader, mod_kanban{{/str}}</span>{{/teamleader}}
         <div class="kb-controls">
-            {{{groupmenu}}}
+            {{#showfilterscope}}
+            <div class="kb-filter-scope">
+                <strong>{{#str}}filterscope, mod_kanban{{/str}}</strong>
+                {{#currentgroupname}}{{currentgroupname}}{{/currentgroupname}}
+                {{^currentgroupname}}{{#str}}filterallgroups, mod_kanban{{/str}}{{/currentgroupname}}
+                {{{groupmenu}}}
+            </div>
+            {{/showfilterscope}}
             {{#boarddeadline}}<small class="text-muted"><i class="fa fa-clock-o"></i> {{#str}}boarddeadline, mod_kanban{{/str}} · {{boarddeadline}}</small>{{/boarddeadline}}
             {{#deadlineurl}}{{#can_manage}}<a href="{{deadlineurl}}" class="btn btn-sm btn-outline-primary"><i class="fa fa-calendar"></i> {{#str}}setboarddeadline, mod_kanban{{/str}}</a>{{/can_manage}}{{/deadlineurl}}
             {{#can_assign}}
@@ -14,22 +21,26 @@
         </div>
     </div>
     <nav class="kb-tabs" aria-label="{{kanbanname}}">
-        <a href="{{config.wwwroot}}/mod/kanban/view.php?id={{cmid}}" {{#boardactive}}aria-current="page"{{/boardactive}}>
+        <a href="{{taskboardurl}}" {{#boardactive}}aria-current="page"{{/boardactive}}>
             <i class="fa fa-columns" aria-hidden="true"></i> {{#str}}kb_board, mod_kanban{{/str}}
         </a>
+        {{#teamurl}}<a href="{{teamurl}}" {{#teamactive}}aria-current="page"{{/teamactive}}>
+            <i class="fa fa-users" aria-hidden="true"></i> {{teamtitle}}
+        </a>{{/teamurl}}
         {{#can_view_dashboard}}
         <a href="{{dashboard_url}}" {{#dashboardactive}}aria-current="page"{{/dashboardactive}}>
             <i class="fa fa-bar-chart" aria-hidden="true"></i> {{#str}}kb_dashboard, mod_kanban{{/str}}
         </a>
         {{#teacher_dashboard_url}}<a href="{{teacher_dashboard_url}}"><i class="fa fa-university" aria-hidden="true"></i> {{#str}}teacher_overview, mod_kanban{{/str}}</a>{{/teacher_dashboard_url}}
         {{/can_view_dashboard}}
-        {{#teamurl}}<a href="{{teamurl}}" {{#teamactive}}aria-current="page"{{/teamactive}}>
-            <i class="fa fa-users" aria-hidden="true"></i> {{teamtitle}}
-        </a>{{/teamurl}}
+        <a href="{{config.wwwroot}}/my/courses.php"><i class="fa fa-graduation-cap" aria-hidden="true"></i>
+            {{#str}}courseindexlink, mod_kanban{{/str}}
+        </a>
     </nav>
     <nav class="kb-rail" aria-label="{{#str}}kb_board, mod_kanban{{/str}}">
-        <i class="fa fa-graduation-cap" aria-hidden="true"></i>
-        <a href="{{config.wwwroot}}/mod/kanban/view.php?id={{cmid}}" title="{{#str}}kb_board, mod_kanban{{/str}}" {{#boardactive}}aria-current="page"{{/boardactive}}><i class="fa fa-columns"></i></a>
+        <a href="{{config.wwwroot}}/my/courses.php" aria-label="{{#str}}courseindexlink, mod_kanban{{/str}}"
+                title="{{#str}}courseindexlink, mod_kanban{{/str}}"><i class="fa fa-graduation-cap" aria-hidden="true"></i></a>
+        <a href="{{taskboardurl}}" title="{{#str}}kb_board, mod_kanban{{/str}}" {{#boardactive}}aria-current="page"{{/boardactive}}><i class="fa fa-columns"></i></a>
         {{#can_view_dashboard}}
         <a href="{{dashboard_url}}" title="{{#str}}kb_dashboard, mod_kanban{{/str}}" {{#dashboardactive}}aria-current="page"{{/dashboardactive}}><i class="fa fa-bar-chart"></i></a>
         <a href="{{dashboard_url}}#kb-members" title="{{#str}}dashboard_member_title, mod_kanban{{/str}}"><i class="fa fa-address-book"></i></a>

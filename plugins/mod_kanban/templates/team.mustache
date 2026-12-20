@@ -6,7 +6,7 @@
         {{#groups}}<a class="btn btn-sm {{#selected}}btn-primary{{/selected}}{{^selected}}btn-outline-primary{{/selected}}" href="{{url}}">{{name}}</a>{{/groups}}
     </div>
     {{#cancreate}}
-        <details class="mb-3">
+        <details class="mb-3" {{#setupcreate}}open{{/setupcreate}}>
             <summary class="btn btn-sm btn-outline-primary"><i class="fa fa-plus"></i> {{#str}}teamcreate, mod_kanban{{/str}}</summary>
             <form method="post" class="mt-2" action="{{config.wwwroot}}/mod/kanban/team.php">
                 <input type="hidden" name="id" value="{{id}}">
@@ -18,10 +18,38 @@
                 <button class="btn btn-primary btn-sm" type="submit">{{#str}}teamcreate, mod_kanban{{/str}}</button>
             </form>
         </details>
+        {{#hasexisting}}
+        <details class="mb-3">
+            <summary>{{#str}}g1existing, mod_kanban{{/str}}</summary>
+            <form method="post" action="{{config.wwwroot}}/mod/kanban/team.php">
+                <input type="hidden" name="id" value="{{id}}">
+                <input type="hidden" name="sesskey" value="{{sesskey}}">
+                <input type="hidden" name="useexisting" value="1">
+                <p>{{#str}}g1scope, mod_kanban{{/str}}</p>
+                <label for="kb-existing">{{#str}}groupname, group{{/str}}</label>
+                <select class="form-select mb-2" id="kb-existing" name="existinggroup" required>
+                    <option value="">—</option>
+                    {{#existing}}<option value="{{gid}}">{{name}}</option>{{/existing}}
+                </select>
+                <button type="submit" class="btn btn-outline-primary">{{#str}}g1existing, mod_kanban{{/str}}</button>
+            </form>
+        </details>
+        {{/hasexisting}}
     {{/cancreate}}
+    {{#stage}}
+        <div class="border rounded p-3 mb-3 text-break">
+            <strong>{{#str}}g1stage, mod_kanban{{/str}} · {{stage}}</strong>
+            <div>{{#str}}kb_done, mod_kanban{{/str}} · {{progress}}</div>
+            {{#profiledue}}<div>{{#str}}scheduledue, mod_kanban{{/str}} · {{profiledue}}</div>{{/profiledue}}
+            {{#topic}}<h3 class="h5 mt-2">{{topic}}</h3>{{/topic}}
+            {{#summary}}<p style="white-space:pre-line">{{summary}}</p>{{/summary}}
+            {{#sealed}}<strong>{{#str}}g1closed, mod_kanban{{/str}}</strong>{{/sealed}}
+        </div>
+    {{/stage}}
+    {{#externalgroup}}<p>{{#str}}g1external, mod_kanban{{/str}}</p>{{/externalgroup}}
     {{#managed}}<p class="small text-muted">{{#str}}teamsynchint, mod_kanban{{/str}}</p>{{/managed}}
-    {{#locked}}<p class="alert alert-warning">{{#str}}boardclosed, mod_kanban{{/str}}</p>{{/locked}}
-    {{#choosegroup}}<p>{{#str}}teamchoosegroup, mod_kanban{{/str}}</p>{{/choosegroup}}
+    {{#locked}}<p class="alert alert-warning">{{#str}}registrationclosed, mod_kanban{{/str}}</p>{{/locked}}
+    {{#choosegroup}}<p>{{#nogroups}}{{#str}}g1none, mod_kanban{{/str}}{{/nogroups}}{{^nogroups}}{{#str}}teamchoosegroup, mod_kanban{{/str}}{{/nogroups}}</p>{{/choosegroup}}
     {{#readonly}}
         {{#count}}<div class="mb-2 text-muted">{{#str}}teamsize, mod_kanban{{/str}} · {{count}}{{#limited}} / {{limit}}{{/limited}}</div>{{/count}}
         <ul class="list-group list-group-flush">
@@ -33,7 +61,7 @@
             </li>
             {{/people}}
         </ul>
-        {{^count}}<p class="alert alert-info">{{#str}}noteam, mod_kanban{{/str}}</p>{{/count}}
+        {{^count}}<p class="alert alert-info">{{#str}}noteam, mod_kanban{{/str}} {{#str}}g1contact, mod_kanban{{/str}}</p>{{/count}}
     {{/readonly}}
     {{^readonly}}
     <form method="post" action="{{config.wwwroot}}/mod/kanban/team.php">
@@ -42,12 +70,36 @@
         <input type="hidden" name="sesskey" value="{{sesskey}}">
         {{#deadline}}
             <input type="hidden" name="mode" value="deadline">
-            <label for="board-deadline">{{#str}}boarddeadline, mod_kanban{{/str}} ({{zone}})</label>
-            <input class="form-control" id="board-deadline" type="datetime-local" name="deadline" value="{{time}}">
-            <p class="small text-muted mt-2">{{#str}}boardtimehint, mod_kanban{{/str}}</p>
+            <input type="hidden" name="version" value="{{version}}">
+            <p class="text-muted">{{#str}}schedulehint, mod_kanban{{/str}} · {{zone}}</p>
+            <div class="row">
+                {{#dates}}
+                <div class="col-md-4 mb-3">
+                    <label for="board-{{name}}">{{label}}</label>
+                    <input class="form-control" id="board-{{name}}" type="datetime-local" name="{{name}}" value="{{value}}">
+                </div>
+                {{/dates}}
+            </div>
+            {{#options}}
+            <label class="d-block"><input type="checkbox" name="{{name}}" value="1" {{#checked}}checked{{/checked}}> {{label}}</label>
+            {{/options}}
         {{/deadline}}
         {{^deadline}}{{^choosegroup}}
-            <p>{{#teacher}}{{#str}}teamhint, mod_kanban{{/str}}{{/teacher}}{{^teacher}}{{#str}}teamroster, mod_kanban{{/str}}{{/teacher}}</p>
+            <input type="hidden" name="version" value="{{version}}">
+            {{#teacher}}
+            <label class="d-block">{{#str}}g1topic, mod_kanban{{/str}}
+                <input name="topic" class="form-control" maxlength="255" value="{{topic}}">
+            </label>
+            <label class="d-block">{{#str}}g1summary, mod_kanban{{/str}}
+                <textarea name="summary" class="form-control" maxlength="2000" rows="3">{{summary}}</textarea>
+            </label>
+            <label>{{#str}}g1minimum, mod_kanban{{/str}}
+                <input name="minimum" type="number" class="form-control" min="0" required value="{{minimum}}">
+            </label>
+            <label class="d-block mb-3"><input name="sealed" type="checkbox" value="1" {{#sealed}}checked{{/sealed}}>
+                {{#str}}g1sealed, mod_kanban{{/str}}</label>
+            {{/teacher}}
+            <p>{{#teacher}}{{#str}}teamhint, mod_kanban{{/str}}{{/teacher}}{{^teacher}}{{^externalgroup}}{{#str}}teamroster, mod_kanban{{/str}}{{/externalgroup}}{{/teacher}}</p>
             <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
                 <strong>{{#str}}teamsize, mod_kanban{{/str}} · <span id="kb-team-count">{{count}}</span>{{#limited}} / {{limit}}{{/limited}}</strong>
                 {{#teacher}}
@@ -93,5 +145,63 @@
             <a href="{{back}}" class="btn btn-outline-secondary">{{#str}}back, core{{/str}}</a>
         </div>
     </form>
+    {{#cantransfer}}
+    <details class="mt-4">
+        <summary>{{#str}}g1transfer, mod_kanban{{/str}}</summary>
+        <form method="post" action="{{config.wwwroot}}/mod/kanban/team.php">
+            <input type="hidden" name="id" value="{{id}}">
+            <input type="hidden" name="sesskey" value="{{sesskey}}">
+            <input type="hidden" name="groupid" value="{{groupid}}">
+            <input type="hidden" name="version" value="{{version}}">
+            <input type="hidden" name="transfer" value="1">
+            <p>{{#str}}g1explain, mod_kanban{{/str}}</p>
+            <label class="d-block">{{#str}}teamstudent, mod_kanban{{/str}}
+                <select class="form-select" name="student" required>
+                    <option value="">—</option>
+                    {{#movable}}<option value="{{uid}}">{{name}}</option>{{/movable}}
+                </select>
+            </label>
+            <label class="d-block">{{#str}}g1to, mod_kanban{{/str}}
+                <select class="form-select" name="destination" required>
+                    <option value="">—</option>
+                    {{#destinations}}<option value="{{gid}}">{{name}}</option>{{/destinations}}
+                </select>
+            </label>
+            <label class="d-block">{{#str}}g1reason, mod_kanban{{/str}}
+                <textarea class="form-control" name="reason" maxlength="500" required></textarea>
+            </label>
+            <button type="submit" class="btn btn-primary">{{#str}}g1transfer, mod_kanban{{/str}}</button>
+        </form>
+    </details>
+    {{/cantransfer}}
+    {{#deadline}}{{#hasgroups}}
+    <form method="post" class="border-top mt-4 pt-3" action="{{config.wwwroot}}/mod/kanban/team.php">
+        <input type="hidden" name="id" value="{{id}}">
+        <input type="hidden" name="mode" value="deadline">
+        <input type="hidden" name="sesskey" value="{{sesskey}}">
+        <input type="hidden" name="version" value="{{version}}">
+        <input type="hidden" name="extend" value="1">
+        <h4>{{#str}}extendgroup, mod_kanban{{/str}} · {{zone}}</h4>
+        <label class="d-block">{{#str}}extensiontarget, mod_kanban{{/str}}
+            <select class="form-select" name="targetgroup" required>
+                <option value="">—</option>
+                {{#targets}}<option value="{{id}}">{{name}} · {{due}}</option>{{/targets}}
+            </select>
+        </label>
+        <div class="row">
+            <label class="col-md-6">{{#str}}scheduledue, mod_kanban{{/str}}
+                <input class="form-control" type="datetime-local" name="extensiondue" required>
+            </label>
+            <label class="col-md-6">{{#str}}scheduleclose, mod_kanban{{/str}}
+                <input class="form-control" type="datetime-local" name="extensionclose">
+            </label>
+        </div>
+        <label class="d-block">{{#str}}extensionreason, mod_kanban{{/str}}
+            <input class="form-control" name="reason" maxlength="500" required>
+        </label>
+        <button class="btn btn-primary my-2" type="submit">{{#str}}extendgroup, mod_kanban{{/str}}</button>
+        {{#extensions}}<p class="small">{{date}} · {{name}} → {{due}} · {{reason}}</p>{{/extensions}}
+    </form>
+    {{/hasgroups}}{{/deadline}}
     {{/readonly}}
 </section>

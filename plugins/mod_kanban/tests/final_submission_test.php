@@ -81,6 +81,10 @@ final class final_submission_test extends advanced_testcase {
         $context = context_module::instance($cm->id);
 
         $this->setUser($leader);
+        $this->assertFalse(kanban_can_submit_final_work($kanbanrecord, $cm, $group->id, $context));
+        $DB->insert_record('kanban_members', [
+            'kanbanid' => $kanban->id, 'groupid' => $group->id, 'userid' => $leader->id, 'student_role' => 'leader',
+        ]);
         $this->assertFalse(kanban_group_work_is_complete($kanban->id, $group->id));
         $this->assertTrue(kanban_can_submit_final_work($kanbanrecord, $cm, $group->id, $context));
         $this->setUser($member);
@@ -93,7 +97,7 @@ final class final_submission_test extends advanced_testcase {
         $this->assertTrue(kanban_can_submit_final_work($kanbanrecord, $cm, $group->id, $context));
 
         $this->setUser($teacher);
-        $this->assertTrue(kanban_can_submit_final_work($kanbanrecord, $cm, $group->id, $context));
+        $this->assertFalse(kanban_can_submit_final_work($kanbanrecord, $cm, $group->id, $context));
     }
 
     /**
@@ -200,5 +204,85 @@ final class final_submission_test extends advanced_testcase {
             $file = get_file_storage()->get_file($context->id, 'mod_kanban', 'final_submissions', 0, '/', $name);
             $this->assertSame($content, $file->get_content());
         }
+    }
+
+    /** A due-time review must not become an automatic pass, or move the receipt date. */
+    public function test_pending_receipt_and_group_extension(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course();
+        $group = $generator->create_group(['courseid' => $course->id]);
+        $other = $generator->create_group(['courseid' => $course->id]);
+        $board = $generator->create_module('kanban', ['course' => $course->id, 'groupmode' => SEPARATEGROUPS]);
+        $cm = get_coursemodule_from_instance('kanban', $board->id, $course->id, false, MUST_EXIST);
+        $schedule = \mod_kanban\local\project_schedule::class;
+        $work = \mod_kanban\local\final_work::class;
+        $due = strtotime('tomorrow 23:59 UTC');
+        $sent = $due - 10740;
+        $schedule::save($cm, ['due' => $due, 'close' => $due + 60, 'pending' => true]);
+        $board = $DB->get_record('kanban', ['id' => $board->id], '*', MUST_EXIST);
+        $config = $schedule::read($board);
+        $this->assertFalse($work::gate($board, $group->id, $config, $sent)['allowed']);
+        $columns = kanban_get_workflow_column_ids($board->id);
+        $id = $DB->insert_record('kanban_cards', [
+            'kanbanid' => $board->id, 'columnid' => $columns['inprogress'], 'groupid' => $group->id,
+            'creatorid' => 2, 'title' => 'Review', 'workflow_state' => 'review', 'submittedtime' => $sent,
+            'submission_url' => 'https://example.test/report', 'timecreated' => time(), 'timemodified' => time(),
+        ]);
+        kanban_log_card_change($id, 'created_required', 'Required');
+        $gate = $work::gate($board, $group->id, $config, $sent);
+        $this->assertTrue($gate['allowed']);
+        $this->assertTrue($gate['pending']);
+        $path = make_request_directory() . '/report.pdf';
+        file_put_contents($path, "%PDF-1.4\n%%EOF");
+        $this->assertTrue($work::valid_file('report.pdf', $path));
+        kanban_store_final_files(context_module::instance($cm->id), $group->id, [
+            ['name' => 'report.pdf', 'tmpname' => $path],
+        ], ['time' => $sent, 'pending' => true, 'required' => $gate['required']]);
+        $DB->set_field('kanban_cards', 'workflow_state', 'completed', ['id' => $id]);
+        $morning = $due + 28800;
+        $after = $work::gate($board, $group->id, $config, $morning);
+        $latest = kanban_final_file_rows($cm, $group->id)[0]['latest'];
+        $this->assertSame($sent, $latest['time']);
+        $this->assertSame('finalconfirmed', $work::status($after, $latest, true));
+        $this->assertTrue($after['closed']);
+        $schedule::save($cm, ['due' => $morning + 3600, 'close' => $morning + 7200],
+            $config['version'], $group->id, 'Revision');
+        $updated = $schedule::read($board);
+        $this->assertTrue($work::gate($board, $group->id, $updated, $morning)['allowed']);
+        $this->assertTrue($work::gate($board, $other->id, $updated, $morning)['closed']);
+    }
+
+    /** The actual latest team attempt decides the official status. */
+    public function test_official_assignment_requires_confirmed_team_submission(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $gen = $this->getDataGenerator();
+        $course = $gen->create_course();
+        $group = $gen->create_group(['courseid' => $course->id]);
+        $student = $gen->create_user();
+        $gen->enrol_user($student->id, $course->id, 'student');
+        groups_add_member($group->id, $student->id);
+        $assign = $gen->get_plugin_generator('mod_assign')->create_instance([
+            'course' => $course->id, 'teamsubmission' => 1, 'teamsubmissiongroupingid' => 0,
+        ]);
+        $board = $gen->create_module('kanban', [
+            'course' => $course->id, 'groupmode' => SEPARATEGROUPS, 'assignmentid' => $assign->id,
+        ]);
+        $cm = get_coursemodule_from_instance('kanban', $board->id, $course->id, false, MUST_EXIST);
+        \mod_kanban\local\project_schedule::save($cm, ['assignment' => true]);
+        $this->setUser($student);
+        $work = \mod_kanban\local\final_work::class;
+        $gate = ['due' => 0, 'close' => 0];
+        $this->assertSame('assignunconfirmed', $work::destination($board, $cm, $group->id, $gate)['status']);
+        $this->assertFalse($DB->record_exists('assign_submission', ['assignment' => $assign->id]));
+        $DB->insert_record('assign_submission', [
+            'assignment' => $assign->id, 'userid' => 0, 'groupid' => $group->id, 'latest' => 1,
+            'status' => 'submitted', 'attemptnumber' => 0, 'timecreated' => time(), 'timemodified' => time(),
+        ]);
+        $this->assertSame('assignconfirmed', $work::destination($board, $cm, $group->id, $gate)['status']);
     }
 }

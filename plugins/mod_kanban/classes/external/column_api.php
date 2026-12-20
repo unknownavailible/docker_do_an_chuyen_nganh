@@ -162,9 +162,14 @@ class column_api extends external_api {
         global $DB;
         $params = self::validate_parameters(self::delete_column_parameters(), compact('columnid', 'cmid'));
         [$cm, $kanban] = self::validate_context_and_kanban($params['cmid']);
+        $guard = new \mod_kanban\local\board_write($kanban->id);
         $column = $DB->get_record('kanban_columns', [
             'id' => $params['columnid'], 'kanbanid' => $kanban->id,
         ], '*', MUST_EXIST);
+        if (in_array((int)$column->id, kanban_get_workflow_column_ids($kanban->id), true) ||
+                in_array($column->statekey, ['notstarted', 'inprogress', 'review', 'completed'], true)) {
+            throw new moodle_exception('workflowcolumn', 'mod_kanban');
+        }
         if ($DB->record_exists('kanban_cards', ['columnid' => $column->id])) {
             throw new moodle_exception('errorcolumnnotempty', 'mod_kanban', '', $column->title);
         }

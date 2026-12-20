@@ -585,7 +585,12 @@ class behat_mod_kanban extends behat_base {
             $columnid,
             $columnid
         ));
-        if ($actualtitle !== $title) {
+        // Fixture keys remain the historical English labels stored in the database.
+        $expected = [
+            'To Do' => get_string('workflow_notstarted', 'mod_kanban'),
+            'In Progress' => get_string('workflow_inprogress', 'mod_kanban'),
+        ];
+        if ($actualtitle !== ($expected[$title] ?? $title)) {
             throw new ExpectationException(
                 "Kanban column {$title} is not visible on the board.",
                 $this->getSession()

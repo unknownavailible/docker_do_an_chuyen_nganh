@@ -83,7 +83,7 @@ final class board_groups {
     /**
      * Set up a dedicated grouping, retaining existing Moodle groups without editing them.
      */
-    public static function create($cm, string $name): int {
+    public static function create($cm, string $name, int $existing = 0): int {
         global $DB, $CFG;
         require_once($CFG->dirroot . '/group/lib.php');
         require_once($CFG->dirroot . '/course/lib.php');
@@ -101,8 +101,18 @@ final class board_groups {
         }
         try {
             $cm = get_coursemodule_from_id('kanban', $cm->id, $course->id, false, MUST_EXIST);
+            $guard = new board_write($cm->instance);
+            if (!$cm->groupingid && groups_get_activity_groupmode($cm) &&
+                    !has_capability('moodle/site:accessallgroups', $context)) {
+                throw new \moodle_exception('teamdenied', 'mod_kanban');
+            }
             $name = trim(clean_param($name, PARAM_TEXT));
-            if ($name === '' || \core_text::strlen($name) > 100 || groups_get_group_by_name($course->id, $name)) {
+            if ($existing) {
+                require_capability('moodle/site:accessallgroups', $context);
+                if (!isset(self::available($cm)[$existing])) {
+                    throw new \moodle_exception('teamdenied', 'mod_kanban');
+                }
+            } else if ($name === '' || \core_text::strlen($name) > 100 || groups_get_group_by_name($course->id, $name)) {
                 throw new \moodle_exception('teamnameinvalid', 'mod_kanban');
             }
             $transaction = $DB->start_delegated_transaction();
@@ -116,16 +126,37 @@ final class board_groups {
                     ]);
                     if (!$first) {
                         foreach (self::visible($cm) as $group) {
-                            groups_assign_grouping($grouping, $group->id);
+                            // Preserve explicit groupings and teams with data, never import a whole class by default.
+                            if ((int)$group->id !== $existing && ($cm->groupingid || self::in_use($cm, $group->id))) {
+                                if (groups_assign_grouping($grouping, $group->id) === false) {
+                                    throw new \moodle_exception('teamdenied', 'mod_kanban');
+                                }
+                            }
                         }
                     }
                     $DB->set_field('course_modules', 'groupingid', $grouping, ['id' => $cm->id]);
                 }
-                $id = groups_create_group((object)['courseid' => $course->id, 'name' => $name]);
-                groups_update_group((object)['id' => $id, 'courseid' => $course->id, 'name' => $name,
-                    'idnumber' => $key . '-' . $id]);
-                groups_assign_grouping($grouping, $id);
-                if ($first) {
+                if ($existing) {
+                    $id = $existing;
+                    if ($first && self::in_use($cm, 0)) {
+                        throw new \moodle_exception('g1legacy', 'mod_kanban');
+                    }
+                    $members = groups_get_members($id, 'u.id');
+                    if (array_diff_key($members, self::candidates((object)['groupingid' => $grouping], $id, $members))) {
+                        throw new \moodle_exception('g1overlap', 'mod_kanban');
+                    }
+                } else {
+                    $id = groups_create_group((object)['courseid' => $course->id, 'name' => $name]);
+                    if (!$id || groups_update_group((object)['id' => $id, 'courseid' => $course->id, 'name' => $name,
+                            'idnumber' => $key . '-' . $id]) === false) {
+                        throw new \moodle_exception('teamdenied', 'mod_kanban');
+                    }
+                }
+                if (groups_assign_grouping($grouping, $id) === false || !$DB->record_exists('groupings_groups',
+                        ['groupingid' => $grouping, 'groupid' => $id])) {
+                    throw new \moodle_exception('teamdenied', 'mod_kanban');
+                }
+                if ($first && !$existing) {
                     self::migrate_team($cm, $id, $context);
                 }
                 set_coursemodule_groupmode($cm->id, SEPARATEGROUPS);
@@ -141,6 +172,32 @@ final class board_groups {
         }
     }
 
+    /** Offer course-owned groups only, never another activity's managed team. */
+    public static function available($cm): array {
+        global $DB;
+        $groups = groups_get_all_groups($cm->course);
+        if ($cm->groupingid && $DB->record_exists('groupings', [
+                'id' => $cm->groupingid, 'idnumber' => 'kanban-cm-' . $cm->id])) {
+            $groups = array_diff_key($groups, self::visible($cm));
+        }
+        return array_filter($groups, static fn($g) => !preg_match('/^kanban-cm-\d+-\d+$/', (string)$g->idnumber));
+    }
+
+    private static function in_use($cm, int $group): bool {
+        global $DB;
+        $where = ['kanbanid' => $cm->instance, 'groupid' => $group];
+        foreach (['kanban_cards', 'kanban_members', 'kanban_team_limits'] as $table) {
+            if ($DB->record_exists($table, $where)) {
+                return true;
+            }
+        }
+        $profile = team_profile::read($cm->instance, $group);
+        $settings = project_schedule::read((object)['id' => $cm->instance]);
+        return $profile['version'] || isset($settings['extensions'][$group]) ||
+            $DB->record_exists('files', ['component' => 'mod_kanban', 'filearea' => 'final_submissions',
+                'contextid' => \context_module::instance($cm->id)->id, 'itemid' => $group]);
+    }
+
     /**
      * Move the former single team's records without changing card or attachment IDs.
      */
@@ -154,6 +211,10 @@ final class board_groups {
         }
         foreach (['kanban_cards', 'kanban_members', 'kanban_team_limits'] as $table) {
             $DB->set_field($table, 'groupid', $id, $scope);
+        }
+        $profile = team_profile::read($cm->instance, 0);
+        if ($profile['version']) {
+            team_profile::store($cm->instance, $id, $profile);
         }
         $fs = get_file_storage();
         foreach ($fs->get_area_files($context->id, 'mod_kanban', 'final_submissions', 0, 'id', false) as $file) {

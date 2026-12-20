@@ -111,9 +111,7 @@ foreach ($boardrecords as $board) {
         continue;
     }
 
-    if (!has_capability('moodle/site:accessallgroups', $modcontext)) {
-        $restrictedgroups[(int)$board->kanbanid] = kanban_get_user_group_ids($courseid, $USER->id);
-    }
+    $restrictedgroups[(int)$board->kanbanid] = array_keys(\mod_kanban\local\contribution\ledger::groups($cm));
     if (!isset($coursecontextdata[$courseid])) {
         $coursecontextdata[$courseid] = [
             'id' => $courseid,
@@ -165,8 +163,12 @@ if ($kanbanids) {
         'id, kanbanid, columnid, workflow_state, duedate, groupid'
     );
     foreach ($cards as $cardid => $card) {
+        if ($card->workflow_state === 'archived') {
+            unset($cards[$cardid]);
+            continue;
+        }
         $allowed = $restrictedgroups[(int)$card->kanbanid] ?? null;
-        if ($allowed !== null && (int)$card->groupid !== 0 && !in_array((int)$card->groupid, $allowed, true)) {
+        if ($allowed !== null && !in_array((int)$card->groupid, $allowed, true)) {
             unset($cards[$cardid]);
         }
     }

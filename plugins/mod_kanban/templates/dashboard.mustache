@@ -4,18 +4,30 @@
     {{/contributiontablesmissing}}
     <div class="kb-metrics">
         <div class="kb-panel"><i aria-hidden="true" class="fa fa-tasks"></i>
-            <div>{{#str}}kb_total, mod_kanban{{/str}}<strong>{{totalcards}}</strong></div><small></small>
+            <div>{{#str}}kb_total, mod_kanban{{/str}}<strong><a href="{{allurl}}">{{totalcards}}</a></strong></div><small></small>
         </div>
         <div class="kb-panel"><i aria-hidden="true" class="fa fa-check-circle-o"></i>
-            <div>{{#str}}kb_done, mod_kanban{{/str}}<strong>{{donecount}}</strong></div><small>{{progresspercent}}%</small>
+            <div>{{#str}}kb_done, mod_kanban{{/str}}<strong><a href="{{completedurl}}">{{donecount}}</a></strong></div><small>{{progresspercent}}%</small>
         </div>
         <div class="kb-panel"><i aria-hidden="true" class="fa fa-hourglass-half"></i>
-            <div>{{#str}}kb_review, mod_kanban{{/str}}<strong>{{reviewcount}}</strong></div><small></small>
+            <div>{{#str}}kb_review, mod_kanban{{/str}}<strong><a href="{{reviewurl}}">{{reviewcount}}</a></strong></div><small></small>
         </div>
         <div class="kb-panel"><i aria-hidden="true" class="fa fa-exclamation-triangle"></i>
-            <div>{{#str}}kb_late, mod_kanban{{/str}}<strong>{{overduecount}}</strong></div><small>{{#str}}dashboard_kpi_duesoon, mod_kanban{{/str}} · {{duesooncount}}</small>
+            <div>{{#str}}kb_late, mod_kanban{{/str}}<strong><a href="{{lateurl}}">{{overduecount}}</a></strong></div><small>{{#str}}dashboard_kpi_duesoon, mod_kanban{{/str}} · <a href="{{soonurl}}">{{duesooncount}}</a></small>
         </div>
     </div>
+    <div class="d-flex flex-wrap mb-3">
+        {{#focused}}<a class="mr-3" href="{{allurl}}">{{#str}}g4all, mod_kanban{{/str}}</a>{{/focused}}
+        <a class="mr-3" href="{{delayedurl}}">{{#str}}g4delayed, mod_kanban{{/str}} ({{delayed}})</a>
+        <a class="mr-3" href="{{leaderlessurl}}">{{#str}}g4leaderless, mod_kanban{{/str}} ({{leaderless}})</a>
+        {{#cancheck}}<a href="{{unsenturl}}">{{#str}}g4unsent, mod_kanban{{/str}} ({{unsent}})</a>{{/cancheck}}
+    </div>
+    {{#focused}}
+    <section id="kb-results" class="kb-panel mb-3">
+        <h3>{{#str}}g4results, mod_kanban{{/str}} ({{resultcount}})</h3>
+        <ul>{{#results}}<li><a href="{{url}}">{{name}}</a></li>{{/results}}</ul>
+    </section>
+    {{/focused}}
     <div class="kb-charts">
         <section class="kb-panel">
             <h3>{{#str}}kb_distribution, mod_kanban{{/str}}</h3>
@@ -24,7 +36,7 @@
                     <strong>{{totalcards}}</strong>
                 </div>
                 <div>{{#distribution}}
-                    <div class="kb-key" style="--tone:var(--{{key}})">{{label}} <b>{{count}}</b></div>
+                    <div class="kb-key" style="--tone:var(--{{key}})"><a href="{{url}}">{{label}} <b>{{count}}</b></a></div>
                 {{/distribution}}</div>
             </div>
         </section>
@@ -33,13 +45,16 @@
             <div class="kb-bars">
                 {{#grouphealth}}
                 <div class="kb-row">
-                    <span>{{name}}</span>
+                    <a href="{{groupurl}}">{{name}}</a>
                     <div class="kb-stack">{{#segments}}
                         <span style="flex:{{count}};background:var(--{{key}})" title="{{label}} · {{count}}">
                             <span class="sr-only">{{label}} · {{count}}</span>
                         </span>
                     {{/segments}}</div>
                     <b>{{chartpercent}}%</b>
+                </div>
+                <div class="mb-2"><a href="{{boardlink}}">{{healthlabel}} · {{receipt}}</a>
+                    {{#missing}}<span class="badge badge-warning">{{#str}}g4leaderless, mod_kanban{{/str}}</span>{{/missing}}
                 </div>
                 {{/grouphealth}}
                 {{^hasgrouphealth}}{{strings.nodata}}{{/hasgrouphealth}}
@@ -79,12 +94,12 @@
                         {{#memberrows}}
                                 <tr>
                                     <td class="fw-semibold">{{#avatar}}<img class="kb-avatar" src="{{avatar}}" alt="">{{/avatar}}{{name}}</td>
-                                    <td><span class="badge bg-secondary">{{total}}</span></td>
-                                    <td><span class="badge bg-success">{{done}}</span></td>
-                                    <td><span class="badge bg-info">{{review}}</span></td>
+                                    <td><span class="badge bg-secondary"><a href="{{allurl}}">{{total}}</a></span></td>
+                                    <td><span class="badge bg-success"><a href="{{completedurl}}">{{done}}</a></span></td>
+                                    <td><span class="badge bg-info"><a href="{{reviewurl}}">{{review}}</a></span></td>
                                     <td>
                                         <span class="badge {{overdueclass}}">
-                                            {{overdue}}
+                                            <a href="{{lateurl}}">{{overdue}}</a>
                                         </span>
                                     </td>
                                     <td>{{percent}}%</td>
@@ -100,16 +115,24 @@
             </div>
         </div>
     </div>
-    <div class="card shadow-sm border-0 mb-4">
-        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-            <h5 class="mb-0 fw-bold">{{strings.contributiontitle}}</h5><a class="btn btn-sm btn-outline-primary" href="{{csvurl}}">{{strings.exportcsv}}</a>
+    {{#reporturl}}
+    <section class="card mb-4">
+        <div class="card-header d-flex flex-wrap justify-content-between">
+            <h3>{{strings.contributiontitle}}</h3>
+            <a href="{{reporturl}}">{{#str}}g4report, mod_kanban{{/str}} · Excel / PDF</a>
+            <a href="{{csvurl}}">{{strings.exportcsv}}</a>
         </div>
-        <div class="card-body p-0"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
-            <thead class="table-light"><tr><th>{{strings.group}}</th><th>{{strings.thmember}}</th><th>Tỷ lệ GV điều chỉnh</th><th>{{strings.thtasks}}</th><th>Được chấp nhận/tổng phần việc</th><th>Đã nộp (gồm đã duyệt)</th><th>Cần bổ sung</th><th>{{strings.thlastactive}}</th></tr></thead>
-            <tbody>{{^hascontributionrows}}<tr><td colspan="8" class="text-center text-muted py-4">{{strings.nodata}}</td></tr>{{/hascontributionrows}}
-            {{#contributionrows}}<tr><td>{{group}}</td><td class="fw-semibold">{{name}} {{#warning}}<span class="badge bg-warning text-dark">{{warning}}</span>{{/warning}}</td><td>{{#hasadjusted}}{{percent}}%{{/hasadjusted}}{{^hasadjusted}}—{{/hasadjusted}}</td><td>{{cards}}</td><td>{{subtasks}}</td><td>{{submitted}}</td><td>{{needsrevision}}</td><td>{{lastactive}}</td></tr>{{/contributionrows}}</tbody>
-        </table></div></div>
-    </div>
+        <div class="table-responsive"><table class="table table-hover">
+            <thead><tr><th>{{#str}}g4group, mod_kanban{{/str}}</th><th>{{#str}}g4person, mod_kanban{{/str}}</th><th>{{#str}}g4earned, mod_kanban{{/str}}</th><th>{{#str}}g4share, mod_kanban{{/str}}</th><th>{{#str}}g4donecount, mod_kanban{{/str}}</th><th>{{#str}}g4sent, mod_kanban{{/str}}</th><th>{{#str}}g4revision, mod_kanban{{/str}}</th><th>{{#str}}g4returns, mod_kanban{{/str}}</th><th>{{#str}}g4latest, mod_kanban{{/str}}</th></tr></thead>
+            <tbody>{{#contributionrows}}
+                <tr><td>{{group}}</td><td><a href="{{personurl}}">{{name}}</a> {{warning}}</td><td>{{earned}}</td>
+                    <td>{{#hasadjusted}}{{percent}}%{{/hasadjusted}}{{^hasadjusted}}{{#str}}g4empty, mod_kanban{{/str}}{{/hasadjusted}}</td>
+                    <td>{{subtasks}}</td><td>{{submitted}}</td><td>{{needsrevision}}</td><td>{{revisions}}</td><td>{{lastactive}}</td>
+                </tr>
+            {{/contributionrows}}</tbody>
+        </table></div>
+    </section>
+    {{/reporturl}}
     <div class="kb-queues" id="kb-queues">
 
     <!-- Danh sách bài học viên đã gửi để giáo viên duyệt -->

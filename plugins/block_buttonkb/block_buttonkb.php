@@ -67,7 +67,7 @@ class block_buttonkb extends block_base {
      * @return stdClass
      */
     public function get_content() {
-        global $DB, $OUTPUT, $USER;
+        global $CFG, $OUTPUT, $USER;
 
         if (isset($this->content)) {
             return $this->content;
@@ -83,8 +83,11 @@ class block_buttonkb extends block_base {
 
         $courses = enrol_get_users_courses($USER->id, true, 'id, fullname', 'fullname ASC');
         $courseids = array_keys($courses);
-        $assignmentcount = $this->count_user_kanban_cards($courseids, $USER->id);
-        $deadlines = $this->get_upcoming_linked_deadlines($courseids);
+        if (!class_exists(\mod_kanban\local\contribution\ledger::class)) {
+            return $this->content;
+        }
+        require_once($CFG->dirroot . '/mod/kanban/lib.php');
+        [$assignmentcount, $tasks, $deadlines] = $this->personal_work($courses);
 
         $widgetid = 'buttonkb-' . (int)$this->instance->id;
         $this->page->requires->js_call_amd('block_buttonkb/button', 'init', [$widgetid]);
@@ -108,90 +111,92 @@ class block_buttonkb extends block_base {
         );
 
         $this->content->text = html_writer::div(
-            $button . $this->render_panel($widgetid, $assignmentcount, count($courseids), $deadlines),
+            $button . $this->render_panel($widgetid, $assignmentcount, count($courseids), $deadlines, $tasks),
             'buttonkb-widget',
             ['id' => $widgetid]
         );
         return $this->content;
     }
 
-    /**
-     * Count Kanban cards assigned to the user or visible to their course groups.
-     *
-     * @param int[] $courseids Enrolled course IDs.
-     * @param int $userid User ID.
-     * @return int
-     */
-    private function count_user_kanban_cards(array $courseids, $userid) {
-        global $DB;
-
-        if (empty($courseids)) {
-            return 0;
-        }
-
-        [$insql, $params] = $DB->get_in_or_equal($courseids, SQL_PARAMS_NAMED, 'course');
-        $params['groupuserid'] = (int)$userid;
-        $params['assigneeuserid'] = (int)$userid;
-        $params['legacyuserid'] = (int)$userid;
-
-        return (int)$DB->get_field_sql(
-            "SELECT COUNT(DISTINCT card.id)
-               FROM {kanban_cards} card
-               JOIN {kanban} kanban ON kanban.id = card.kanbanid
-          LEFT JOIN {kanban_card_assignees} assignee ON assignee.cardid = card.id
-          LEFT JOIN {groups_members} groupmember
-                 ON groupmember.groupid = card.groupid AND groupmember.userid = :groupuserid
-              WHERE kanban.course $insql
-                AND (card.groupid = 0 OR assignee.userid = :assigneeuserid
-                     OR card.assigned_to = :legacyuserid OR groupmember.userid IS NOT NULL)",
-            $params
-        );
-    }
-
-    /**
-     * Get the nearest upcoming due date from linked Moodle assignments per course.
-     *
-     * @param int[] $courseids Enrolled course IDs.
-     * @return array
-     */
-    private function get_upcoming_linked_deadlines(array $courseids) {
-        global $DB;
-
-        if (empty($courseids)) {
-            return [];
-        }
-
-        [$insql, $params] = $DB->get_in_or_equal($courseids, SQL_PARAMS_NAMED, 'course');
-        $params['now'] = time();
-        $records = $DB->get_records_sql(
-            "SELECT assignment.id, kanban.course, course.fullname AS coursename, assignment.name AS assignmentname,
-                    assignment.duedate
-               FROM {kanban} kanban
-               JOIN {assign} assignment ON assignment.id = kanban.assignmentid
-               JOIN {course} course ON course.id = kanban.course
-              WHERE kanban.course $insql
-                AND kanban.assignmentid > 0
-                AND assignment.course = kanban.course
-                AND assignment.duedate > :now
-           ORDER BY assignment.duedate ASC, kanban.course ASC",
-            $params
-        );
-
+    /** Resolve each activity in the current user's course, capability and grouping context. */
+    private function personal_work(array $courses): array {
+        global $DB, $USER;
+        $count = 0;
+        $tasks = '';
         $deadlines = [];
-        foreach ($records as $record) {
-            $courseid = (int)$record->course;
-            if (!isset($deadlines[$courseid])) {
-                $deadlines[$courseid] = [
-                    'courseid' => $courseid,
-                    'coursename' => format_string($record->coursename),
-                    'assignmentname' => format_string($record->assignmentname),
-                    'duedate' => (int)$record->duedate,
-                    'remaining' => format_time(max(0, (int)$record->duedate - time())),
-                ];
+        foreach ($courses as $course) {
+            $info = get_fast_modinfo($course->id);
+            foreach ($info->get_instances_of('kanban') as $cm) {
+                $context = context_module::instance($cm->id);
+                if (!$cm->uservisible || !has_capability('mod/kanban:view', $context) ||
+                        !has_capability('mod/kanban:updateprogress', $context) ||
+                        has_capability('mod/kanban:viewdashboard', $context)) {
+                    continue;
+                }
+                $board = $DB->get_record('kanban', ['id' => $cm->instance, 'course' => $course->id]);
+                if (!$board) {
+                    continue;
+                }
+                $data = \mod_kanban\local\contribution\ledger::load($cm, $board, 0, true, false, true);
+                if (!$data['groups']) {
+                    continue;
+                }
+                $linked = kanban_get_linked_assignment_info($board);
+                if (!empty($linked['cmid']) && $linked['duedate'] > time() &&
+                        $info->get_cm($linked['cmid'])->uservisible &&
+                        has_capability('mod/assign:view', context_module::instance($linked['cmid']))) {
+                    $deadlines[$linked['cmid']] = [
+                        'url' => $linked['url'], 'coursename' => format_string($course->fullname),
+                        'assignmentname' => $linked['name'], 'duedate' => $linked['duedate'],
+                        'remaining' => format_time($linked['duedate'] - time()),
+                    ];
+                }
+                foreach ($data['groups'] as $gid => $group) {
+                    $stat = $data['stats'][$gid][$USER->id] ?? [];
+                    $count += $stat['count'] ?? 0;
+                    $mine = $queue = '';
+                    foreach ($data['rows'] as $row) {
+                        if ($row['gid'] !== $gid || $row['done']) {
+                            continue;
+                        }
+                        $label = $row['status'];
+                        if ($row['urgency']) {
+                            $label .= ' · ' . get_string('g4' . $row['urgency'], 'mod_kanban');
+                        }
+                        if ($row['due']) {
+                            $label .= ' · ' . userdate($row['due']);
+                        }
+                        $item = html_writer::tag('li', html_writer::link($row['url'], s($row['title'])) .
+                            html_writer::div(s($label), 'small'));
+                        if ($row['queue']) {
+                            $queue .= $item;
+                        } else {
+                            $mine .= $item;
+                        }
+                    }
+                    if (!$stat && !$queue) {
+                        continue;
+                    }
+                    $path = !empty($board->contrib_show_students) ? 'report' : 'view';
+                    $link = new moodle_url('/mod/kanban/' . $path . '.php', ['id' => $cm->id, 'group' => $gid]);
+                    $heading = format_string($course->fullname) . ' · ' . format_string($board->name) . ' · ' . $group;
+                    $tasks .= html_writer::tag('h3', html_writer::link($link, $heading), ['class' => 'h6 mt-3']);
+                    if ($stat) {
+                        $tasks .= html_writer::div(get_string('g4completion', 'mod_kanban') . ' · ' .
+                            $stat['done'] . '/' . $stat['count'] . ' (' . $stat['completion'] . '%)');
+                    }
+                    if ($mine) {
+                        $tasks .= html_writer::tag('ul', $mine);
+                    }
+                    if ($queue) {
+                        $tasks .= html_writer::tag('strong', get_string('g4reviewer', 'mod_kanban')) .
+                            html_writer::tag('ul', $queue);
+                    }
+                }
             }
         }
-
-        return array_slice(array_values($deadlines), 0, 3);
+        usort($deadlines, static fn($a, $b) => $a['duedate'] <=> $b['duedate']);
+        return [$count, $tasks, array_slice($deadlines, 0, 3)];
     }
 
     /**
@@ -203,7 +208,7 @@ class block_buttonkb extends block_base {
      * @param array $deadlines Upcoming deadlines.
      * @return string
      */
-    private function render_panel($widgetid, $assignmentcount, $coursecount, array $deadlines) {
+    private function render_panel($widgetid, $assignmentcount, $coursecount, array $deadlines, string $tasks) {
         $stats = html_writer::div(
             html_writer::tag('span', get_string('total_assignments', 'block_buttonkb'), ['class' => 'buttonkb-stat-label']) .
             html_writer::tag('strong', (string)$assignmentcount, ['class' => 'buttonkb-stat-value']),
@@ -217,7 +222,7 @@ class block_buttonkb extends block_base {
 
         $items = '';
         foreach ($deadlines as $deadline) {
-            $courseurl = new moodle_url('/course/view.php', ['id' => $deadline['courseid']]);
+            $courseurl = $deadline['url'];
             $name = html_writer::tag('span', $deadline['coursename'], ['class' => 'buttonkb-course-name']);
             $assignment = html_writer::tag('span', $deadline['assignmentname'], ['class' => 'buttonkb-assignment-name']);
             $remaining = html_writer::tag(
@@ -266,6 +271,7 @@ class block_buttonkb extends block_base {
             'section',
             $header .
                 html_writer::div($stats, 'buttonkb-stats') .
+                html_writer::start_div('buttonkb-scroll') . html_writer::div($tasks, 'px-3') .
                 html_writer::tag(
                     'h3',
                     get_string('nearest_deadlines', 'block_buttonkb'),
@@ -273,7 +279,7 @@ class block_buttonkb extends block_base {
                         'class' => 'buttonkb-section-title',
                     ]
                 ) .
-                $deadlinecontent .
+                $deadlinecontent . html_writer::end_div() .
                 html_writer::div($coursebutton, 'buttonkb-panel-footer'),
             [
                 'id' => $widgetid . '-panel',

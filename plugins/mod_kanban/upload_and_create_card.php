@@ -56,22 +56,27 @@ foreach ($_FILES as $upload) {
 }
 
 try {
-    $result = \mod_kanban\external\card_api::create_card(
-        $kanbanid,
-        $columnid,
-        $cmid,
-        $title,
-        $description,
-        $duedate,
-        '',
-        $assignees,
-        0,
-        $taskurl
-    );
+    $request = compact('kanbanid', 'columnid', 'cmid', 'title', 'description', 'duedate', 'taskurl', 'assignees');
+    if (groups_get_activity_groupmode($cm) || optional_param('assignmentmode', '', PARAM_ALPHA)) {
+        $targets = required_param_array('targets', PARAM_ALPHANUM);
+        if (count($targets) !== required_param('targetcount', PARAM_INT)) {
+            throw new moodle_exception('assignchanged', 'mod_kanban');
+        }
+        $result = \mod_kanban\local\task_assignment::create(
+            $cm,
+            $request,
+            required_param('assignmentmode', PARAM_ALPHA),
+            $targets,
+            required_param('requestid', PARAM_ALPHANUM),
+            $_FILES
+        );
+    } else {
+        $result = \mod_kanban\external\card_api::create_from_request($request);
+        $result['files'] = kanban_save_card_attachments($result['cardid'], $cm, $_FILES);
+    }
 } catch (moodle_exception $e) {
     $message = $e->module === 'mod_kanban' ? $e->getMessage() : get_string('teamdenied', 'mod_kanban');
     echo json_encode(['status' => false, 'message' => $message]);
     exit;
 }
-$result['files'] = kanban_save_card_attachments($result['cardid'], $cm, $_FILES);
 echo json_encode($result);

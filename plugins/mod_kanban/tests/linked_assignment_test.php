@@ -81,6 +81,11 @@ final class linked_assignment_test extends advanced_testcase {
         ]);
 
         $this->setUser($teacher);
+        $unpublished = kanban_get_linked_assignment_progress($kanban, $kanbancm);
+        $this->assertEmpty(array_filter(array_column($unpublished['rows'], 'hasgrade')));
+        grade_update('mod/assign', $course->id, 'mod', 'assign', $assign->id, 0,
+            (object)['userid' => $student->id, 'rawgrade' => 85]);
+        grade_regrade_final_grades($course->id);
         $beforecount = $DB->count_records('assign_submission', ['assignment' => $assign->id]);
         $beforegradecount = $DB->count_records('assign_grades', ['assignment' => $assign->id]);
         $progress = kanban_get_linked_assignment_progress($kanban, $kanbancm);
@@ -101,6 +106,11 @@ final class linked_assignment_test extends advanced_testcase {
         );
         $this->assertFalse($rowsbyname[fullname($studentwithoutsubmission)]['hasgrade']);
 
+        $item = \grade_item::fetch(['itemmodule' => 'assign', 'iteminstance' => $assign->id, 'itemnumber' => 0]);
+        $item->set_hidden(1);
+        $hidden = kanban_get_linked_assignment_progress($kanban, $kanbancm);
+        $this->assertFalse($hidden['showgrades']);
+        $this->assertEmpty(array_filter(array_column($hidden['rows'], 'hasgrade')));
         $this->assertSame($beforecount, $DB->count_records('assign_submission', ['assignment' => $assign->id]));
         $this->assertSame($beforegradecount, $DB->count_records('assign_grades', ['assignment' => $assign->id]));
         $this->assertFalse($DB->record_exists('assign_submission', [

@@ -202,3 +202,14 @@
         min-height: 280px;
     }
 }
+
+.buttonkb-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+}
+
+.buttonkb-scroll ul {
+    padding-inline-start: 18px;
+}

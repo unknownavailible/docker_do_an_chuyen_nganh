@@ -1,0 +1,1 @@
+<?php require_once dirname(__DIR__,3)."/plugins/mod_kanban/lib.php";

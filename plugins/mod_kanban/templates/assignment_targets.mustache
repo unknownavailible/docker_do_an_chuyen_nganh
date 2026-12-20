@@ -1,0 +1,46 @@
+<fieldset class="mb-3" id="kb-targets">
+    <legend class="form-label fw-semibold fs-6">{{#str}}assignto, mod_kanban{{/str}}</legend>
+    <select id="kb-assign-mode" class="form-select mb-2" aria-label="{{#str}}assignto, mod_kanban{{/str}}">
+        <option value="people">{{#str}}assignpeople, mod_kanban{{/str}}</option>
+        <option value="whole">{{#str}}assignwhole, mod_kanban{{/str}}</option>
+        {{#bulk}}<option value="bulk">{{#str}}assignbulk, mod_kanban{{/str}}</option>{{/bulk}}
+    </select>
+    <div data-single>
+        <label for="kb-assign-group" class="form-label">{{#str}}assigngroup, mod_kanban{{/str}}</label>
+        <select id="kb-assign-group" class="form-select">
+            <option value="">{{#str}}assignchoose, mod_kanban{{/str}}</option>
+            {{#targets}}
+                <option value="{{id}}" data-version="{{version}}" data-leader="{{leader}}"
+                        {{#selected}}selected{{/selected}}>{{name}}</option>
+            {{/targets}}
+        </select>
+        <div aria-live="polite">
+            {{#targets}}
+                <div hidden data-summary="{{id}}" class="small mt-1">
+                    {{#str}}assignleader, mod_kanban{{/str}} <strong>{{leadername}}</strong> ·
+                    {{#str}}assignsize, mod_kanban{{/str}} <strong>{{count}}</strong>
+                </div>
+            {{/targets}}
+        </div>
+        {{^targets}}<p class="small mt-1">{{#str}}assignempty, mod_kanban{{/str}}</p>{{/targets}}
+    </div>
+    {{#bulk}}
+        <div data-bulk hidden>
+            <label class="d-block mb-2"><input type="checkbox" data-select-all> {{#str}}assignall, mod_kanban{{/str}}</label>
+            <div class="kanban-assignee-list border rounded p-2">
+                {{#targets}}
+                    <label class="d-flex align-items-start gap-2 py-1">
+                        <input type="checkbox" class="mt-1" value="{{id}}" data-version="{{version}}"
+                               {{^leader}}disabled{{/leader}}>
+                        <span class="text-break">{{name}}
+                            <small class="d-block text-muted">{{#str}}assignleader, mod_kanban{{/str}} {{leadername}}
+                                · {{#str}}assignsize, mod_kanban{{/str}} {{count}}</small>
+                        </span>
+                    </label>
+                {{/targets}}
+            </div>
+        </div>
+    {{/bulk}}
+    <div class="small mt-2 fw-semibold" data-preview role="status"></div>
+    <div class="small text-muted" data-cleared role="status"></div>
+</fieldset>

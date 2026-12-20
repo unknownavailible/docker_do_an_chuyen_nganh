@@ -63,4 +63,37 @@ class evidence_summary {
         $hasdata = (bool)($subtasks || $activities);
         return ['hasdata' => $hasdata, 'members' => $members];
     }
+
+    /** Each approved child is credited once to its original owner, never to its reviewer. */
+    public static function weights(array $work): array {
+        $earned = [];
+        $seen = [];
+        foreach ($work as $item) {
+            $item = (object)$item;
+            $uid = (int)$item->assigneeid;
+            if (!$uid || isset($seen[$item->id])) {
+                continue;
+            }
+            $seen[$item->id] = true;
+            $earned[$uid] ??= 0;
+            if ($item->status === 'accepted') {
+                $earned[$uid] += max(1, (int)$item->weight);
+            }
+        }
+        return ['earned' => $earned, 'total' => array_sum($earned)];
+    }
+
+    public static function share(int $weight, int $total): ?float {
+        return $total > 0 ? round(100 * $weight / $total, 2) : null;
+    }
+
+    public static function weight(int $value, int $previous = 1): int {
+        if (!$value) {
+            return $previous;
+        }
+        if (!in_array($value, [1, 2, 3, 5], true) && $value !== $previous) {
+            throw new \invalid_parameter_exception('Invalid weight');
+        }
+        return $value;
+    }
 }

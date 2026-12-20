@@ -67,25 +67,44 @@ $PAGE->set_context($context);
 $PAGE->requires->css(new moodle_url('/mod/kanban/styles.css', ['v' => '2026121800']));
 
 $requestedgroup = optional_param('group', 0, PARAM_INT);
-$canaccessallgroups = has_capability('moodle/site:accessallgroups', $context);
-$usergroups = array_keys(\mod_kanban\local\board_groups::visible($cm, $USER->id));
-$groupfilter = kanban_resolve_dashboard_group($requestedgroup, $usergroups, $canaccessallgroups);
-$hasexplicitgroupaccess = $canaccessallgroups || in_array($groupfilter, $usergroups);
-$assignmentprogress = kanban_get_linked_assignment_progress($kanban, $cm, $groupfilter);
-
-// 1. Truy vấn các công việc theo nhóm.
-$cardparams = ['kanbanid' => $kanban->id];
-if ($groupfilter > 0) {
-    $cardparams['groupid'] = $groupfilter;
-} else if (!$canaccessallgroups) {
-    $cardparams['groupid'] = -1;
+$scope = \mod_kanban\local\contribution\ledger::groups($cm);
+$groupfilter = $requestedgroup;
+if ($groupfilter && !isset($scope[$groupfilter])) {
+    throw new moodle_exception('teamdenied', 'mod_kanban');
 }
-$allcards = $DB->get_records('kanban_cards', $cardparams, 'sortorder ASC');
+if ($groupfilter) {
+    $scope = [$groupfilter => $scope[$groupfilter]];
+} else if (count($scope) === 1) {
+    $groupfilter = (int)array_key_first($scope);
+}
+$assignmentprogress = $scope && ($groupfilter || !groups_get_activity_groupmode($cm))
+    ? kanban_get_linked_assignment_progress($kanban, $cm, $groupfilter) : null;
+$allcards = [];
+if ($scope) {
+    [$inscope, $args] = $DB->get_in_or_equal(array_keys($scope));
+    $allcards = $DB->get_records_sql("SELECT * FROM {kanban_cards}
+        WHERE kanbanid = ? AND groupid $inscope AND workflow_state <> 'archived' ORDER BY sortorder",
+        array_merge([$kanban->id], $args));
+}
+$drill = static function (string $focus, int $group, int $member = -1) use ($cm): string {
+    return (new moodle_url('/mod/kanban/dashboard.php', [
+        'id' => $cm->id, 'group' => $group, 'focus' => $focus, 'member' => $member,
+    ], 'kb-results'))->out(false);
+};
+$focus = optional_param('focus', '', PARAM_ALPHA);
+$member = optional_param('member', -1, PARAM_INT);
+$results = [];
 $totalcards = count($allcards);
 
 // 2. Cột và cột Done (cột cuối cùng).
 $columns = $DB->get_records('kanban_columns', ['kanbanid' => $kanban->id], 'sortorder ASC');
 $donecolumn = end($columns);
+foreach ($columns as $candidate) {
+    if ($candidate->statekey === 'completed') {
+        $donecolumn = $candidate;
+        break;
+    }
+}
 $donecolumnid = $donecolumn ? (int)$donecolumn->id : 0;
 
 $now = time();
@@ -116,10 +135,9 @@ if ($cardids && $hascontributiontables) {
 
 foreach ($allcards as $card) {
     $workflowstate = $card->workflow_state ?? '';
-    // Only teacher-approved work is complete. Column fallback supports pre-upgrade records.
-    $isdone = $workflowstate === 'completed' ||
-        ($workflowstate === '' && $donecolumnid && (int)$card->columnid === $donecolumnid);
-    $isreview = $workflowstate === 'review';
+    if ($workflowstate === 'revision') {
+        $workflowstate = 'inprogress';
+    }
     if (isset($columncounts[$card->columnid])) {
         $columncounts[$card->columnid]['count']++;
     }
@@ -134,6 +152,8 @@ foreach ($allcards as $card) {
             $chartstate = 'notstarted';
         }
     }
+    $isdone = $chartstate === 'completed';
+    $isreview = $chartstate === 'review';
     $workflowcounts[$chartstate]++;
     $chartstates[$card->id] = $chartstate;
     if ($isdone) {
@@ -158,6 +178,12 @@ foreach ($allcards as $card) {
     }
     if (empty($assigneeids)) {
         $assigneeids = [0];
+    }
+    $urgency = \mod_kanban\local\contribution\ledger::due_state($chartstate, (int)$card->duedate, $now);
+    if ($focus && ($focus === 'all' || $focus === $chartstate || $focus === $urgency) &&
+            ($member === -1 || in_array($member, $assigneeids))) {
+        $results[] = ['name' => $scope[$card->groupid] . ' · ' . $card->title,
+            'url' => \mod_kanban\local\contribution\ledger::link($cm->id, $card->groupid, $card->id)];
     }
     foreach ($assigneeids as $uid) {
         $uid = (int)$uid;
@@ -209,71 +235,14 @@ foreach ($allcards as $card) {
     $groupcards[(int)$card->groupid][] = $card;
 }
 $grouphealth = [];
-$membercontrib = [];
-if ($cardids && $hascontributiontables) {
-    [$in, $p] = $DB->get_in_or_equal($cardids, SQL_PARAMS_NAMED, 'contribcard');
-    $subtasksbycard = [];
-    $historybycard = [];
-    foreach ($DB->get_records_select('kanban_card_subtasks', "cardid $in", $p) as $row) {
-        $subtasksbycard[(int)$row->cardid][] = $row;
-    }
-    foreach ($DB->get_records_select('kanban_card_history', "cardid $in", $p) as $row) {
-        $historybycard[(int)$row->cardid][] = $row;
-    }
-    $adjustmentsbycard = [];
-    foreach ($DB->get_records_select('kanban_contrib_adjust', "cardid $in", $p) as $row) {
-        $adjustmentsbycard[(int)$row->cardid][(int)$row->userid] = $row;
-    }
-    foreach ($allcards as $card) {
-        // Contribution evidence is scoped to every member of the card's group,
-        // even when the parent card is assigned to a single group representative.
-        $uids = kanban_get_card_member_ids($card);
-        if (!$uids) {
-            continue;
-        }
-        foreach ($uids as $uid) {
-            if (!isset($membercontrib[$card->groupid][$uid])) {
-                $membercontrib[$card->groupid][$uid] = [
-                    'score' => 0.0, 'manualcards' => 0, 'cards' => 0,
-                    'subtasks' => 0, 'accepted' => 0, 'submitted' => 0, 'revision' => 0,
-                    'revisions' => 0, 'lastactive' => 0,
-                ];
-            }
-            $membercontrib[$card->groupid][$uid]['cards']++;
-            if (isset($adjustmentsbycard[(int)$card->id][$uid])) {
-                $membercontrib[$card->groupid][$uid]['score'] += (float)$adjustmentsbycard[(int)$card->id][$uid]->percent;
-                $membercontrib[$card->groupid][$uid]['manualcards']++;
-            }
-        }
-        foreach (($subtasksbycard[(int)$card->id] ?? []) as $work) {
-            $uid = (int)$work->assigneeid;
-            if ($uid && isset($membercontrib[$card->groupid][$uid])) {
-                $membercontrib[$card->groupid][$uid]['subtasks']++;
-                if ($work->status === 'accepted') {
-                    $membercontrib[$card->groupid][$uid]['accepted']++;
-                }
-                if (in_array($work->status, ['submitted', 'revision', 'accepted'], true) || !empty($work->submittedtime)) {
-                    $membercontrib[$card->groupid][$uid]['submitted']++;
-                }
-                if ($work->status === 'revision') {
-                    $membercontrib[$card->groupid][$uid]['revision']++;
-                }
-            }
-        }
-        foreach (($historybycard[(int)$card->id] ?? []) as $event) {
-            if (isset($membercontrib[$card->groupid][$event->userid])) {
-                if ($event->action === 'revision' || $event->action === 'memberwork_revision') {
-                    $membercontrib[$card->groupid][$event->userid]['revisions']++;
-                }
-                $membercontrib[$card->groupid][$event->userid]['lastactive'] = max(
-                    $membercontrib[$card->groupid][$event->userid]['lastactive'],
-                    (int)$event->timecreated
-                );
-            }
-        }
-    }
+$schedule = \mod_kanban\local\project_schedule::read($kanban);
+$receipts = [];
+$cancheck = $hascontributiontables && has_capability('mod/kanban:managecards', $context);
+if ($cancheck && !$schedule['assignment'] && $scope) {
+    $receipts = array_column(kanban_final_file_rows($cm, $groupfilter), null, 'groupid');
 }
-$groupsrecords = \mod_kanban\local\board_groups::visible($cm, 0);
+$groupcards += array_fill_keys(array_keys($scope), []);
+$counters = ['delayed' => 0, 'leaderless' => 0, 'unsent' => 0];
 $silentdays = max(1, (int)($kanban->contrib_silent_days ?? 7));
 foreach ($groupcards as $gid => $groupcardslist) {
     $grouptotal = count($groupcardslist);
@@ -291,7 +260,7 @@ foreach ($groupcards as $gid => $groupcardslist) {
         if ($chartstates[$gc->id] === 'review') {
             $groupreview++;
         }
-        if (!empty($gc->duedate) && (int)$gc->duedate < $now && $chartstates[$gc->id] !== 'completed') {
+        if (!empty($gc->duedate) && (int)$gc->duedate < $now && !in_array($chartstates[$gc->id], ['completed', 'review'], true)) {
             $groupoverdue++;
         }
         if (!empty($gc->timecreated)) {
@@ -306,14 +275,36 @@ foreach ($groupcards as $gid => $groupcardslist) {
         ? max(0, min(100, (int)round(100 * ($now - $earliest) / ($latest - $earliest)))) : 0;
     $delta = $elapsed - $progress;
     $state = ($groupoverdue || $delta > 25) ? 'late' : ($delta > 10 ? 'risk' : 'ok');
-    if (!empty($membercontrib[$gid])) {
-        foreach ($membercontrib[$gid] as &$memberstat) {
-            $memberstat['silent'] = empty($memberstat['lastactive']) || $memberstat['lastactive'] < ($now - $silentdays * DAYSECS);
+    $missing = $gid && !\mod_kanban\local\task_policy::leader($cm, (object)['groupid' => $gid]);
+    $status = '';
+    $boardlink = (new moodle_url('/mod/kanban/view.php', ['id' => $cm->id, 'group' => $gid]))->out(false);
+    if ($cancheck) {
+        $receipt = $receipts[$gid] ?? [];
+        if ($schedule['assignment'] || $receipt) {
+            $gate = \mod_kanban\local\final_work::gate($kanban, $gid, $schedule, $now);
+            if ($schedule['assignment']) {
+                $dest = \mod_kanban\local\final_work::destination($kanban, $cm, $gid, $gate);
+                $status = $dest['status'] ?? $dest['issue'];
+            } else {
+                $status = \mod_kanban\local\final_work::status($gate, $receipt['latest'] ?? [], !empty($receipt['files']));
+            }
+        } else {
+            $status = 'final_group_pending';
         }
-        unset($memberstat);
+    }
+    $flags = ['delayed' => $state === 'late', 'leaderless' => $missing,
+        'unsent' => in_array($status, ['final_group_pending', 'assignunconfirmed'], true)];
+    foreach ($flags as $key => $flag) {
+        if ($flag) {
+            $counters[$key]++;
+            if ($focus === $key) {
+                $results[] = ['name' => $scope[$gid], 'url' => $boardlink];
+            }
+        }
     }
     $grouphealth[] = [
-        'name' => $groupsrecords[$gid]->name ?? get_string('dashboard_unassigned', 'mod_kanban'),
+        'name' => $scope[$gid], 'missing' => $missing, 'boardlink' => $boardlink,
+        'groupurl' => $drill('all', $gid), 'receipt' => $status ? get_string($status, 'mod_kanban') : '',
         'progress' => $progress,
         'segments' => array_map(static function ($key) use ($segments) {
             return ['key' => $key, 'count' => $segments[$key],
@@ -333,10 +324,6 @@ $progresspercent = ($totalcards > 0) ? round(($donecount / $totalcards) * 100) :
 uasort($userstats, function ($a, $b) {
     return ($b['total'] - $a['total']);
 });
-$totalassignments = 0;
-foreach ($userstats as $stat) {
-    $totalassignments += $stat['total'];
-}
 
 // 3. Biểu đồ Moodle core (tự ẩn nếu core chưa hỗ trợ).
 $columnchart = null;
@@ -377,7 +364,7 @@ $distribution = [];
 $end = 0;
 foreach ($workflowcounts as $key => $count) {
     $end += $count;
-    $distribution[] = ['key' => $key, 'count' => $count, 'label' => get_string('workflow_' . $key, 'mod_kanban'),
+    $distribution[] = ['url' => $drill($key, $groupfilter), 'key' => $key, 'count' => $count, 'label' => get_string('workflow_' . $key, 'mod_kanban'),
         'end' => round(100 * $end / max(1, $totalcards), 4)];
 }
 
@@ -413,7 +400,7 @@ if ($assignmentprogress) {
         $assignmentcontext['rows'][] = [
             'name' => $row['name'],
             'status' => $row['status'],
-            'grade' => $row['hasgrade'] ? $row['grade'] : get_string('assignment_not_graded', 'mod_kanban'),
+            'grade' => $row['hasgrade'] ? $row['grade'] : get_string('g4unavailable', 'mod_kanban'),
             'url' => $row['url'],
         ];
     }
@@ -472,8 +459,11 @@ foreach ($reviewlist as $card) {
 }
 
 $memberrows = [];
-foreach ($userstats as $stat) {
-    $stat['percent'] = $totalassignments > 0 ? round(($stat['total'] / $totalassignments) * 100) : 0;
+foreach ($userstats as $uid => $stat) {
+    foreach (['all', 'completed', 'review', 'late'] as $key) {
+        $stat[$key . 'url'] = $drill($key, $groupfilter, (int)$uid);
+    }
+    $stat['percent'] = $stat['total'] ? round(100 * $stat['done'] / $stat['total']) : 0;
     $stat['overdueclass'] = $stat['overdue'] > 0 ? 'bg-danger' : 'bg-light text-dark';
     $memberrows[] = $stat;
 }
@@ -483,7 +473,7 @@ foreach ($overduelist as $card) {
     $column = $columns[$card->columnid] ?? null;
     $warningrows[] = [
         'title' => format_string($card->title),
-        'status' => $column ? format_string($column->title) : '-',
+        'status' => $column ? kanban_column_label($column) : '-',
         'assignees' => kanban_get_card_assignee_names($card->id),
         'date' => userdate($card->duedate, '%d/%m/%Y %H:%M'),
         'overdue' => (int)$card->duedate < $now,
@@ -491,42 +481,31 @@ foreach ($overduelist as $card) {
 }
 
 $contributionrows = [];
-foreach ($membercontrib as $gid => $statsbyuser) {
-    if (
-        (!$canaccessallgroups && !$hasexplicitgroupaccess) ||
-        (!$canaccessallgroups && (int)$gid !== $groupfilter) ||
-        ($groupfilter > 0 && (int)$gid !== $groupfilter)
-    ) {
-        continue;
+$canreport = $scope && $hascontributiontables && has_capability('mod/kanban:viewcontribution', $context);
+$report = new moodle_url('/mod/kanban/report.php', ['id' => $cm->id, 'group' => $groupfilter]);
+if ($canreport) {
+    $data = \mod_kanban\local\contribution\ledger::load($cm, $kanban, $groupfilter);
+    foreach ($data['stats'] as $gid => $members) {
+        foreach ($members as $uid => $stat) {
+            $contributionrows[] = ['group' => $scope[$gid], 'name' => $data['names'][$uid] ?? get_string('deleteduser'),
+                'personurl' => (new moodle_url($report, ['group' => $gid, 'person' => $uid]))->out(false),
+                'percent' => $stat['share'], 'hasadjusted' => $stat['share'] !== null,
+                'earned' => $stat['earned'], 'cards' => count($stat['cards']),
+                'subtasks' => $stat['done'] . '/' . $stat['count'], 'submitted' => $stat['submitted'],
+                'needsrevision' => $stat['revision'], 'revisions' => $stat['returns'],
+                'warning' => $stat['count'] && $stat['last'] < $now - $silentdays * DAYSECS
+                    ? get_string('g4silent', 'mod_kanban') : '',
+                'lastactive' => $stat['last'] ? userdate($stat['last']) : '—'];
+        }
     }
-    $sumscore = array_sum(array_column($statsbyuser, 'score'));
-    $uids = array_keys($statsbyuser);
-    if (!$uids) {
-        continue;
-    }
-    [$uin, $up] = $DB->get_in_or_equal($uids, SQL_PARAMS_NAMED, 'memberuid');
-    $users = $DB->get_records_select(
-        'user',
-        "id $uin",
-        $up,
-        '',
-        'id, firstname, lastname, firstnamephonetic, lastnamephonetic, middlename, alternatename'
-    );
-    foreach ($statsbyuser as $uid => $stat) {
-        $contributionrows[] = ['group' => $groupsrecords[$gid]->name ?? '',
-            'name' => isset($users[$uid]) ? fullname($users[$uid]) : get_string('unknownuser', 'moodle'),
-            'percent' => $sumscore > 0 ? round($stat['score'] * 100 / $sumscore, 1) : '',
-            'hasadjusted' => $stat['manualcards'] > 0,
-            'cards' => $stat['cards'], 'subtasks' => $stat['accepted'] . '/' . $stat['subtasks'],
-            'submitted' => $stat['submitted'], 'needsrevision' => $stat['revision'],
-            'manualcards' => $stat['manualcards'],
-            'revisions' => $stat['revisions'],
-            'warning' => ($stat['silent'] ?? false) ? 'Im lặng' : '',
-            'lastactive' => $stat['lastactive'] ? userdate($stat['lastactive'], get_string('strftimedate', 'langconfig')) : '—'];
-    }
+}
+$metrics = [];
+foreach (['all', 'completed', 'review', 'late', 'soon', 'delayed', 'leaderless', 'unsent'] as $key) {
+    $metrics[$key . 'url'] = $drill($key, $groupfilter);
 }
 if (optional_param('export', '', PARAM_ALPHA) === 'csv') {
     require_sesskey();
+    require_capability('mod/kanban:viewcontribution', $context);
     $filename = 'kanban-contribution-' . $kanban->id . '.csv';
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="' . $filename . '"');
@@ -534,7 +513,9 @@ if (optional_param('export', '', PARAM_ALPHA) === 'csv') {
     exit;
 }
 
-$templatecontext = [
+$templatecontext = $metrics + $counters + [
+    'reporturl' => $canreport ? $report->out(false) : '', 'cancheck' => $cancheck,
+    'focused' => (bool)$focus, 'results' => $results, 'resultcount' => count($results),
     'assignmentprogress' => !empty($assignmentprogress),
     'distribution' => $distribution,
     'donecount' => $donecount,
@@ -602,12 +583,12 @@ $templatecontext = [
         'noreview' => get_string('dashboard_no_review', 'mod_kanban'),
         'opensubmission' => get_string('dashboard_open_submission', 'mod_kanban'),
         'reviewaction' => get_string('dashboard_review_action', 'mod_kanban'),
-        'membertitle' => get_string('dashboard_member_title', 'mod_kanban'),
+        'membertitle' => get_string('g4cards', 'mod_kanban'),
         'thtasks' => get_string('dashboard_th_tasks', 'mod_kanban'),
         'thdone' => get_string('dashboard_th_done', 'mod_kanban'),
         'threview' => get_string('dashboard_th_review', 'mod_kanban'),
         'thoverdue' => get_string('dashboard_th_overdue', 'mod_kanban'),
-        'thpercent' => get_string('dashboard_th_percent', 'mod_kanban'),
+        'thpercent' => get_string('g4completion', 'mod_kanban'),
         'thprogress' => get_string('dashboard_th_progress', 'mod_kanban'),
         'nodata' => get_string('dashboard_nodata', 'mod_kanban'),
         'overduetitle' => get_string('dashboard_overdue_title', 'mod_kanban'),
@@ -622,7 +603,7 @@ echo $OUTPUT->render_from_template('mod_kanban/navigation', \mod_kanban\local\bo
     'groupmenu' => groups_print_activity_menu($cm, $PAGE->url, true),
     'kanbanname' => format_string($kanban->name), 'cmid' => $cm->id, 'dashboardactive' => true,
     'teacher_dashboard_url' => (new moodle_url('/mod/kanban/teacher_dashboard.php'))->out(),
-    'can_view_dashboard' => true, 'dashboard_url' => (new moodle_url('/mod/kanban/dashboard.php', ['id' => $cm->id]))->out(),
+    'can_view_dashboard' => true,
 ]);
 echo html_writer::link(
     new moodle_url('/mod/kanban/dashboard.php', ['id' => $cm->id]),

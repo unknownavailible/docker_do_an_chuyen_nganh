@@ -1,6 +1,9 @@
 <div class="container-fluid px-0 mt-3 kanban-teacher-overview">
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
         <div>
+            <a href="{{config.wwwroot}}/my/courses.php" class="d-inline-block mb-2">
+                <i class="fa fa-arrow-left" aria-hidden="true"></i> {{#str}}courseindexlink, mod_kanban{{/str}}
+            </a>
             <h2 class="h4 mb-1">{{#str}}teacher_overview, mod_kanban{{/str}}</h2>
             <p class="text-muted mb-0">{{strings.description}}</p>
         </div>
@@ -27,12 +30,12 @@
                         <span class="text-muted">{{academicyear}}</span>
                     </div>
                     <div class="kanban-term-summary">
-                        <span>{{coursecount}} {{strings.courses}}</span>
-                        <span>{{boardcount}} {{strings.boards}}</span>
-                        <span>{{cards}} {{strings.cards}}</span>
-                        <span>{{completed}} {{strings.completed}}</span>
-                        <span>{{progress}}% {{strings.progress}}</span>
-                        <span>{{overdue}} {{strings.overdue}}</span>
+                        <details><summary>{{coursecount}} {{strings.courses}}</summary>{{#courses}}<div><a href="{{courseurl}}">{{name}}</a></div>{{/courses}}</details>
+                        <details><summary>{{boardcount}} {{strings.boards}}</summary>{{#courses}}<div><strong>{{name}}</strong>{{#boards}}<div><a href="{{dashboardurl}}&amp;focus=all#kb-results">{{name}}</a></div>{{/boards}}</div>{{/courses}}</details>
+                        <details><summary>{{cards}} {{strings.cards}}</summary>{{#courses}}<div><strong>{{name}}</strong>{{#boards}}<div><a href="{{dashboardurl}}&amp;focus=all#kb-results">{{name}} · {{cards}}</a></div>{{/boards}}</div>{{/courses}}</details>
+                        <details><summary>{{completed}} {{strings.completed}}</summary>{{#courses}}<div><strong>{{name}}</strong>{{#boards}}<div><a href="{{dashboardurl}}&amp;focus=completed#kb-results">{{name}} · {{completed}}</a></div>{{/boards}}</div>{{/courses}}</details>
+                        <details><summary>{{progress}}% {{strings.progress}}</summary>{{#courses}}<div><strong>{{name}}</strong>{{#boards}}<div><a href="{{dashboardurl}}&amp;focus=completed#kb-results">{{name}} · {{progress}}%</a></div>{{/boards}}</div>{{/courses}}</details>
+                        <details><summary>{{overdue}} {{strings.overdue}}</summary>{{#courses}}<div><strong>{{name}}</strong>{{#boards}}<div><a href="{{dashboardurl}}&amp;focus=late#kb-results">{{name}} · {{overdue}}</a></div>{{/boards}}</div>{{/courses}}</details>
                     </div>
                 </div>
                 <div class="card-body p-0">
@@ -44,11 +47,11 @@
                                     <span class="text-muted small ms-1">{{shortname}}</span>
                                 </div>
                                 <div class="kanban-term-course-stats">
-                                    <span>{{boardcount}} {{strings.boards}}</span>
-                                    <span>{{cards}} {{strings.cards}}</span>
-                                    <span>{{completed}} {{strings.completed}}</span>
-                                    <span>{{progress}}% {{strings.progress}}</span>
-                                    <span>{{overdue}} {{strings.overdue}}</span>
+                                    <details><summary>{{boardcount}} {{strings.boards}}</summary>{{#boards}}<div><a href="{{dashboardurl}}&amp;focus=all#kb-results">{{name}}</a></div>{{/boards}}</details>
+                                    <details><summary>{{cards}} {{strings.cards}}</summary>{{#boards}}<div><a href="{{dashboardurl}}&amp;focus=all#kb-results">{{name}} · {{cards}}</a></div>{{/boards}}</details>
+                                    <details><summary>{{completed}} {{strings.completed}}</summary>{{#boards}}<div><a href="{{dashboardurl}}&amp;focus=completed#kb-results">{{name}} · {{completed}}</a></div>{{/boards}}</details>
+                                    <details><summary>{{progress}}% {{strings.progress}}</summary>{{#boards}}<div><a href="{{dashboardurl}}&amp;focus=completed#kb-results">{{name}} · {{progress}}%</a></div>{{/boards}}</details>
+                                    <details><summary>{{overdue}} {{strings.overdue}}</summary>{{#boards}}<div><a href="{{dashboardurl}}&amp;focus=late#kb-results">{{name}} · {{overdue}}</a></div>{{/boards}}</details>
                                 </div>
                             </div>
                             {{#hasboards}}
@@ -56,7 +59,10 @@
                                     {{#boards}}
                                         <li>
                                             <a href="{{viewurl}}">{{name}}</a>
-                                            <span class="text-muted small">{{cards}} {{strings.cards}} · {{completed}} {{strings.completed}} · {{progress}}%</span>
+                                            <span class="text-muted small"><a href="{{dashboardurl}}&amp;focus=all#kb-results">{{cards}} {{strings.cards}}</a> ·
+                                    <a href="{{dashboardurl}}&amp;focus=completed#kb-results">{{completed}} {{strings.completed}} ({{progress}}%)</a> ·
+                                    <a href="{{dashboardurl}}&amp;focus=review#kb-results">{{review}} {{#str}}g4waiting, mod_kanban{{/str}}</a> ·
+                                    <a href="{{dashboardurl}}&amp;focus=late#kb-results">{{overdue}} {{strings.overdue}}</a></span>
                                             <a class="small" href="{{dashboardurl}}">{{strings.activityreport}}</a>
                                         </li>
                                     {{/boards}}
@@ -82,18 +88,21 @@
                                 <span class="text-muted small ms-1">{{shortname}}</span>
                             </div>
                             <div class="kanban-term-course-stats">
-                                <span>{{boardcount}} {{strings.boards}}</span>
-                                <span>{{cards}} {{strings.cards}}</span>
-                                <span>{{completed}} {{strings.completed}}</span>
-                                <span>{{progress}}% {{strings.progress}}</span>
-                                <span>{{overdue}} {{strings.overdue}}</span>
+                                <details><summary>{{boardcount}} {{strings.boards}}</summary>{{#boards}}<div><a href="{{dashboardurl}}&amp;focus=all#kb-results">{{name}}</a></div>{{/boards}}</details>
+                                <details><summary>{{cards}} {{strings.cards}}</summary>{{#boards}}<div><a href="{{dashboardurl}}&amp;focus=all#kb-results">{{name}} · {{cards}}</a></div>{{/boards}}</details>
+                                <details><summary>{{completed}} {{strings.completed}}</summary>{{#boards}}<div><a href="{{dashboardurl}}&amp;focus=completed#kb-results">{{name}} · {{completed}}</a></div>{{/boards}}</details>
+                                <details><summary>{{progress}}% {{strings.progress}}</summary>{{#boards}}<div><a href="{{dashboardurl}}&amp;focus=completed#kb-results">{{name}} · {{progress}}%</a></div>{{/boards}}</details>
+                                <details><summary>{{overdue}} {{strings.overdue}}</summary>{{#boards}}<div><a href="{{dashboardurl}}&amp;focus=late#kb-results">{{name}} · {{overdue}}</a></div>{{/boards}}</details>
                             </div>
                         </div>
                         <ul class="kanban-term-board-list">
                             {{#boards}}
                                 <li>
                                     <a href="{{viewurl}}">{{name}}</a>
-                                    <span class="text-muted small">{{cards}} {{strings.cards}} · {{completed}} {{strings.completed}} · {{progress}}%</span>
+                                    <span class="text-muted small"><a href="{{dashboardurl}}&amp;focus=all#kb-results">{{cards}} {{strings.cards}}</a> ·
+                                    <a href="{{dashboardurl}}&amp;focus=completed#kb-results">{{completed}} {{strings.completed}} ({{progress}}%)</a> ·
+                                    <a href="{{dashboardurl}}&amp;focus=review#kb-results">{{review}} {{#str}}g4waiting, mod_kanban{{/str}}</a> ·
+                                    <a href="{{dashboardurl}}&amp;focus=late#kb-results">{{overdue}} {{strings.overdue}}</a></span>
                                     <a class="small" href="{{dashboardurl}}">{{strings.activityreport}}</a>
                                 </li>
                             {{/boards}}

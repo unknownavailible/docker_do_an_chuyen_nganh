@@ -37,10 +37,11 @@ final class team_details {
         $limits = $DB->get_records_menu('kanban_team_limits', ['kanbanid' => $cm->instance], '', 'groupid,teamlimit');
         $stats = $DB->get_records_sql(
             "SELECT groupid, COUNT(*) AS total,
+                    SUM(CASE WHEN workflow_state = 'review' THEN 1 ELSE 0 END) AS waiting,
                     SUM(CASE WHEN workflow_state = 'completed' THEN 1 ELSE 0 END) AS done,
-                    SUM(CASE WHEN workflow_state <> 'completed' AND duedate > 0 AND duedate < ? THEN 1 ELSE 0 END) AS late
+                    SUM(CASE WHEN workflow_state NOT IN ('completed', 'review') AND duedate > 0 AND duedate < ? THEN 1 ELSE 0 END) AS late
                FROM {kanban_cards}
-              WHERE kanbanid = ?
+              WHERE kanbanid = ? AND workflow_state <> 'archived'
            GROUP BY groupid",
             [time(), $cm->instance]
         );
@@ -53,7 +54,7 @@ final class team_details {
                 'gid' => $id, 'name' => format_string($group->name), 'limit' => (int)($limits[$id] ?? 0),
                 'created' => userdate($group->timecreated), 'total' => $total, 'done' => $done,
                 'late' => (int)($stats[$id]->late ?? 0), 'percent' => $total ? round(100 * $done / $total) : 0,
-                'leadername' => '', 'count' => 0,
+                'waiting' => (int)($stats[$id]->waiting ?? 0), 'leadername' => '', 'count' => 0,
                 'editurl' => (new \moodle_url('/mod/kanban/team.php', $params, 'kb-roster'))->out(false),
                 'detailsurl' => (new \moodle_url('/mod/kanban/team.php', $params + ['details' => 1]))->out(false),
                 'boardurl' => (new \moodle_url('/mod/kanban/view.php', ['id' => $cm->id, 'group' => $id]))->out(false),
@@ -176,7 +177,7 @@ final class team_details {
             foreach ($assigned[$card->id] ?? [$card->assigned_to] as $uid) {
                 if (isset($people[$uid])) {
                     $assignees[] = $people[$uid]['person'];
-                    $people[$uid]['assigned']++;
+                    $people[$uid]['assigned'] += (int)($state !== 'archived');
                     $people[$uid]['finished'] += (int)($state === 'completed');
                 }
             }
@@ -184,7 +185,7 @@ final class team_details {
                 'title' => $card->title, 'creator' => $names[$card->creatorid] ?? '',
                 'assignees' => implode(', ', $assignees) ?: get_string('teamnone', 'mod_kanban'),
                 'status' => self::state($state), 'deadline' => $card->duedate ? userdate($card->duedate) : '',
-                'overdue' => $state !== 'completed' && $card->duedate && $card->duedate < time(),
+                'overdue' => !in_array($state, ['completed', 'review', 'archived'], true) && $card->duedate && $card->duedate < time(),
                 'files' => $files[$card->id] ?? [],
                 'submission' => preg_match('~^https?://~i', (string)$card->submission_url)
                     ? clean_param($card->submission_url, PARAM_URL) : '',
@@ -210,7 +211,7 @@ final class team_details {
      * Localise workflow states without treating free text as a language key.
      */
     private static function state(string $state): string {
-        $keys = ['review' => 'kb_review', 'completed' => 'kb_done', 'revision' => 'tdrevision',
+        $keys = ['archived' => 'taskarchived', 'review' => 'kb_review', 'completed' => 'kb_done', 'revision' => 'tdrevision',
             'inprogress' => 'workflow_inprogress', 'notstarted' => 'workflow_notstarted'];
         return isset($keys[$state]) ? get_string($keys[$state], 'mod_kanban') : $state;
     }
@@ -231,6 +232,9 @@ final class team_details {
             100
         );
         foreach ($rows as $row) {
+            if (in_array($row->action, ['memberwork_adjust', 'memberwork_quality', 'memberwork_weight'], true)) {
+                continue;
+            }
             $subject = 0;
             $label = self::state((string)($row->details ?: $row->action));
             if ($row->action === 'memberwork_assigned' && preg_match('/^(.*) → (\d+)$/u', $label, $match)) {
@@ -289,12 +293,13 @@ final class team_details {
             );
             foreach ($events as $event) {
                 // Moodle already records membership changes for managed groups.
-                if ((int)$event->other['groupid'] !== $groupid || ($managed && $event->other['role'] !== 'leader')) {
+                if ((int)$event->other['groupid'] !== $groupid || ($managed && $event->other['role'] !== 'leader' && empty($event->other['reason']))) {
                     continue;
                 }
                 $entries[] = [
                     'time' => $event->timecreated, 'actor' => $event->userid, 'subject' => $event->relateduserid,
-                    'label' => get_string('td' . $event->other['role'], 'mod_kanban'),
+                    'label' => get_string('td' . $event->other['role'], 'mod_kanban') .
+                        (isset($event->other['reason']) ? ' · ' . $event->other['reason'] : ''),
                 ];
             }
             break;

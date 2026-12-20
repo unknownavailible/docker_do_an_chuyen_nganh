@@ -1,0 +1,42 @@
+<div class="container-fluid py-3">
+    <a href="{{back}}">← {{#str}}back{{/str}}</a>
+    <h2 class="mt-3">{{title}}</h2>
+    <form method="get" class="d-flex flex-wrap align-items-end mb-3">
+        <input type="hidden" name="id" value="{{id}}">
+        <label class="mr-2">{{#str}}g4group, mod_kanban{{/str}}
+            <select class="custom-select d-block" name="group">
+                {{#groups}}<option value="{{value}}" {{#selected}}selected{{/selected}}>{{name}}</option>{{/groups}}
+            </select>
+        </label>
+        {{^personal}}<label class="mr-2">{{#str}}g4person, mod_kanban{{/str}}
+            <select class="custom-select d-block" name="person">
+                {{#people}}<option value="{{value}}" {{#selected}}selected{{/selected}}>{{name}}</option>{{/people}}
+            </select>
+        </label>{{/personal}}
+        <label class="mr-2">{{#str}}g4filter, mod_kanban{{/str}}
+            <select class="custom-select d-block" name="filter">
+                {{#filters}}<option value="{{value}}" {{#selected}}selected{{/selected}}>{{name}}</option>{{/filters}}
+            </select>
+        </label>
+        {{^personal}}<label class="mr-2"><input type="checkbox" name="archive" value="1" {{#archive}}checked{{/archive}}>
+            {{#str}}taskarchive, mod_kanban{{/str}}</label>{{/personal}}
+        <button class="btn btn-primary mb-2">{{#str}}g4filter, mod_kanban{{/str}}</button>
+    </form>
+    <p>{{scope}} · {{stamp}}</p>
+    <p class="alert alert-info">{{#str}}g4method, mod_kanban{{/str}}</p>
+    {{^personal}}
+        <a class="btn btn-outline-primary" href="{{xlsx}}">Excel (.xlsx)</a>
+        <a class="btn btn-outline-primary" href="{{pdf}}">PDF</a>
+    {{/personal}}
+    {{#sections}}
+    <h3 class="mt-4">{{title}}</h3>
+    <div class="table-responsive">
+        <table class="table table-striped">
+            <thead><tr>{{#columns}}<th scope="col">{{.}}</th>{{/columns}}<th scope="col">{{#str}}link{{/str}}</th></tr></thead>
+            <tbody>{{#rows}}<tr>{{#cells}}<td>{{.}}</td>{{/cells}}
+                <td>{{#url}}<a href="{{url}}">{{#str}}g4work, mod_kanban{{/str}}</a>{{/url}}</td>
+            </tr>{{/rows}}</tbody>
+        </table>
+    </div>
+    {{/sections}}
+</div>

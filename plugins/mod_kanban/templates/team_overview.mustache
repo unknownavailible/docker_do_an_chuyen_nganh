@@ -89,8 +89,8 @@
             </article>
             {{/tasks}}
             {{^tasks}}<p>{{#str}}tdnone, mod_kanban{{/str}}</p>{{/tasks}}
-            <h3 class="h6 mt-3">{{#str}}tdfinal, mod_kanban{{/str}}</h3>
-            {{#finalfiles}}<a class="d-block" href="{{url}}">{{filename}}</a>{{/finalfiles}}
+            <h3 class="h6 mt-3">{{#str}}finalsubmission_files, mod_kanban{{/str}}</h3>
+            {{#finalfiles}}<a class="d-block" href="{{url}}">{{filename}}</a><small>{{receipt}}</small>{{/finalfiles}}
             {{^finalfiles}}<p class="text-muted">{{#str}}tdnone, mod_kanban{{/str}}</p>{{/finalfiles}}
         </section>
         <section role="tabpanel" id="kb-panel-history" aria-labelledby="kb-tab-history" hidden>

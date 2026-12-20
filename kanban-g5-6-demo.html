@@ -1,0 +1,55 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Kanban · G5.6</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f7fb;color:#182f46;font:16px/1.5 system-ui,sans-serif}main,header{max-width:1260px;margin:auto;padding:22px 4vw}header,.row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}header{border-bottom:1px solid #dce3ed}header b{font-size:19px;letter-spacing:-.4px}b i{display:inline-block;background:#20624f;width:6px;height:16px;box-shadow:9px -5px #20624f,18px 0 #20624f;margin-right:28px;border-radius:2px}button,select,input{color:inherit;background:white;border:1px solid #cfd9e4;padding:10px 12px;font:inherit;border-radius:9px;max-width:100%}button,select{cursor:pointer}button:hover{border-color:#2267a4}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #2975ba}h1{margin:10px 0 0;font-size:clamp(24px,4vw,36px);letter-spacing:-1px}small,label,p{font-size:14px;color:#4a637b}p{margin:5px 0 18px}label{display:grid;gap:5px}select{font-weight:600;color:#20374c}#scope{display:flex;flex-wrap:wrap;gap:14px}#scope label{flex:1 1 220px}#search{flex:1 1 180px}.toolbar{margin:18px 0}#lanes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}section{background:#e8edf4;border-radius:13px;padding:13px;min-width:0;border-top:4px solid var(--tone)}h2{font-size:15px;margin:0 0 15px;display:flex;justify-content:space-between;gap:6px}h2 span{color:var(--tone)}.task{width:100%;border:1px solid #dee5ed;box-shadow:0 2px 4px #132a4208;margin-bottom:10px;text-align:left;padding:15px;display:grid;gap:9px;overflow-wrap:anywhere}.task b{font-size:16px}.task small{font-size:13px}.task em{font-style:normal;font-size:12px;font-weight:bold;color:var(--tone)}.task .warn{color:#ae381a}aside{margin-top:20px;padding:18px;background:#e1f2ed;color:#174d43;border-radius:12px}aside small{color:inherit}dialog{max-width:min(440px,92vw);border:0;border-radius:16px;padding:25px;color:inherit}dialog::backdrop{background:#12283b77}dialog h2{font-size:21px}dialog button{background:#194d44;color:white}#empty{padding:22px;background:white;border-radius:10px}footer{margin-top:26px;color:#596c7d;font-size:13px}@media(max-width:950px){#lanes{grid-template-columns:1fr 1fr}}@media(max-width:570px){#lanes{grid-template-columns:1fr}main,header{padding:16px}.row{gap:8px}h2{margin:0 0 8px}}
+</style>
+<header><b><i></i>Kanban · G5.6</b><button id="lang">English</button></header>
+<main><div id="scope"><label><span id="bl"></span><select id="board"></select></label><label><span id="ul"></span><select id="user"></select></label><label><span id="gl"></span><select id="group"></select></label></div>
+<h1 id="headline"></h1><p id="role"></p>
+<div class="row toolbar"><input type="search" id="search"><span id="count" aria-live="polite"></span><button id="clear"></button></div>
+<div id="empty" hidden></div><div id="lanes"></div><aside id="receipt" hidden></aside><footer id="note"></footer>
+<dialog id="detail" aria-labelledby="title"><h2 id="title"></h2><p id="owner"></p><p id="next"></p><form method="dialog"><button id="close"></button></form></dialog></main>
+<script>
+const demo={"boards":[{"id":10,"name":"Đồ án phần mềm","en":"Software project"},{"id":20,"name":"Nghiên cứu người dùng","en":"User research"}],"users":[{"id":1,"name":"Giảng viên","en":"Teacher"},{"id":2,"name":"Đỗ Minh Anh"},{"id":3,"name":"Lê Quang Huy"},{"id":4,"name":"Trần Ngọc Lan"},{"id":5,"name":"Vũ Hà My"},{"id":6,"name":"Phạm Bình An"}],"teams":[{"id":44,"name":"Mây","board":10,"leader":2,"members":[2,3]},{"id":45,"name":"Sóng","board":10,"leader":4,"members":[4,5]},{"id":0,"name":"","board":20,"leader":0,"members":[2]}],"cards":[{"id":101,"board":10,"group":44,"owner":3,"state":"inprogress","hours":-17,"title":"Kiểm thử đăng nhập","en":"Test sign-in"},{"id":102,"board":10,"group":44,"owner":2,"state":"review","hours":20,"title":"Bản mẫu giao diện","en":"Interface prototype"},{"id":103,"board":10,"group":44,"owner":3,"state":"revision","hours":27,"title":"Bổ sung sơ đồ dữ liệu","en":"Revise the data model"},{"id":104,"board":10,"group":45,"owner":5,"state":"completed","hours":72,"title":"Báo cáo triển khai","en":"Deployment report"},{"id":201,"board":20,"group":0,"owner":2,"state":"notstarted","hours":90,"title":"Chuẩn bị câu hỏi phỏng vấn","en":"Prepare interview questions"}],"receipt":{"board":10,"group":45,"author":4,"filename":"Song-report.pdf"}},$=id=>document.getElementById(id);
+let en=false;const tr=(a,b)=>en?b:a, name=x=>en&&x.en?x.en:x.name,person=id=>name(demo.users.find(x=>x.id===id));
+function options(id,items){const s=$(id),was=s.value;s.replaceChildren(...items.map(([key,v])=>new Option(v,key)));if(items.some(([key])=>String(key)===was))s.value=was}
+function setup(){
+ document.documentElement.lang=tr('vi','en');$('lang').textContent=tr('English','Tiếng Việt');
+ $('bl').textContent=tr('Bảng','Board');$('ul').textContent=tr('Xem với vai trò','View as');$('gl').textContent=tr('Nhóm','Group');
+ $('search').placeholder=tr('Tìm việc hoặc người phụ trách','Search tasks or assignees');$('search').setAttribute('aria-label',$('search').placeholder);
+ $('clear').textContent=tr('Xóa tìm kiếm','Clear search');$('close').textContent=tr('Đóng','Close');
+ $('note').textContent=tr('Bản mô phỏng ngoại tuyến · Dữ liệu mẫu, chỉ xem. Thử chọn Đỗ Minh Anh rồi chuyển bảng để so sánh vai trò.','Offline preview · Read-only sample data. Choose Đỗ Minh Anh and switch boards to compare roles.');
+ options('board',demo.boards.map(x=>[x.id,name(x)]));options('user',demo.users.map(x=>[x.id,name(x)]));scope()
+}
+function scope(){
+ const b=+$('board').value,u=+$('user').value;
+ const teams=demo.teams.filter(t=>t.board===b&&(u===1||t.members.includes(u)));
+ options('group',teams.length? [...(teams.length>1?[[-1,tr('Tất cả nhóm','All groups')]]:[]),...teams.map(t=>[t.id,t.name||tr('Cá nhân','Individual')])]:[[-2,tr('Chưa tham gia','Not assigned')]]);
+ $('group').disabled=teams.length<2;$('search').value='';render()
+}
+function clean(x){return x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replaceAll('đ','d').trim()}
+function render(){
+ const b=+$('board').value,u=+$('user').value,g=+$('group').value,team=demo.teams.find(t=>t.id===g);
+ $('headline').textContent=name(demo.boards.find(x=>x.id===b));
+ $('role').textContent=u===1?tr('Giảng viên','Teacher'):g===-2?tr('Chưa tham gia nhóm trên bảng này','No team on this board'):team.leader===u?tr('Trưởng nhóm','Team leader'):tr('Thành viên','Member');
+ if(team?.leader)$('role').textContent+=' · '+tr('Trưởng nhóm','Leader')+' — '+person(team.leader);
+ const list=demo.cards.filter(c=>c.board===b&&(g===-1||c.group===g)&&clean(c.title+' '+c.en+' '+person(c.owner)).includes(clean($('search').value)));
+ $('lanes').replaceChildren();$('count').textContent=list.length+tr(' công việc',' tasks');$('empty').hidden=!!list.length;
+ $('empty').textContent=g===-2?tr('Liên hệ giảng viên để được phân nhóm.','Contact your teacher for a team.'):tr('Không có kết quả.','No results.');
+ const states={notstarted:tr('Chưa bắt đầu','Not started'),inprogress:tr('Đang thực hiện','In progress'),review:tr('Chờ duyệt','Awaiting review'),completed:tr('Hoàn thành','Completed')};
+ if(list.length)Object.entries(states).forEach(([k,label],i)=>{
+ const col=document.createElement('section');col.style.setProperty('--tone',['#567089','#1b60aa','#875919','#126449'][i]);
+ const cards=list.filter(x=>(x.state==='revision'?'inprogress':x.state)===k);col.innerHTML='<h2>'+label+'<span>'+cards.length+'</span></h2>';
+ for(const c of cards){
+ const card=document.createElement('button'),title=en?c.en:c.title;
+ const tag=c.hours<0?tr('Quá hạn 17 giờ','17 hours overdue'):c.state==='revision'?tr('Yêu cầu sửa','Revision requested'):c.state==='review'?tr('Giảng viên duyệt','Teacher review'):c.state==='completed'?tr('Đã duyệt','Approved'):tr('Còn 90 giờ','90 hours left');
+ const who=(demo.teams.find(t=>t.id===c.group).name||tr('Cá nhân','Individual'))+' · '+person(c.owner);
+ card.className='task';card.innerHTML='<em class="'+(c.hours<0||c.state==='revision'?'warn':'')+'">'+tag+'</em><b>'+title+'</b><small>'+who+'</small>';
+ card.onclick=()=>{$('title').textContent=title;$('owner').textContent=who;$('next').textContent=label+' · '+tag;$('detail').showModal()};col.append(card)
+ }$('lanes').append(col)});
+ const r=demo.receipt;$('receipt').hidden=!(r.board===b&&(g===-1||g===r.group));
+ $('receipt').textContent=$('receipt').hidden?'':tr('Bài cuối đã xác nhận tại Kanban','Final submission confirmed in Kanban')+' · Sóng · '+person(r.author)+' · '+r.filename;
+}
+$('board').onchange=$('user').onchange=scope;$('group').onchange=render;$('search').oninput=render;$('clear').onclick=()=>{$('search').value='';render();$('search').focus()};$('lang').onclick=()=>{en=!en;setup()};setup();
+</script></html>

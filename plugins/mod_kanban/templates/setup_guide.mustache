@@ -1,0 +1,36 @@
+{{#setupguide}}
+    {{#student}}
+    <aside class="alert alert-info my-2">
+        <strong>{{#str}}noteam, mod_kanban{{/str}}</strong>
+        {{advice}}
+        {{#registration}}<div>{{#str}}scheduleregistration, mod_kanban{{/str}} · {{registration}}</div>{{/registration}}
+        <button type="button" class="btn btn-sm btn-outline-primary mt-1" data-toggle="modal"
+                data-target="#kb-info" aria-haspopup="dialog">{{#str}}setupbrief, mod_kanban{{/str}}</button>
+    </aside>
+    {{/student}}
+    {{^student}}
+    <button type="button" class="btn btn-sm btn-link" data-setup-show hidden
+            aria-controls="kb-setup">{{#str}}setupshow, mod_kanban{{/str}}</button>
+    <details id="kb-setup" class="kb-setup" data-setup-user="{{currentuserid}}" data-setup-group="{{scope}}" {{#expanded}}open{{/expanded}}>
+        <summary>{{#str}}setuptitle, mod_kanban{{/str}}</summary>
+        <ol>
+            {{#steps}}
+            <li data-step="{{key}}" data-label="{{label}}">
+                {{#done}}<span class="text-success"><i class="fa fa-check" aria-hidden="true"></i>
+                    <span class="sr-only">{{#str}}setupdone, mod_kanban{{/str}}</span></span>{{/done}}
+                {{#info}}<button type="button" class="btn btn-link p-0" data-toggle="modal" data-target="#kb-info"
+                    aria-haspopup="dialog">{{#str}}setupbrief, mod_kanban{{/str}}</button>{{/info}}
+                {{#url}}<a href="{{url}}">{{label}}</a>{{/url}}
+                {{#assign}}<button type="button" class="btn btn-primary btn-sm" data-setup-assign
+                    data-columnid="{{first_column_id}}">{{label}}</button>{{/assign}}
+                {{#plain}}<span>{{label}}</span>{{/plain}}
+                {{#skip}}<button type="button" class="btn btn-sm btn-outline-secondary ml-2" data-setup-skip
+                    aria-pressed="false" data-undo="{{#str}}setupundo, mod_kanban{{/str}}">{{#str}}setupskip, mod_kanban{{/str}}</button>{{/skip}}
+                {{#hint}}<small class="d-block text-muted">{{hint}}</small>{{/hint}}
+            </li>
+            {{/steps}}
+        </ol>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-setup-hide>{{#str}}setuphide, mod_kanban{{/str}}</button>
+    </details>
+    {{/student}}
+{{/setupguide}}

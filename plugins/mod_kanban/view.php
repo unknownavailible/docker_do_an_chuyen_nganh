@@ -46,7 +46,7 @@ $PAGE->set_url('/mod/kanban/view.php', ['id' => $cm->id]);
 $PAGE->set_title(format_string($kanban->name));
 $PAGE->set_heading(format_string($course->fullname));
 $PAGE->set_context($context);
-$PAGE->requires->css(new moodle_url('/mod/kanban/styles.css', ['v' => '2026121804']));
+$PAGE->requires->css(new moodle_url('/mod/kanban/styles.css', ['v' => '2026121901']));
 
 $canaccessallgroups = has_capability('moodle/site:accessallgroups', $context);
 // Ignore-group links are used by teachers from the dashboard. Never let a
@@ -87,13 +87,15 @@ if ($requestedcardid) {
     }
 }
 kanban_ensure_default_columns($kanban->id);
+if ($requestedcardid && !$autopencardid) {
+    throw new moodle_exception('g1link', 'mod_kanban');
+}
+
 $columns = $DB->get_records('kanban_columns', ['kanbanid' => $kanban->id], 'sortorder ASC, id ASC');
 
-// Cột cuối cùng (thường là Done).
-$donecol = end($columns);
-$donecolid = $donecol ? $donecol->id : 0;
+$now = time();
 
-$boardlocked = \mod_kanban\local\board_team::locked($kanban, $context);
+$boardlocked = \mod_kanban\local\board_team::locked($kanban, $context, (int)$currentgroup);
 $teamgroup = (int)$currentgroup;
 if (!$teamgroup && groups_get_activity_groupmode($cm)) {
     $availablegroups = \mod_kanban\local\board_groups::visible($cm, $canaccessallgroups ? 0 : $USER->id);
@@ -139,6 +141,7 @@ $batch = \mod_kanban\local\board_repository::load_board_batch(
     (int)$currentgroup,
     $allowedgroupids
 );
+$tasktypes = \mod_kanban\local\task_type::for_cards(array_keys($batch['cards']));
 $cardsbycolumn = [];
 foreach ($batch['cards'] as $card) {
     $cardsbycolumn[(int)$card->columnid][] = $card;
@@ -163,19 +166,37 @@ foreach ($batch['users'] as $user) {
     }
 }
 $reviewcards = [];
+$archivedcards = [];
+$workflowcolumns = kanban_get_workflow_column_ids($kanban->id);
+$canmanage = has_capability('mod/kanban:managecards', $context);
+$canprogress = !$boardlocked && has_capability('mod/kanban:updateprogress', $context);
+$leadersbygroup = [];
 $columndata = [];
+$filterpeople = [];
+$filtertimezone = core_date::get_user_timezone_object();
 foreach ($columns as $col) {
+    $columnlabel = kanban_column_label($col);
     $cards = $cardsbycolumn[(int)$col->id] ?? [];
     $cardlist = [];
     foreach ($cards as $card) {
-        // Kiểm tra trễ hạn và sắp đến hạn.
-        $isdone = ($card->columnid == $donecolid);
-        $isoverdue = (!$isdone && $card->duedate > 0 && $card->duedate < time());
-        $isduesoon = (!$isdone && !$isoverdue && $card->duedate > 0 && $card->duedate <= (time() + 86400 * 2)); // Trong 48h.
+        $status = $card->workflow_state ?: ($col->statekey ?? '');
+        if (!$status && (int)$col->id === ($workflowcolumns['done'] ?? 0)) {
+            $status = 'completed';
+        }
+        $urgency = \mod_kanban\local\contribution\ledger::due_state($status, (int)$card->duedate, $now);
         $commentcount = $batch['commentcounts'][(int)$card->id] ?? 0;
         $hasfeedback = $commentcount > 0;
         $attachmentcount = $batch['attachmentcounts'][(int)$card->id] ?? 0;
         $assigneeids = $batch['assignees'][(int)$card->id] ?? [];
+        if (!$assigneeids && !empty($card->assigned_to)) {
+            $assigneeids = [(int)$card->assigned_to];
+        }
+        // Only offer people already visible on this board.
+        foreach ($assigneeids as $uid) {
+            if (isset($batch['users'][$uid])) {
+                $filterpeople[$uid] ??= ['id' => $uid, 'name' => fullname($batch['users'][$uid])];
+            }
+        }
         $assigneenames = implode(', ', array_filter(array_map(function ($uid) use ($batch) {
             return isset($batch['users'][$uid]) ? fullname($batch['users'][$uid]) : '';
         }, $assigneeids)));
@@ -187,7 +208,21 @@ foreach ($columns as $col) {
             ? $batch['users'][(int)$card->group_leaderid] : false;
 
         $work = $workcounts[$card->id] ?? null;
+        $type = $tasktypes[$card->id];
+        $state = $card->workflow_state;
+        $archived = $state === 'archived';
+        $editable = $canprogress && \mod_kanban\local\task_policy::editable($card, $cm, $context, $type);
+        $leadersbygroup[$card->groupid] ??= \mod_kanban\local\task_policy::leader($cm, $card);
+        $currentleader = $leadersbygroup[$card->groupid];
+        $mine = in_array((int)$USER->id, $assigneeids, true);
+        $maystart = $canprogress && ($canmanage || $mine || !$assigneeids || $currentleader === (int)$USER->id);
+        $maysubmit = $canprogress && in_array($state, ['inprogress', 'revision'], true) &&
+            (($canmanage && $type === 'legacy') || (!$canmanage && ($currentleader === (int)$USER->id ||
+                ($mine && (!$currentleader || $type === 'internal')))));
+        $next = $maysubmit ? 'review' : (($maystart && ($state === 'notstarted' ||
+            ($state === 'completed' && $canmanage))) ? 'inprogress' : '');
         $item = [
+            'tasktypelabel' => get_string('tasktype_' . $tasktypes[$card->id], 'mod_kanban'),
             'reviewblocked' => $work && $work->approved < $work->total,
             'worktotal' => $work->total ?? 0,
             'approved' => $work->approved ?? 0,
@@ -199,15 +234,16 @@ foreach ($columns as $col) {
             'groupid' => (int)$card->groupid,
             'is_pinned' => !empty($card->pinned),
             'sortorder' => (int)$card->sortorder,
-            'can_confirm' => !$boardlocked && ($card->workflow_state ?? '') === 'review' &&
-                (has_capability('mod/kanban:managecards', $context) || ($teamleader && $teamgroup === (int)$card->groupid)),
-            'can_pin' => !$boardlocked && has_capability('mod/kanban:updateprogress', $context) && (
-                has_capability('mod/kanban:managecards', $context) ||
-                (int)($card->group_leaderid ?? 0) === (int)$USER->id ||
-                empty($assigneeids) ||
-                in_array((int)$USER->id, $assigneeids, true)
-            ),
-            'column_title' => format_string($col->title),
+            'can_confirm' => $canprogress && $state === 'review' &&
+                \mod_kanban\local\task_policy::reviewer($card, $cm, $context, $type),
+            'can_edit_task' => $editable,
+            'can_pin' => $editable,
+            'can_update_progress' => $maystart && !$archived && ($state !== 'completed' || $canmanage),
+            'nextstate' => $next,
+            'is_revision' => $state === 'revision',
+            'archived' => $archived,
+            'column_title' => $archived ? get_string('taskarchived', 'mod_kanban') :
+                ($state === 'review' ? get_string('workflow_review', 'mod_kanban') : $columnlabel),
             'title' => format_string($card->title),
             'title_raw' => $card->title,
             'description' => format_text($card->description, FORMAT_MOODLE),
@@ -217,10 +253,13 @@ foreach ($columns as $col) {
             'assignee_ids' => implode(',', $assigneeids),
             'group_leaderid' => (int)($card->group_leaderid ?? 0),
             'group_leader_name' => $leader ? fullname($leader) : '',
+            'due_day' => $card->duedate ? (new DateTimeImmutable('@' . $card->duedate))
+                ->setTimezone($filtertimezone)->format('Y-m-d') : '',
+            'filterstate' => $archived ? 'archived' : (($col->statekey ?? '') === 'review' ? 'review' : $status),
             'duedate_raw' => (int)($card->duedate ?? 0),
             'duedate_formatted' => $card->duedate ? userdate($card->duedate, '%d/%m/%Y %H:%M') : null,
-            'is_overdue' => $isoverdue,
-            'is_due_soon' => $isduesoon,
+            'is_overdue' => $urgency === 'late',
+            'is_due_soon' => $urgency === 'soon',
             'has_feedback' => $hasfeedback,
             'comment_count' => $commentcount,
             'attachment_count' => $attachmentcount,
@@ -242,7 +281,9 @@ foreach ($columns as $col) {
             'timecreated_formatted' => userdate($card->timecreated),
             'timemodified_formatted' => userdate($card->timemodified),
         ];
-        if (($card->workflow_state ?? '') === 'review' || ($col->statekey ?? '') === 'review') {
+        if ($archived) {
+            $archivedcards[] = $item;
+        } else if (($card->workflow_state ?? '') === 'review' || ($col->statekey ?? '') === 'review') {
             $item['can_update_progress'] = false;
             $reviewcards[] = $item;
         } else {
@@ -254,12 +295,15 @@ foreach ($columns as $col) {
         continue;
     }
     $columndata[] = [
-        'allow_add' => has_capability('mod/kanban:managecards', $context) ||
-            ($teamleader && !$boardlocked && $col->statekey === 'notstarted'),
+        'allow_add' => (int)$col->id === ($workflowcolumns['todo'] ?? 0) &&
+            ($canmanage || ($teamleader && !$boardlocked)),
+        'removable' => !in_array((int)$col->id, $workflowcolumns, true) && empty($col->statekey),
         'statekey' => $col->statekey ?? '',
         'icon' => ['notstarted' => 'tasks', 'inprogress' => 'play', 'completed' => 'check'][$col->statekey ?? ''] ?? 'list',
         'id' => $col->id,
-        'title' => format_string($col->title),
+        'title' => $columnlabel,
+        'edittitle' => $col->title,
+        'editdescription' => $col->description ?? '',
         'color' => $col->color,
         'description' => format_text($col->description ?? '', FORMAT_PLAIN),
         'card_count' => count($cardlist),
@@ -280,36 +324,70 @@ array_splice($columndata, $position === false ? count($columndata) : max(1, $pos
     'title' => get_string('kb_review', 'mod_kanban'), 'card_count' => count($reviewcards),
     'has_cards' => !empty($reviewcards), 'cards' => $reviewcards,
 ]]);
+if ($archivedcards) {
+    $columndata[] = [
+        'reviewqueue' => true, 'statekey' => 'archived', 'icon' => 'archive',
+        'title' => get_string('taskarchive', 'mod_kanban'), 'card_count' => count($archivedcards),
+        'has_cards' => true, 'cards' => $archivedcards,
+    ];
+}
 
 $finalsubmissionactions = [];
 $cansubmitfinal = false;
 $isteacher = has_capability('mod/kanban:managecards', $context);
-if ($isteacher && empty($currentgroup) && groups_get_activity_groupmode($cm)) {
-    $useridfilter = has_capability('moodle/site:accessallgroups', $context) ? 0 : $USER->id;
-    $completedgroups = kanban_completed_groups((int)$kanban->id);
-    foreach (\mod_kanban\local\board_groups::visible($cm, $useridfilter) as $submissiongroup) {
-        $submissiongroupid = (int)$submissiongroup->id;
-        $iscomplete = isset($completedgroups[$submissiongroupid]);
-        $finalsubmissionactions[] = [
-            'groupid' => $submissiongroupid,
-            'label' => get_string('finalsubmission_button_group', 'mod_kanban', format_string($submissiongroup->name)),
-            'is_complete' => $iscomplete,
-        ];
-        $cansubmitfinal = $cansubmitfinal || $iscomplete;
-    }
-} else if (kanban_can_submit_final_work($kanban, $cm, (int)$currentgroup, $context)) {
-    $iscomplete = kanban_group_work_is_complete((int)$kanban->id, (int)$currentgroup);
-    $finalsubmissionactions[] = [
-        'groupid' => (int)$currentgroup,
-        'label' => get_string('finalsubmission_button', 'mod_kanban'),
-        'is_complete' => $iscomplete,
-    ];
-    $cansubmitfinal = $iscomplete;
-}
+$settings = \mod_kanban\local\project_schedule::read($kanban);
 $finalsubmissionfiles = kanban_final_file_rows($cm, (int)$currentgroup);
-$linkedassignment = kanban_get_linked_assignment_info($kanban);
+$delivery = [];
+if (($currentgroup || !groups_get_activity_groupmode($cm)) && kanban_final_group_access($cm, (int)$currentgroup, $context)) {
+    $gate = \mod_kanban\local\final_work::gate($kanban, (int)$currentgroup, $settings, time());
+    $formatdate = static fn($stamp) => $stamp ? userdate($stamp) : get_string('noduedate', 'mod_kanban');
+    $delivery = [
+        'due' => $formatdate($gate['due']), 'close' => $formatdate($gate['close']),
+        'registration' => $formatdate($settings['registration']),
+        'zone' => core_date::get_user_timezone_object()->getName(), 'extended' => $gate['extended'],
+        'reopen' => $isteacher && $gate['closed'] && $gate['items'],
+        'empty' => !$gate['required'], 'closed' => $gate['closed'], 'pending' => $gate['pending'],
+        'late' => $gate['late'], 'assignment' => $settings['assignment'],
+        'window' => get_string($gate['closed'] ? 'finalclosed' :
+            ($gate['late'] ? ($settings['late'] ? 'finallateopen' : 'finalexpired') : 'finalopen'), 'mod_kanban'),
+        'limit' => display_size(get_max_upload_file_size($CFG->maxbytes, $course->maxbytes)),
+    ];
+    foreach ($gate['items'] as $item) {
+        $delivery['items'][] = [
+            'title' => $item['title'], 'owner' => get_string($item['owner'], 'mod_kanban'),
+            'url' => (new moodle_url('/mod/kanban/view.php', [
+                'id' => $cm->id, 'group' => $currentgroup, 'cardid' => $item['id'],
+            ]))->out(false),
+        ];
+    }
+    if ($settings['assignment']) {
+        $destination = \mod_kanban\local\final_work::destination($kanban, $cm, (int)$currentgroup, $gate);
+        $delivery['destination'] = $destination;
+        foreach (['issue', 'status'] as $key) {
+            if (!empty($destination[$key])) {
+                $delivery['destination'][$key] = get_string($destination[$key], 'mod_kanban');
+            }
+        }
+    } else {
+        $latest = $finalsubmissionfiles[0]['latest'] ?? [];
+        $delivery['receipt'] = get_string(\mod_kanban\local\final_work::status($gate, $latest,
+            !empty($finalsubmissionfiles[0]['submitted'])), 'mod_kanban');
+        $mayupload = kanban_can_submit_final_work($kanban, $cm, (int)$currentgroup, $context);
+        $delivery['leaderonly'] = !$mayupload && !$isteacher;
+        if ($mayupload && $gate['allowed']) {
+            $cansubmitfinal = true;
+            $finalsubmissionactions[] = [
+                'groupid' => (int)$currentgroup, 'is_complete' => true,
+                'label' => get_string($latest ? 'finalresubmit' : 'finalsubmission_button', 'mod_kanban'),
+            ];
+        }
+    }
+}
+$linkedassignment = $settings['assignment'] ? null : kanban_get_linked_assignment_info($kanban);
 $assignmentcontext = null;
-if ($linkedassignment) {
+if ($linkedassignment && $linkedassignment['cmid'] &&
+        get_fast_modinfo($cm->course)->get_cm($linkedassignment['cmid'])->uservisible &&
+        has_capability('mod/assign:view', context_module::instance($linkedassignment['cmid']))) {
     $assignmentcontext = [
         'name' => $linkedassignment['name'],
         'url' => $linkedassignment['url'],
@@ -356,7 +434,20 @@ if ($isteacher && array_intersect(['leader', 'member'], $teamroles)) {
         }
     }
 }
-$templatecontext = \mod_kanban\local\board_team::navigation($cm, $teamgroup) + [
+$PAGE->activityheader->set_description('');
+$createpicker = null;
+if (($isteacher || $canassign) && groups_get_activity_groupmode($cm)) {
+    $createpicker = \mod_kanban\local\task_assignment::picker($cm, (int)$currentgroup);
+}
+$namecounts = array_count_values(array_column($filterpeople, 'name'));
+foreach ($filterpeople as $uid => $person) {
+    if ($namecounts[$person['name']] > 1) {
+        $filterpeople[$uid]['name'] .= ' (#' . $uid . ')';
+    }
+}
+usort($filterpeople, static fn($a, $b) => strnatcasecmp($a['name'], $b['name']));
+$templatecontext = \mod_kanban\local\board_team::navigation($cm, $teamgroup) +
+    kanban_activity_info_context($kanban, $cm, $settings, (int)$currentgroup, $delivery) + [
     'can_read_work' => has_capability('mod/kanban:updateprogress', $context),
     'cmid' => $cm->id,
     'currentuserid' => (int)$USER->id,
@@ -365,24 +456,24 @@ $templatecontext = \mod_kanban\local\board_team::navigation($cm, $teamgroup) + [
     'kanbanname' => format_string($kanban->name),
     'linkedassignment' => $assignmentcontext,
     'creatorname' => $creator ? fullname($creator) : get_string('unknowncreator', 'mod_kanban'),
-    'intro' => format_module_intro('kanban', $kanban, $cm->id),
     'can_manage' => has_capability('mod/kanban:managecards', $context),
     'boardlocked' => $boardlocked,
-    'boarddeadline' => empty($kanban->boarddeadline) ? '' : userdate($kanban->boarddeadline),
-    'deadlineurl' => (new moodle_url('/mod/kanban/team.php', ['id' => $cm->id, 'mode' => 'deadline']))->out(false),
+    'boarddeadline' => $delivery['close'] ?? ($kanban->boarddeadline ? userdate($kanban->boarddeadline) : ''),
+    'deadlineurl' => (new moodle_url('/mod/kanban/team.php', ['id' => $cm->id, 'groupid' => $teamgroup, 'mode' => 'deadline']))->out(false),
     'boardactive' => true,
     'can_confirm_any' => !$boardlocked && ($isteacher || $teamleader),
     'can_update_progress' => !$boardlocked && has_capability('mod/kanban:updateprogress', $context),
     'can_view_contribution' => has_capability('mod/kanban:viewcontribution', $context) ||
         (has_capability('mod/kanban:updateprogress', $context) &&
-            ((int)($kanban->contrib_show_students ?? 1) > 0 || $DB->record_exists('kanban_cards', [
-                'kanbanid' => (int)$kanban->id, 'group_leaderid' => (int)$USER->id,
-            ]))),
+            ((int)($kanban->contrib_show_students ?? 1) > 0 || $teamleader)),
     'can_manage_columns' => has_capability('mod/kanban:managecolumns', $context) ||
         has_capability('mod/kanban:viewdashboard', $context),
+    'reporturl' => (has_capability('mod/kanban:viewdashboard', $context)
+        ? has_capability('mod/kanban:viewcontribution', $context)
+        : (!empty($kanban->contrib_show_students) && has_capability('mod/kanban:updateprogress', $context)))
+        ? (new moodle_url('/mod/kanban/report.php', ['id' => $cm->id, 'group' => (int)$currentgroup]))->out(false) : '',
     'can_view_dashboard' => has_capability('mod/kanban:viewdashboard', $context),
     'is_teacher_view' => has_capability('mod/kanban:managecards', $context),
-    'dashboard_url' => (new moodle_url('/mod/kanban/dashboard.php', ['id' => $cm->id]))->out(),
     'teacher_dashboard_url' => (new moodle_url('/mod/kanban/teacher_dashboard.php'))->out(),
     'show_group_members' => $currentgroupname !== '',
     'currentgroupname' => $currentgroupname,
@@ -391,11 +482,17 @@ $templatecontext = \mod_kanban\local\board_team::navigation($cm, $teamgroup) + [
     'assignee_members' => $assigneemembers,
     'picker_groups_list' => $assigneegroups,
     'picker_has_groups' => !empty($assigneegroups),
+    'createpicker' => $createpicker,
     'editpicker' => ['picker_prefix' => 'edit-'],
     'can_assign' => $isteacher || $canassign,
-    'first_column_id' => $canassign ? (kanban_get_workflow_column_ids($kanban->id)['todo'] ?? 0) :
-        ($columndata ? $columndata[0]['id'] : 0),
+    'first_column_id' => $workflowcolumns['todo'] ?? 0,
     'columns' => $columndata,
+    'filterpeople' => $filterpeople,
+    'showfilterscope' => (bool)groups_get_activity_groupmode($cm),
+    'columnorder' => implode(',', array_keys($columns)),
+    'delivery' => $delivery,
+    'pickdelivery' => !$delivery && $isteacher && groups_get_activity_groupmode($cm),
+    'officialassignment' => $settings['assignment'],
     'can_submit_final' => $cansubmitfinal,
     'sharedwork' => !empty($kanban->sharedwork),
     'has_final_submission_access' => !$boardlocked && !empty($finalsubmissionactions),
@@ -404,6 +501,10 @@ $templatecontext = \mod_kanban\local\board_team::navigation($cm, $teamgroup) + [
     'final_submission_files' => $finalsubmissionfiles,
     'final_submission_groupid' => (int)$currentgroup,
 ];
+
+$templatecontext['setupguide'] = \mod_kanban\local\setup_guide::build(
+    $cm, $course, $teamgroup, $templatecontext, $batch, $createpicker, $settings
+);
 
 // Preload every string used by amd/src/board.js so M.util.get_string() stays synchronous.
 $PAGE->requires->strings_for_js([
@@ -414,12 +515,27 @@ $PAGE->requires->strings_for_js([
     'columnwipprompt', 'confirmdeletecolumn', 'errornotjson', 'errorhttpcode',
     'required', 'error_duedate_past', 'dashboard_unassigned',
     'error_assignment_fields_required', 'submissionfile', 'taskfile', 'error_upload_empty',
+    'assignpreview', 'assignneedleader', 'assignmentgrouprequired', 'assigncleared',
     'revisioncommentrequired',
-    'visiblecards',
+    'visiblecards', 'retryconnection',
+    'workui_accept', 'workui_accepted', 'workui_acceptedmsg', 'workui_activity',
+    'workui_adjusted', 'workui_adjuster', 'workui_adjustments', 'workui_approved',
+    'workui_by', 'workui_cache', 'workui_chat', 'workui_chatplaceholder',
+    'workui_code', 'workui_comment', 'workui_dataerror', 'workui_delete',
+    'workui_done', 'workui_due', 'workui_edit', 'workui_empty',
+    'workui_emptychat', 'workui_events', 'workui_evidence', 'workui_explain',
+    'workui_feedback', 'workui_files', 'workui_history', 'workui_invalid',
+    'workui_note', 'workui_open', 'workui_owner', 'workui_placeholder',
+    'workui_reason', 'workui_removed', 'workui_required', 'workui_result',
+    'workui_returned', 'workui_revise', 'workui_revision', 'workui_save',
+    'workui_send', 'workui_sent', 'workui_submit', 'workui_submitted',
+    'workui_total', 'workui_unadjusted', 'workui_url', 'workui_work',
+    'workui_workerror', 'workui_write',
     'group_leader_display',
     'group_leader_must_be_assignee',
     'subtask_saved', 'contribution_adjustment_saved', 'subtask_deleted', 'subtask_updated',
     'contribution_save_error', 'memberwork_updated',
+    'g4weight', 'g4qualityhint', 'g4cardshare', 'g4empty',
     'finalsubmission_success', 'finalsubmission_notready', 'finalsubmission_invalidtype',
     'memberwork_create_help', 'memberwork_choose_assignee', 'memberwork_no_assignees',
     'setcover', 'removecover', 'reviewblocked',
@@ -431,7 +547,7 @@ $PAGE->requires->js_call_amd('mod_kanban/board', 'init', [
 ]);
 
 echo $OUTPUT->header();
-$templatecontext['groupmenu'] = groups_print_activity_menu($cm, $PAGE->url, true);
+$templatecontext['groupmenu'] = $canaccessallgroups ? groups_print_activity_menu($cm, $PAGE->url, true) : '';
 echo $OUTPUT->render_from_template('mod_kanban/navigation', $templatecontext);
 echo $OUTPUT->render_from_template('mod_kanban/board', $templatecontext);
 echo $OUTPUT->footer();

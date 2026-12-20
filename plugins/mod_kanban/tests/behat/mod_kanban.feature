@@ -64,6 +64,11 @@ Feature: Kanban permissions and WIP enforcement
     Then ".kb-review" "css_element" should not be visible
     When I click on "button[data-kanban-filter='all']" "css_element"
     Then ".kb-review .kanban-card" "css_element" should be visible
+    When I click on ".kb-advanced summary" "css_element"
+    And I set the field "kb-filter-state" to "completed"
+    Then ".kb-review" "css_element" should not be visible
+    When I press "Clear filters"
+    Then ".kb-review .kanban-card" "css_element" should be visible
     When I click on ".kb-controls .btn-open-modal" "css_element"
     Then "#card-title-input" "css_element" should be visible
     And "#card-assignee-input" "css_element" should exist
