@@ -1221,8 +1221,10 @@ class card_api extends \core_external\external_api {
             throw new \moodle_exception('reviewblocked', 'mod_kanban');
         }
 
-        if ($card->workflow_state === 'review' && $params['workflowstate'] === 'completed' &&
-                (int)$card->submittedby === (int)$USER->id) {
+        if (
+            $card->workflow_state === 'review' && $params['workflowstate'] === 'completed' &&
+                (int)$card->submittedby === (int)$USER->id
+        ) {
             throw new \required_capability_exception($context, 'mod/kanban:managecards', 'nopermissions', '');
         }
         // Keep the workflow label and the board column in sync.
@@ -1560,8 +1562,12 @@ class card_api extends \core_external\external_api {
                 $messagesbywork[(int)$message->subtaskid][] = $message;
             }
         }
-        $activities = $DB->get_records_select('kanban_card_history', 'cardid = ? AND action <> ?',
-            [$card->id, 'submission_due'], 'timecreated ASC');
+        $activities = $DB->get_records_select(
+            'kanban_card_history',
+            'cardid = ? AND action <> ?',
+            [$card->id, 'submission_due'],
+            'timecreated ASC'
+        );
         $activities = array_filter($activities, function ($activity) use ($isteacher) {
             if ($activity->action === 'timelog' || $activity->action === 'notification_sent') {
                 return false;

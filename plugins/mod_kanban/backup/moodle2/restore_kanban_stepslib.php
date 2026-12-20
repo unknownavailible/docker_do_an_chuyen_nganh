@@ -136,7 +136,9 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
         }
     }
 
-    /** Preserve event order and shift the planning window with the course. */
+    /**
+     * Preserve event order and shift the planning window with the course.
+     */
     protected function process_burnpoint($data) {
         global $DB;
         $gid = $this->map_groupid($data['groupid']);

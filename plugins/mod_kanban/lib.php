@@ -765,8 +765,12 @@ function kanban_get_linked_assignment_progress($kanban, $cm, $groupid = 0) {
     $showgrades = $assignment->can_view_grades($groupid ?: null);
     $gradeitem = $showgrades ? $assignment->get_grade_item() : null;
     $hidden = $gradeitem ? $DB->get_records_menu('grade_grades', ['itemid' => $gradeitem->id], '', 'userid,hidden') : [];
-    $flags = $DB->get_records('assign_user_flags', ['assignment' => $assignmentrecord->id], '',
-        'userid,extensionduedate,workflowstate');
+    $flags = $DB->get_records(
+        'assign_user_flags',
+        ['assignment' => $assignmentrecord->id],
+        '',
+        'userid,extensionduedate,workflowstate'
+    );
     $hasoverrides = $assignment->has_overrides();
     $rows = [];
     foreach ($participants as $participant) {

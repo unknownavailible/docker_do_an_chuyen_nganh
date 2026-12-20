@@ -41,7 +41,8 @@ final class team_details {
         $stats = $DB->get_records_sql(
             "SELECT groupid, COUNT(*) AS total,
                     SUM(CASE WHEN workflow_state = 'completed' THEN 1 ELSE 0 END) AS done,
-                    SUM(CASE WHEN workflow_state IN ('notstarted', 'inprogress') AND duedate > 0 AND duedate < ? THEN 1 ELSE 0 END) AS late
+                    SUM(CASE WHEN workflow_state IN ('notstarted', 'inprogress')
+                             AND duedate > 0 AND duedate < ? THEN 1 ELSE 0 END) AS late
                FROM {kanban_cards}
               WHERE kanbanid = ?
            GROUP BY groupid",

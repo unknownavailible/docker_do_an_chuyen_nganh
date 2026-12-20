@@ -1,6 +1,18 @@
 <?php
 // This file is part of Moodle - https://moodle.org/
-// Licensed under the GNU GPL v3 or later.
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 use mod_kanban\local\activity_report;
 use mod_kanban\local\dashboard_stats;
@@ -8,7 +20,13 @@ use mod_kanban\local\dashboard_stats;
 defined('MOODLE_INTERNAL') || die();
 require_once(__DIR__ . '/../lib.php');
 
-/** Regression tests for teacher statistics. */
+/**
+ * Regression tests for teacher statistics.
+ *
+ * @package    mod_kanban
+ * @copyright  2026 Huynh Thanh
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
 final class activity_report_test extends advanced_testcase {
     public function test_submission_boundaries_and_weights(): void {
         $this->assertSame('ontime', dashboard_stats::timing(99, 100));
@@ -29,8 +47,10 @@ final class activity_report_test extends advanced_testcase {
         $team = dashboard_stats::blank();
         $this->assertSame('—', dashboard_stats::share($stats, $team));
         $team['earned'] = 50;
-        $shares = array_map(static fn($weight) => dashboard_stats::share(['earned' => $weight], $team),
-            [15, 12, 10, 8, 5]);
+        $shares = array_map(
+            static fn($weight) => dashboard_stats::share(['earned' => $weight], $team),
+            [15, 12, 10, 8, 5]
+        );
         $this->assertSame(['30%', '24%', '20%', '16%', '10%'], $shares);
     }
 
@@ -114,7 +134,8 @@ final class activity_report_test extends advanced_testcase {
         $columns = kanban_get_workflow_column_ids($board->id);
         foreach (['completed', 'completed', 'review', 'review', 'review'] as $state) {
             $cid = $DB->insert_record('kanban_cards', (object)[
-                'kanbanid' => $board->id, 'columnid' => $columns[$state === 'completed' ? 'done' : $state], 'creatorid' => $teacher->id,
+                'kanbanid' => $board->id, 'columnid' => $columns[$state === 'completed' ? 'done' : $state],
+                'creatorid' => $teacher->id,
                 'groupid' => $a->id, 'title' => 'Demo', 'sortorder' => 0, 'timecreated' => 10, 'timemodified' => 100,
                 'workflow_state' => $state, 'duedate' => 100, 'submittedtime' => 100, 'submittedby' => $users[0],
             ]);
@@ -154,8 +175,13 @@ final class activity_report_test extends advanced_testcase {
         $this->assertEmpty($report->adjustments($users[4]));
         $report->evidence = false;
         $this->assertEmpty($report->adjustments($users[0]));
-        $summary = kanban_aggregate_course_dashboard_stats([$board->id => ['courseid' => $course->id]],
-            $DB->get_records('kanban_cards', ['kanbanid' => $board->id]), [], [], 120);
+        $summary = kanban_aggregate_course_dashboard_stats(
+            [$board->id => ['courseid' => $course->id]],
+            $DB->get_records('kanban_cards', ['kanbanid' => $board->id]),
+            [],
+            [],
+            120
+        );
         $this->assertSame(0, $summary['boards'][$board->id]['stats']['overdue']);
         $this->setUser($users[0]);
         $this->expectException(required_capability_exception::class);

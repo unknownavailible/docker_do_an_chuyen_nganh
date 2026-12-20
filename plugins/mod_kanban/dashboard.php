@@ -54,8 +54,10 @@ foreach (
 }
 if ($hascontributiontables) {
     // A failed/partial 2026121103 upgrade can leave the old table in place.
-    foreach (['status', 'submissioncontent', 'submittedbyid', 'submittedtime', 'reviewedbyid', 'reviewedtime',
-            'duedate', 'weight'] as $fieldname) {
+    foreach (
+        ['status', 'submissioncontent', 'submittedbyid', 'submittedtime', 'reviewedbyid', 'reviewedtime',
+            'duedate', 'weight'] as $fieldname
+    ) {
         $hascontributiontables = $hascontributiontables && $dbmanager->field_exists(
             new xmldb_table('kanban_card_subtasks'),
             new xmldb_field($fieldname)
@@ -93,8 +95,13 @@ if (data_submitted() && optional_param('saveplan', 0, PARAM_BOOL)) {
     require_sesskey();
     $back = new moodle_url($path, $base, 'kb-burndown');
     try {
-        $burn::start($cm, $report, required_param('planend', PARAM_RAW_TRIMMED),
-            required_param('planned', PARAM_INT), required_param('previous', PARAM_INT));
+        $burn::start(
+            $cm,
+            $report,
+            required_param('planend', PARAM_RAW_TRIMMED),
+            required_param('planned', PARAM_INT),
+            required_param('previous', PARAM_INT)
+        );
     } catch (moodle_exception $e) {
         redirect($back, $e->getMessage(), null, \core\output\notification::NOTIFY_ERROR);
     }
@@ -117,11 +124,20 @@ if (data_submitted() && optional_param('decision', '', PARAM_ALPHA)) {
     $back = new moodle_url($path, $current + ['page' => $page]);
     foreach ($report->work as $item) {
         $card = $item['card'];
-        if (!$item['sid'] && (int)$card->id === $cid && $reviewable($card) && $modified === (int)$card->timemodified
-                && in_array($decision, ['completed', 'revision'], true)) {
+        if (
+            !$item['sid'] && (int)$card->id === $cid && $reviewable($card) && $modified === (int)$card->timemodified
+                && in_array($decision, ['completed', 'revision'], true)
+        ) {
             try {
-                workflow_service::apply_transition($card, $kanban, $cm, $context, $decision,
-                    $modified, optional_param('comment', '', PARAM_TEXT));
+                workflow_service::apply_transition(
+                    $card,
+                    $kanban,
+                    $cm,
+                    $context,
+                    $decision,
+                    $modified,
+                    optional_param('comment', '', PARAM_TEXT)
+                );
             } catch (moodle_exception $e) {
                 redirect($back, $e->getMessage(), null, \core\output\notification::NOTIFY_ERROR);
             }
@@ -158,7 +174,8 @@ foreach ($tabs as $key) {
 }
 $realteams = $report->teams;
 unset($realteams[0]);
-foreach ([
+foreach (
+    [
     ['groups', count($realteams), 'groups', '', 'users'],
     ['students', count($report->students), 'students', '', 'graduation-cap'],
     ['tasks', $totals['tasks'], 'tasks', '', 'tasks'],
@@ -167,7 +184,8 @@ foreach ([
         $tr('tasks') . ' ' . $totals['review'] . ' · ' . $tr('subs') . ' ' . $totals['waiting']],
     ['overdue', $totals['overdue'], 'tasks', 'overdue', 'exclamation-triangle',
         $tr('subs') . ' ' . $totals['sublate']],
-] as $metric) {
+    ] as $metric
+) {
     [$key, $value, $section, $type, $icon] = $metric;
     $data['metrics'][] = ['label' => $tr($key), 'value' => $value, 'url' => $url($section, $type),
         'icon' => $icon, 'key' => $key, 'hint' => $metric[5] ?? ''];
@@ -264,10 +282,13 @@ foreach ($report->teams as $gid => $t) {
         $alert(5, $name, $tr('none'), $board($gid));
     }
     if ($tab === 'groups' && $gid) {
-        $add([$name, $t['leader'] ?: $tr('noleader'), $t['size'] . ($t['limit'] ? '/' . $t['limit'] : ''),
+        $add(
+            [$name, $t['leader'] ?: $tr('noleader'), $t['size'] . ($t['limit'] ? '/' . $t['limit'] : ''),
             $progress, $ratio($t['accepted'], $t['subs']), $t['weighted'] ? $ratio($t['earned'], $t['weight']) : '—',
-            $t['review'] + $t['waiting'], $t['overdue'], $t['sublate']], $board($gid),
-            ['detail' => $canmanage ? $teamurl($gid, true) : '']);
+            $t['review'] + $t['waiting'], $t['overdue'], $t['sublate']],
+            $board($gid),
+            ['detail' => $canmanage ? $teamurl($gid, true) : '']
+        );
     }
 }
 $counts = ['nogroup' => 0, 'idle' => 0];
@@ -284,15 +305,20 @@ foreach ($report->students as $uid => $s) {
     foreach (array_keys($counts) as $key) {
         $counts[$key] += (int)$flags[$key];
     }
-    if ($tab !== 'students' || ($filter && empty($flags[$filter])) ||
-            ($query !== '' && core_text::strpos(core_text::strtolower($s['name'] . ' #' . $uid), core_text::strtolower($query)) === false)) {
+    if (
+        $tab !== 'students' || ($filter && empty($flags[$filter])) ||
+            ($query !== '' &&
+                core_text::strpos(core_text::strtolower($s['name'] . ' #' . $uid), core_text::strtolower($query)) === false)
+    ) {
         continue;
     }
-    $add([$s['name'] . ' #' . $uid . ($s['leader'] ? ' · ' . $tr('leader') : ''),
+    $add(
+        [$s['name'] . ' #' . $uid . ($s['leader'] ? ' · ' . $tr('leader') : ''),
         implode(', ', $s['groups']) ?: ($report->grouped ? $tr('nogroup') : '—'),
         $ratio($s['done'], $s['tasks']), $ratio($s['accepted'], $s['subs']),
         $s['review'] + $s['waiting'], $flags['overdue'], $s['active'] ? $date($s['active']) : $tr('noactivity')],
-        $url('tasks', 'work', ['student' => $uid]));
+        $url('tasks', 'work', ['student' => $uid])
+    );
 }
 foreach ($counts as $key => $count) {
     if ($count) {
@@ -326,8 +352,10 @@ foreach ($report->work as $item) {
             $data['preview'][] = ['title' => $item['title'], 'url' => $link, 'groupname' => $report->teams[$gid]['name']];
         }
     }
-    if (($tab !== 'tasks' && $tab !== 'review') || ($tab === 'review' && !$pending)
-            || ($student && !isset($item['people'][$student]))) {
+    if (
+        ($tab !== 'tasks' && $tab !== 'review') || ($tab === 'review' && !$pending)
+            || ($student && !isset($item['people'][$student]))
+    ) {
         continue;
     }
     $matches = match ($filter) {
@@ -354,16 +382,23 @@ foreach ($report->work as $item) {
     if (!$sid && $tab === 'review' && $reviewable($card)) {
         $extra += ['decide' => true, 'modified' => $card->timemodified];
     }
-    $add([($sid ? $card->title . ' → ' : '') . $item['title'], $report->teams[$gid]['name'],
+    $add(
+        [($sid ? $card->title . ' → ' : '') . $item['title'], $report->teams[$gid]['name'],
         implode(', ', $item['people']) ?: '—', $label($state), $item['due'] ? $date($item['due']) : $tr('nodue'),
         $date($item['submitted']), $item['submitted'] ? $tr($item['timing']) : '—',
         $tab === 'review' ? ($age ? format_time($age) : '—') : ($item['overdue'] ? format_time($now - $item['due']) : '—')],
-        $link, $extra);
+        $link,
+        $extra
+    );
 }
 foreach (['soon' => $soon, 'long' => $waiting] as $key => $bygroup) {
     foreach ($bygroup as $gid => $count) {
-        $alert($key === 'soon' ? 1 : 2, $report->teams[$gid]['name'], $tr($key) . ' · ' . $count,
-            $url($key === 'soon' ? 'tasks' : 'review', $key, ['group' => $gid]));
+        $alert(
+            $key === 'soon' ? 1 : 2,
+            $report->teams[$gid]['name'],
+            $tr($key) . ' · ' . $count,
+            $url($key === 'soon' ? 'tasks' : 'review', $key, ['group' => $gid])
+        );
     }
 }
 if ($report->evidence) {
@@ -384,10 +419,12 @@ if ($tab === 'contribution' || $export === 'csv') {
             $share = dashboard_stats::share($s, $team);
             $name = $report->students[$uid]['name'];
             $sub = $s['accepted'] . '/' . $s['subs'];
-            $add([$name . ' #' . $uid, $team['name'], $s['tasks'], $sub,
+            $add(
+                [$name . ' #' . $uid, $team['name'], $s['tasks'], $sub,
                 $ratio($s['ontime'], $s['known']), $team['weighted'] ? $s['earned'] : '—',
                 $share, $manual === '' ? '—' : $manual, $date($s['active'])],
-                $url('tasks', 'work', ['student' => $uid, 'group' => $gid]));
+                $url('tasks', 'work', ['student' => $uid, 'group' => $gid])
+            );
             $csvrows[] = ['name' => $name, 'group' => $team['name'], 'percent' => $manual,
                 'hasadjusted' => $s['manual'], 'cards' => $s['tasks'], 'subtasks' => $sub, 'submitted' => $s['submitted'],
                 'needsrevision' => $s['revision'], 'manualcards' => $s['manual'], 'lastactive' => $date($s['active'])];
@@ -400,8 +437,16 @@ if ($tab === 'files') {
     $headers = [$tr('groups'), $tr('done'), $linked ? $tr('internal') : 'Kanban', $tr('submittedat')];
     $files = [];
     if (has_capability('mod/kanban:view', $context)) {
-        foreach (get_file_storage()->get_area_files($context->id, 'mod_kanban', 'final_submissions',
-                $group ?: false, 'timemodified DESC', false) as $file) {
+        foreach (
+            get_file_storage()->get_area_files(
+                $context->id,
+                'mod_kanban',
+                'final_submissions',
+                $group ?: false,
+                'timemodified DESC',
+                false
+            ) as $file
+        ) {
             $files[$file->get_itemid()][] = $file;
         }
     }
@@ -411,8 +456,14 @@ if ($tab === 'files') {
             $add([$t['name'], $progress, $tr('missing'), '—'], $board($gid));
         }
         foreach ($files[$gid] ?? [] as $file) {
-            $fileurl = moodle_url::make_pluginfile_url($context->id, 'mod_kanban', 'final_submissions',
-                $gid, $file->get_filepath(), $file->get_filename());
+            $fileurl = moodle_url::make_pluginfile_url(
+                $context->id,
+                'mod_kanban',
+                'final_submissions',
+                $gid,
+                $file->get_filepath(),
+                $file->get_filename()
+            );
             $add([$t['name'], $progress, $file->get_filename(), $date($file->get_timemodified())], $fileurl->out(false));
         }
     }
@@ -456,13 +507,24 @@ if ($tab === 'review' && !$export) {
     $reviewids = array_filter(array_column($data['rows'], 'cid'));
     if ($reviewids && has_capability('mod/kanban:view', $context)) {
         [$sql, $params] = $DB->get_in_or_equal($reviewids);
-        $files = $DB->get_records_select('files', "contextid = ? AND component = ? AND filearea = ?
-            AND filename <> '.' AND itemid $sql", array_merge([$context->id, 'mod_kanban', 'submission_files'], $params),
-            'filename', 'id,itemid,filepath,filename');
+        $files = $DB->get_records_select(
+            'files',
+            "contextid = ? AND component = ? AND filearea = ?
+            AND filename <> '.' AND itemid $sql",
+            array_merge([$context->id, 'mod_kanban', 'submission_files'], $params),
+            'filename',
+            'id,itemid,filepath,filename'
+        );
         $links = [];
         foreach ($files as $file) {
             $links[$file->itemid][] = ['filename' => $file->filename, 'fileurl' => moodle_url::make_pluginfile_url(
-                $context->id, 'mod_kanban', 'submission_files', $file->itemid, $file->filepath, $file->filename)->out(false)];
+                $context->id,
+                'mod_kanban',
+                'submission_files',
+                $file->itemid,
+                $file->filepath,
+                $file->filename
+            )->out(false)];
         }
         foreach ($data['rows'] as &$reviewrow) {
             $reviewrow['files'] = $links[$reviewrow['cid']] ?? [];
@@ -503,14 +565,21 @@ if ($export) {
                     $row['attempt'], $row['due'], $row['time'], $row['grade']]);
             }
         }
-        \core\dataformat::download_data('kanban-' . $id . '-' . $tab, $export === 'tablecsv' ? 'csv' : $export,
-            $headers, $records, static fn($row, $html) => $html ? array_map('s', $row) : $row);
+        \core\dataformat::download_data(
+            'kanban-' . $id . '-' . $tab,
+            $export === 'tablecsv' ? 'csv' : $export,
+            $headers,
+            $records,
+            static fn($row, $html) => $html ? array_map('s', $row) : $row
+        );
         exit;
     }
 }
 foreach (['tablecsv' => 'CSV', 'excel' => 'Excel', 'pdf' => 'PDF'] as $format => $name) {
-    $data['exports'][] = ['label' => $name, 'url' => (new moodle_url($path,
-        $current + ['export' => $format, 'sesskey' => sesskey()]))->out(false)];
+    $data['exports'][] = ['label' => $name, 'url' => (new moodle_url(
+        $path,
+        $current + ['export' => $format, 'sesskey' => sesskey()]
+    ))->out(false)];
 }
 echo $OUTPUT->header();
 echo $OUTPUT->render_from_template('mod_kanban/navigation', board_team::navigation($cm, $group) + [

@@ -1,23 +1,53 @@
 <?php
 // This file is part of Moodle - https://moodle.org/
-// Licensed under the GNU GPL v3 or later.
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 namespace mod_kanban\local;
 
-/** Single, permission-scoped dataset for activity statistics and exports. */
+/**
+ * Single, permission-scoped dataset for activity statistics and exports.
+ *
+ * @package    mod_kanban
+ * @copyright  2026 Huynh Thanh
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
 final class activity_report {
+    /** @var array Visible groups indexed by ID */
     public array $groups = [];
+    /** @var array Task counters per team */
     public array $teams = [];
+    /** @var array Active learners indexed by ID */
     public array $students = [];
+    /** @var array Contribution counters per team and learner */
     public array $members = [];
+    /** @var array Tasks and subtasks in scope */
     public array $work = [];
+    /** @var array Aggregate counters for the current scope */
     public array $total;
+    /** @var array Daily task counts reconstructed from history */
     public array $events = [];
+    /** @var bool Whether the activity uses groups */
     public bool $grouped;
+    /** @var int Selected group ID or zero for the whole board */
     public int $group;
+    /** @var bool Whether the viewer can read contribution evidence */
     public bool $evidence;
 
-    /** Reconstruct successive recorded adjustments within this viewer's activity scope. */
+    /**
+     * Reconstruct successive recorded adjustments within this viewer's activity scope.
+     */
     public function adjustments(int $userid): array {
         global $DB;
         if (!$this->evidence || !isset($this->students[$userid])) {
@@ -34,13 +64,22 @@ final class activity_report {
             return [];
         }
         [$in, $params] = $DB->get_in_or_equal(array_keys($cards));
-        $records = $DB->get_records_select('kanban_contrib_adjust_history',
-            "userid = ? AND cardid $in", array_merge([$userid], $params), 'timecreated, id');
+        $records = $DB->get_records_select(
+            'kanban_contrib_adjust_history',
+            "userid = ? AND cardid $in",
+            array_merge([$userid], $params),
+            'timecreated, id'
+        );
         if (!$records) {
             return [];
         }
-        $authors = $DB->get_records_list('user', 'id', array_unique(array_column($records, 'setby')), '',
-            'id,firstname,lastname,firstnamephonetic,lastnamephonetic,middlename,alternatename');
+        $authors = $DB->get_records_list(
+            'user',
+            'id',
+            array_unique(array_column($records, 'setby')),
+            '',
+            'id,firstname,lastname,firstnamephonetic,lastnamephonetic,middlename,alternatename'
+        );
         $previous = $changes = [];
         foreach ($records as $entry) {
             $card = $cards[$entry->cardid];
@@ -55,6 +94,9 @@ final class activity_report {
         return array_reverse($changes);
     }
 
+    /**
+     * Build statistics from the visible groups and enrolled learners.
+     */
     public function __construct($cm, int $requested, int $now, bool $schema) {
         global $DB, $USER;
         $context = \context_module::instance($cm->id);
@@ -67,8 +109,10 @@ final class activity_report {
         if ($this->grouped && !$all && !$requested && $this->groups) {
             $requested = (int)array_key_first($this->groups);
         }
-        if (($requested && !isset($this->groups[$requested])) ||
-                (!$requested && !$all && !kanban_user_has_group_access($cm, 0, $context))) {
+        if (
+            ($requested && !isset($this->groups[$requested])) ||
+                (!$requested && !$all && !kanban_user_has_group_access($cm, 0, $context))
+        ) {
             throw new \moodle_exception('teamdenied', 'mod_kanban');
         }
         $this->group = $requested;
@@ -85,7 +129,16 @@ final class activity_report {
             $this->teams[0] = ['name' => get_string($this->grouped ? 'final_group_none' : 'kb_board', 'mod_kanban')] + $team;
         }
         $fields = 'u.id,u.firstname,u.lastname,u.firstnamephonetic,u.lastnamephonetic,u.middlename,u.alternatename';
-        $users = get_enrolled_users($context, 'mod/kanban:updateprogress', $requested, $fields, 'u.lastname,u.firstname', 0, 0, true);
+        $users = get_enrolled_users(
+            $context,
+            'mod/kanban:updateprogress',
+            $requested,
+            $fields,
+            'u.lastname,u.firstname',
+            0,
+            0,
+            true
+        );
         foreach (['managecards', 'viewdashboard'] as $cap) {
             $users = array_diff_key($users, get_enrolled_users($context, 'mod/kanban:' . $cap, 0, 'u.id'));
         }
@@ -102,8 +155,10 @@ final class activity_report {
         }
         foreach ($DB->get_records('kanban_members', $scope + ['student_role' => 'leader']) as $row) {
             $uid = $row->userid;
-            if (isset($users[$uid], $this->teams[$row->groupid]) &&
-                    (!$this->grouped || isset($this->students[$uid]['groups'][$row->groupid]))) {
+            if (
+                isset($users[$uid], $this->teams[$row->groupid]) &&
+                    (!$this->grouped || isset($this->students[$uid]['groups'][$row->groupid]))
+            ) {
                 $this->students[$uid]['leader'] = true;
                 $this->teams[$row->groupid]['leader'] = fullname($users[$uid]);
             }
@@ -121,8 +176,12 @@ final class activity_report {
             $columns[$column->id] = $column->statekey ?? '';
         }
         [$in, $params] = $DB->get_in_or_equal(array_keys($this->teams));
-        $cards = $DB->get_records_select('kanban_cards', "kanbanid = ? AND groupid $in",
-            array_merge([$cm->instance], $params), 'sortorder, id');
+        $cards = $DB->get_records_select(
+            'kanban_cards',
+            "kanbanid = ? AND groupid $in",
+            array_merge([$cm->instance], $params),
+            'sortorder, id'
+        );
         $assignees = $subs = $snapshots = $events = $first = $attempts = [];
         $completehistory = !empty($cards) && $schema;
         if ($cards && $schema) {
@@ -130,14 +189,27 @@ final class activity_report {
             foreach ($DB->get_records_list('kanban_card_assignees', 'cardid', $ids) as $row) {
                 $assignees[$row->cardid][$row->userid] = true;
             }
-            foreach ($DB->get_records_list('kanban_card_subtasks', 'cardid', $ids, 'id',
-                    'id,cardid,title,assigneeid,status,weight,submittedtime,duedate') as $row) {
+            foreach (
+                $DB->get_records_list(
+                    'kanban_card_subtasks',
+                    'cardid',
+                    $ids,
+                    'id',
+                    'id,cardid,title,assigneeid,status,weight,submittedtime,duedate'
+                ) as $row
+            ) {
                 $subs[$row->cardid][$row->id] = $row;
             }
             [$sql, $args] = $DB->get_in_or_equal($ids);
-            $history = $DB->get_recordset_select('kanban_card_history', "cardid $sql", $args, 'timecreated, id',
-                "id,cardid,userid,action,timecreated,CASE WHEN action IN ('submission_due','progress','revision','memberwork_submitted')
-                    THEN details ELSE NULL END AS details");
+            $history = $DB->get_recordset_select(
+                'kanban_card_history',
+                "cardid $sql",
+                $args,
+                'timecreated, id',
+                "id,cardid,userid,action,timecreated,CASE WHEN action IN
+                    ('submission_due','progress','revision','memberwork_submitted')
+                    THEN details ELSE NULL END AS details"
+            );
             $completed = 0;
             foreach ($history as $row) {
                 $gid = $cards[$row->cardid]->groupid;
@@ -192,7 +264,7 @@ final class activity_report {
                 $names = [];
                 dashboard_stats::add($this->total, $item, $status, $sub, $now);
                 dashboard_stats::add($this->teams[$gid], $item, $status, $sub, $now);
-                foreach ($people as $uid => $_) {
+                foreach ($people as $uid => $assigned) {
                     if (!isset($users[$uid])) {
                         continue;
                     }
