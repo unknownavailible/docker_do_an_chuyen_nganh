@@ -55,10 +55,18 @@ if (!$deadline && data_submitted() && optional_param('useexisting', 0, PARAM_BOO
 }
 if (!$deadline && data_submitted() && optional_param('transfer', 0, PARAM_BOOL)) {
     require_sesskey();
-    \mod_kanban\local\team_profile::transfer($cm, $groupid, required_param('destination', PARAM_INT),
-        required_param('student', PARAM_INT), required_param('reason', PARAM_TEXT), required_param('version', PARAM_INT));
-    redirect(new moodle_url('/mod/kanban/team.php', ['id' => $id, 'groupid' => $groupid]),
-        get_string('teamsaved', 'mod_kanban'));
+    \mod_kanban\local\team_profile::transfer(
+        $cm,
+        $groupid,
+        required_param('destination', PARAM_INT),
+        required_param('student', PARAM_INT),
+        required_param('reason', PARAM_TEXT),
+        required_param('version', PARAM_INT)
+    );
+    redirect(
+        new moodle_url('/mod/kanban/team.php', ['id' => $id, 'groupid' => $groupid]),
+        get_string('teamsaved', 'mod_kanban')
+    );
 }
 if (!$deadline && data_submitted() && optional_param('creategroup', 0, PARAM_BOOL)) {
     require_sesskey();
@@ -87,9 +95,11 @@ $data = [
     'locked' => board_team::locked($board, $context, $groupid, true), 'deadline' => $deadline,
 ];
 $readonly = !$teacher && !$nav['teamleader'];
-if ($groupid && (!groups_get_activity_groupmode($cm) ||
+if (
+    $groupid && (!groups_get_activity_groupmode($cm) ||
         !isset(\mod_kanban\local\board_groups::visible($cm)[$groupid]) ||
-        !kanban_user_has_group_access($cm, $groupid, $context))) {
+        !kanban_user_has_group_access($cm, $groupid, $context))
+) {
     throw new moodle_exception('teamdenied', 'mod_kanban');
 }
 if ($groupid && $DB->record_exists('groups', ['id' => $groupid, 'courseid' => $course->id])) {
@@ -194,9 +204,14 @@ if ($deadline) {
                 ];
             }
             try {
-                $ok = board_team::save($cm, $groupid, $teacher ? required_param('leader', PARAM_INT) : (int)$USER->id,
+                $ok = board_team::save(
+                    $cm,
+                    $groupid,
+                    $teacher ? required_param('leader', PARAM_INT) : (int)$USER->id,
                     optional_param_array('members', [], PARAM_INT),
-                    $teacher ? required_param('teamlimit', PARAM_INT) : null, $options);
+                    $teacher ? required_param('teamlimit', PARAM_INT) : null,
+                    $options
+                );
             } catch (moodle_exception $error) {
                 if ($error->errorcode !== 'g1stale') {
                     throw $error;
@@ -232,11 +247,15 @@ if (!$deadline && (!$readonly || !empty($data['people']))) {
         $profile = \mod_kanban\local\team_profile::read($board->id, $groupid);
         $data += $profile;
         $data['externalgroup'] = $groupid && !\mod_kanban\local\board_groups::managed($cm, $groupid);
-        if (!empty($data['movable']) && !$profile['sealed'] &&
-                has_capability('moodle/course:managegroups', context_course::instance($course->id))) {
+        if (
+            !empty($data['movable']) && !$profile['sealed'] &&
+                has_capability('moodle/course:managegroups', context_course::instance($course->id))
+        ) {
             foreach ($groups as $target) {
-                if ((int)$target->id !== $groupid && \mod_kanban\local\board_groups::managed($cm, $target->id) &&
-                        !\mod_kanban\local\team_profile::read($board->id, $target->id)['sealed']) {
+                if (
+                    (int)$target->id !== $groupid && \mod_kanban\local\board_groups::managed($cm, $target->id) &&
+                        !\mod_kanban\local\team_profile::read($board->id, $target->id)['sealed']
+                ) {
                     $data['destinations'][] = ['gid' => $target->id, 'name' => format_string($target->name)];
                 }
             }
@@ -261,8 +280,12 @@ if (!$deadline && (!$readonly || !empty($data['people']))) {
             'waiting' => $DB->count_records('kanban_cards', $scope + ['workflow_state' => 'review'])];
         $data['progress'] = $stats['done'] . ' / ' . $stats['total'];
         $leader = \mod_kanban\local\task_policy::leader($cm, (object)['groupid' => $groupid]);
-        $data['stage'] = get_string(\mod_kanban\local\team_profile::stage($stats, (bool)$leader,
-            $profile['sealed'], $receipt), 'mod_kanban');
+        $data['stage'] = get_string(\mod_kanban\local\team_profile::stage(
+            $stats,
+            (bool)$leader,
+            $profile['sealed'],
+            $receipt
+        ), 'mod_kanban');
     }
     $data['limit'] = (int)$DB->get_field('kanban_team_limits', 'teamlimit', [
         'kanbanid' => $board->id, 'groupid' => $groupid,

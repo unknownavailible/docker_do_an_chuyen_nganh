@@ -77,6 +77,7 @@ class workflow_service {
      * @param int $expectedmodified Expected timemodified for optimistic locking (0 to skip).
      * @param string $comment Optional/required comment (required for revision).
      * @param string|null $submissionurl Optional submission URL.
+     * @param board_write|null $guard
      * @return \stdClass Updated card record.
      */
     public static function apply_transition(
@@ -94,17 +95,35 @@ class workflow_service {
         $guard = $guard ?? new board_write($kanban->id);
         $kanban = $DB->get_record('kanban', ['id' => $cm->instance], '*', MUST_EXIST);
         $fresh = \kanban_validate_and_get_card($card->id, $cm, $kanban, 'mod/kanban:updateprogress');
-        if ((int)$fresh->timemodified !== (int)$card->timemodified ||
-                $fresh->workflow_state !== $card->workflow_state || (int)$fresh->groupid !== (int)$card->groupid) {
+        if (
+            (int)$fresh->timemodified !== (int)$card->timemodified ||
+                $fresh->workflow_state !== $card->workflow_state || (int)$fresh->groupid !== (int)$card->groupid
+        ) {
             throw new \moodle_exception('error_conflict', 'mod_kanban');
         }
         return self::apply_locked_transition(
-            $fresh, $kanban, $cm, $context, $tostate, $expectedmodified, $comment, $submissionurl
+            $fresh,
+            $kanban,
+            $cm,
+            $context,
+            $tostate,
+            $expectedmodified,
+            $comment,
+            $submissionurl
         );
     }
 
     /**
      * Validate and commit a transition while holding the card lock.
+     *
+     * @param \stdClass $card
+     * @param \stdClass $kanban
+     * @param \stdClass $cm
+     * @param \context_module $context
+     * @param string $tostate
+     * @param int $expectedmodified
+     * @param string $comment
+     * @param string|null $submissionurl
      */
     private static function apply_locked_transition(
         \stdClass $card,
@@ -227,8 +246,11 @@ class workflow_service {
             ])->trigger();
         }
 
-        $eventid = \kanban_log_card_change($card->id, $tostate === 'revision' ? 'revision' : 'progress',
-            $tostate === 'revision' ? $trimmedcomment : $tostate);
+        $eventid = \kanban_log_card_change(
+            $card->id,
+            $tostate === 'revision' ? 'revision' : 'progress',
+            $tostate === 'revision' ? $trimmedcomment : $tostate
+        );
         $transaction->allow_commit();
 
         if ($fromstate !== $tostate && in_array($tostate, ['review', 'revision', 'completed'], true)) {

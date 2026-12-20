@@ -83,8 +83,15 @@ final class linked_assignment_test extends advanced_testcase {
         $this->setUser($teacher);
         $unpublished = kanban_get_linked_assignment_progress($kanban, $kanbancm);
         $this->assertEmpty(array_filter(array_column($unpublished['rows'], 'hasgrade')));
-        grade_update('mod/assign', $course->id, 'mod', 'assign', $assign->id, 0,
-            (object)['userid' => $student->id, 'rawgrade' => 85]);
+        grade_update(
+            'mod/assign',
+            $course->id,
+            'mod',
+            'assign',
+            $assign->id,
+            0,
+            (object)['userid' => $student->id, 'rawgrade' => 85]
+        );
         grade_regrade_final_grades($course->id);
         $beforecount = $DB->count_records('assign_submission', ['assignment' => $assign->id]);
         $beforegradecount = $DB->count_records('assign_grades', ['assignment' => $assign->id]);

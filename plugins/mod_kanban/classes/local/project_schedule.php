@@ -24,6 +24,11 @@ namespace mod_kanban\local;
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 final class project_schedule {
+    /**
+     * Read the schedule stored for the board.
+     *
+     * @param \stdClass $board
+     */
     public static function read($board): array {
         $raw = get_config('mod_kanban', 'schedule_' . $board->id);
         $data = $raw ? json_decode($raw, true, 32, JSON_THROW_ON_ERROR) : [];
@@ -33,6 +38,12 @@ final class project_schedule {
         ];
     }
 
+    /**
+     * Resolve schedule dates including a group extension.
+     *
+     * @param array $settings
+     * @param int $group
+     */
     public static function dates(array $settings, int $group): array {
         $extension = $settings['extensions'][$group] ?? [];
         $close = $settings['close'];
@@ -44,10 +55,22 @@ final class project_schedule {
         ];
     }
 
+    /**
+     * Return the deadline applicable to this group.
+     *
+     * @param \stdClass $board
+     * @param int $group
+     */
     public static function limit($board, int $group): int {
         return self::dates(self::read($board), $group)['due'];
     }
 
+    /**
+     * Convert a local date to a timestamp in the supplied time zone.
+     *
+     * @param string $value
+     * @param \DateTimeZone $zone
+     */
     public static function parse(string $value, \DateTimeZone $zone): int {
         if ($value === '') {
             return 0;
@@ -59,11 +82,19 @@ final class project_schedule {
         return $date->getTimestamp();
     }
 
+    /**
+     * Check the proposed schedule against existing tasks.
+     *
+     * @param array $settings
+     * @param array $tasks
+     */
     public static function validate(array $settings, array $tasks): void {
         $due = $settings['due'] ?: $settings['close'];
-        if (min($settings['registration'], $due, $settings['close']) < 0 ||
+        if (
+            min($settings['registration'], $due, $settings['close']) < 0 ||
                 ($settings['close'] && $due > $settings['close']) ||
-                ($due && $settings['registration'] > $due)) {
+                ($due && $settings['registration'] > $due)
+        ) {
             throw new \moodle_exception('scheduleorder', 'mod_kanban');
         }
         foreach ($settings['extensions'] as $group => $ext) {
@@ -74,14 +105,24 @@ final class project_schedule {
         }
         foreach ($tasks as $task) {
             $limit = self::dates($settings, (int)$task->groupid)['due'];
-            if (($limit && max($task->duedate, (int)$task->childdue) > $limit) ||
-                    ($task->duedate && $task->childdue > $task->duedate)) {
+            if (
+                ($limit && max($task->duedate, (int)$task->childdue) > $limit) ||
+                    ($task->duedate && $task->childdue > $task->duedate)
+            ) {
                 throw new \moodle_exception('scheduleconflict', 'mod_kanban', '', format_string($task->title));
             }
         }
     }
 
-    /** Serialize settings with card edits. An extension never changes another team's window. */
+    /**
+     * Serialize settings with card edits. An extension never changes another team's window.
+     *
+     * @param \stdClass $cm
+     * @param array $input
+     * @param int|null $version
+     * @param int $group
+     * @param string $reason
+     */
     public static function save($cm, array $input, ?int $version = null, int $group = 0, string $reason = ''): void {
         global $DB, $USER;
         $context = \context_module::instance($cm->id);
@@ -99,8 +140,10 @@ final class project_schedule {
             }
             $old = self::dates($settings, $group);
             $reason = trim($reason);
-            if (!$old['due'] || $reason === '' || $input['due'] <= max(time(), $old['due']) ||
-                    ($input['close'] && (!$old['close'] || $input['close'] < $old['close']))) {
+            if (
+                !$old['due'] || $reason === '' || $input['due'] <= max(time(), $old['due']) ||
+                    ($input['close'] && (!$old['close'] || $input['close'] < $old['close']))
+            ) {
                 throw new \moodle_exception('extensioninvalid', 'mod_kanban');
             }
             $settings['extensions'][$group] = ['due' => $input['due'], 'close' => $input['close'] ?: $old['close']];
@@ -117,7 +160,9 @@ final class project_schedule {
         $tasks = $DB->get_records_sql(
             "SELECT c.id, c.groupid, c.title, c.duedate,
                     (SELECT MAX(s.duedate) FROM {kanban_card_subtasks} s WHERE s.cardid = c.id) AS childdue
-               FROM {kanban_cards} c WHERE c.kanbanid = ? AND c.workflow_state <> 'archived'", [$board->id]);
+               FROM {kanban_cards} c WHERE c.kanbanid = ? AND c.workflow_state <> 'archived'",
+            [$board->id]
+        );
         if (!has_capability('moodle/site:accessallgroups', $context)) {
             $visible = board_groups::visible($cm, $USER->id);
             foreach ($tasks as $task) {

@@ -82,9 +82,11 @@ $assignmentprogress = $scope && ($groupfilter || !groups_get_activity_groupmode(
 $allcards = [];
 if ($scope) {
     [$inscope, $args] = $DB->get_in_or_equal(array_keys($scope));
-    $allcards = $DB->get_records_sql("SELECT * FROM {kanban_cards}
+    $allcards = $DB->get_records_sql(
+        "SELECT * FROM {kanban_cards}
         WHERE kanbanid = ? AND groupid $inscope AND workflow_state <> 'archived' ORDER BY sortorder",
-        array_merge([$kanban->id], $args));
+        array_merge([$kanban->id], $args)
+    );
 }
 $drill = static function (string $focus, int $group, int $member = -1) use ($cm): string {
     return (new moodle_url('/mod/kanban/dashboard.php', [
@@ -180,8 +182,10 @@ foreach ($allcards as $card) {
         $assigneeids = [0];
     }
     $urgency = \mod_kanban\local\contribution\ledger::due_state($chartstate, (int)$card->duedate, $now);
-    if ($focus && ($focus === 'all' || $focus === $chartstate || $focus === $urgency) &&
-            ($member === -1 || in_array($member, $assigneeids))) {
+    if (
+        $focus && ($focus === 'all' || $focus === $chartstate || $focus === $urgency) &&
+            ($member === -1 || in_array($member, $assigneeids))
+    ) {
         $results[] = ['name' => $scope[$card->groupid] . ' · ' . $card->title,
             'url' => \mod_kanban\local\contribution\ledger::link($cm->id, $card->groupid, $card->id)];
     }
@@ -364,7 +368,8 @@ $distribution = [];
 $end = 0;
 foreach ($workflowcounts as $key => $count) {
     $end += $count;
-    $distribution[] = ['url' => $drill($key, $groupfilter), 'key' => $key, 'count' => $count, 'label' => get_string('workflow_' . $key, 'mod_kanban'),
+    $distribution[] = ['url' => $drill($key, $groupfilter), 'key' => $key, 'count' => $count,
+        'label' => get_string('workflow_' . $key, 'mod_kanban'),
         'end' => round(100 * $end / max(1, $totalcards), 4)];
 }
 

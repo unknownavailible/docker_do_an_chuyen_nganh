@@ -49,6 +49,8 @@ class backup_kanban_activity_task extends backup_activity_task {
 
     /**
      * Encode links in backed-up content.
+     *
+     * @param string $content
      */
     public static function encode_content_links($content) {
         global $CFG;

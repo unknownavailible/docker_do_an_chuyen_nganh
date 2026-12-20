@@ -131,7 +131,9 @@ final class deadline_notifications_test extends \advanced_testcase {
         ]));
     }
 
-    /** Due dates are distinct reminder windows. Review and completed cards are silent. */
+    /**
+     * Due dates are distinct reminder windows. Review and completed cards are silent.
+     */
     public function test_reminders_follow_the_current_due_date_and_state(): void {
         global $DB;
         $this->resetAfterTest();

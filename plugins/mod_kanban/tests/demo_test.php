@@ -20,7 +20,13 @@ use mod_kanban\local\board_team;
 use mod_kanban\local\final_work;
 use mod_kanban\local\project_schedule;
 
-/** Exercise the demo with Moodle-generated IDs and the PHPUnit file store only. */
+/**
+ * Exercise the demo with Moodle-generated IDs and the PHPUnit file store only.
+ *
+ * @package mod_kanban
+ * @copyright 2026 Huynh Thanh
+ * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
 final class demo_test extends \advanced_testcase {
     public function test_board_roles_and_final_delivery_are_scoped(): void {
         global $CFG, $DB;
@@ -95,8 +101,12 @@ final class demo_test extends \advanced_testcase {
         $this->assertFalse(final_work::gate($boards[10], $groups[44], $settings, $now)['allowed']);
         $path = make_request_directory() . '/demo.pdf';
         file_put_contents($path, "%PDF-1.4\n% fixture\n%%EOF\n");
-        $this->assertSame(1, kanban_store_final_files($context, $gid,
-            [['name' => $receipt['filename'], 'tmpname' => $path]], ['required' => $gate['required'], 'time' => $now]));
+        $this->assertSame(1, kanban_store_final_files(
+            $context,
+            $gid,
+            [['name' => $receipt['filename'], 'tmpname' => $path]],
+            ['required' => $gate['required'], 'time' => $now]
+        ));
         $args = [$gid, $receipt['filename']];
         $this->assertNotFalse(kanban_get_accessible_card_attachment($course, $cm, $context, 'final_submissions', $args));
         $this->setUser($users[2]);

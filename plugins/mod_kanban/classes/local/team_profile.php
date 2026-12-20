@@ -16,9 +16,20 @@
 
 namespace mod_kanban\local;
 
-
-/** Per-board settings and controlled handover of work inside a managed grouping. */
+/**
+ * Per-board settings and controlled handover of work inside a managed grouping.
+ *
+ * @package mod_kanban
+ * @copyright 2026 Huynh Thanh
+ * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
 final class team_profile {
+    /**
+     * Read the group profile for this board.
+     *
+     * @param int $board
+     * @param int $group
+     */
     public static function read(int $board, int $group): array {
         $raw = get_config('mod_kanban', 'teams_' . $board);
         $profiles = $raw ? json_decode($raw, true, 32, JSON_THROW_ON_ERROR) : [];
@@ -27,7 +38,13 @@ final class team_profile {
         ];
     }
 
-    /** Called under the activity team lock. */
+    /**
+     * Called under the activity team lock.
+     *
+     * @param int $board
+     * @param int $group
+     * @param array $profile
+     */
     public static function store(int $board, int $group, array $profile): void {
         $key = 'teams_' . $board;
         $raw = get_config('mod_kanban', $key);
@@ -39,6 +56,14 @@ final class team_profile {
         }
     }
 
+    /**
+     * Check membership limits and the leader before saving the profile.
+     *
+     * @param array $profile
+     * @param int $size
+     * @param int $limit
+     * @param int $leader
+     */
     public static function validate(array $profile, int $size, int $limit, int $leader): void {
         if ($limit < 0 || ($limit && $size > $limit)) {
             throw new \moodle_exception('teamfull', 'mod_kanban');
@@ -55,11 +80,25 @@ final class team_profile {
         }
     }
 
-    /** Do not let an ordinary roster edit strand open work. */
+    /**
+     * Do not let an ordinary roster edit strand open work.
+     *
+     * @param \stdClass $cm
+     * @param int $group
+     * @param int $uid
+     */
     public static function check_removal($cm, int $group, int $uid): void {
         self::handover($cm, $group, $uid, 0);
     }
 
+    /**
+     * Prepare reassignment of open tasks when a learner leaves.
+     *
+     * @param \stdClass $cm
+     * @param int $group
+     * @param int $uid
+     * @param int $leader
+     */
     private static function handover($cm, int $group, int $uid, int $leader): array {
         global $DB;
         $changed = [];
@@ -90,7 +129,16 @@ final class team_profile {
         return $changed;
     }
 
-    /** Transfer a member atomically. The two teams must have independent, active leaders. */
+    /**
+     * Transfer a member atomically. The two teams must have independent, active leaders.
+     *
+     * @param \stdClass $cm
+     * @param int $from
+     * @param int $to
+     * @param int $uid
+     * @param string $reason
+     * @param int $version
+     */
     public static function transfer($cm, int $from, int $to, int $uid, string $reason, int $version): void {
         global $CFG, $DB;
         require_once($CFG->dirroot . '/group/lib.php');
@@ -128,8 +176,10 @@ final class team_profile {
                     throw new \moodle_exception('g1transferinvalid', 'mod_kanban');
                 }
             }
-            if ($profiles[$from]['version'] !== $version || isset($roles[$to][$uid]) ||
-                    !groups_remove_member_allowed($from, $uid)) {
+            if (
+                $profiles[$from]['version'] !== $version || isset($roles[$to][$uid]) ||
+                    !groups_remove_member_allowed($from, $uid)
+            ) {
                 throw new \moodle_exception('error_conflict', 'mod_kanban');
             }
             $limit = (int)$DB->get_field('kanban_team_limits', 'teamlimit', ['kanbanid' => $board->id, 'groupid' => $to]);
@@ -177,6 +227,14 @@ final class team_profile {
         }
     }
 
+    /**
+     * Determine the team's stage from its setup and submission status.
+     *
+     * @param array $stats
+     * @param bool $leader
+     * @param bool $sealed
+     * @param string $receipt
+     */
     public static function stage(array $stats, bool $leader, bool $sealed, string $receipt): string {
         if (!$leader) {
             return 'g1setup';

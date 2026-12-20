@@ -26,6 +26,9 @@ namespace mod_kanban\local;
 final class board_groups {
     /**
      * Keep groups owned by another Kanban out of legacy activities without a grouping.
+     *
+     * @param \stdClass $cm
+     * @param int $userid
      */
     public static function visible($cm, int $userid = 0): array {
         $groups = groups_get_all_groups($cm->course, $userid, $cm->groupingid);
@@ -41,6 +44,9 @@ final class board_groups {
 
     /**
      * Only groups created for this activity can be modified by a delegated leader.
+     *
+     * @param \stdClass $cm
+     * @param int $groupid
      */
     public static function managed($cm, int $groupid): bool {
         global $DB;
@@ -61,6 +67,10 @@ final class board_groups {
 
     /**
      * Rename a visible course group using Moodle's validation, events and caches.
+     *
+     * @param \stdClass $cm
+     * @param int $groupid
+     * @param string $name
      */
     public static function rename($cm, int $groupid, string $name): void {
         global $CFG, $USER;
@@ -82,6 +92,10 @@ final class board_groups {
 
     /**
      * Set up a dedicated grouping, retaining existing Moodle groups without editing them.
+     *
+     * @param \stdClass $cm
+     * @param string $name
+     * @param int $existing
      */
     public static function create($cm, string $name, int $existing = 0): int {
         global $DB, $CFG;
@@ -102,8 +116,10 @@ final class board_groups {
         try {
             $cm = get_coursemodule_from_id('kanban', $cm->id, $course->id, false, MUST_EXIST);
             $guard = new board_write($cm->instance);
-            if (!$cm->groupingid && groups_get_activity_groupmode($cm) &&
-                    !has_capability('moodle/site:accessallgroups', $context)) {
+            if (
+                !$cm->groupingid && groups_get_activity_groupmode($cm) &&
+                    !has_capability('moodle/site:accessallgroups', $context)
+            ) {
                 throw new \moodle_exception('teamdenied', 'mod_kanban');
             }
             $name = trim(clean_param($name, PARAM_TEXT));
@@ -147,13 +163,19 @@ final class board_groups {
                     }
                 } else {
                     $id = groups_create_group((object)['courseid' => $course->id, 'name' => $name]);
-                    if (!$id || groups_update_group((object)['id' => $id, 'courseid' => $course->id, 'name' => $name,
-                            'idnumber' => $key . '-' . $id]) === false) {
+                    if (
+                        !$id || groups_update_group((object)['id' => $id, 'courseid' => $course->id, 'name' => $name,
+                            'idnumber' => $key . '-' . $id]) === false
+                    ) {
                         throw new \moodle_exception('teamdenied', 'mod_kanban');
                     }
                 }
-                if (groups_assign_grouping($grouping, $id) === false || !$DB->record_exists('groupings_groups',
-                        ['groupingid' => $grouping, 'groupid' => $id])) {
+                if (
+                    groups_assign_grouping($grouping, $id) === false || !$DB->record_exists(
+                        'groupings_groups',
+                        ['groupingid' => $grouping, 'groupid' => $id]
+                    )
+                ) {
                     throw new \moodle_exception('teamdenied', 'mod_kanban');
                 }
                 if ($first && !$existing) {
@@ -172,17 +194,29 @@ final class board_groups {
         }
     }
 
-    /** Offer course-owned groups only, never another activity's managed team. */
+    /**
+     * Offer course-owned groups only, never another activity's managed team.
+     *
+     * @param \stdClass $cm
+     */
     public static function available($cm): array {
         global $DB;
         $groups = groups_get_all_groups($cm->course);
-        if ($cm->groupingid && $DB->record_exists('groupings', [
-                'id' => $cm->groupingid, 'idnumber' => 'kanban-cm-' . $cm->id])) {
+        if (
+            $cm->groupingid && $DB->record_exists('groupings', [
+                'id' => $cm->groupingid, 'idnumber' => 'kanban-cm-' . $cm->id])
+        ) {
             $groups = array_diff_key($groups, self::visible($cm));
         }
         return array_filter($groups, static fn($g) => !preg_match('/^kanban-cm-\d+-\d+$/', (string)$g->idnumber));
     }
 
+    /**
+     * Check whether this group already has board data.
+     *
+     * @param \stdClass $cm
+     * @param int $group
+     */
     private static function in_use($cm, int $group): bool {
         global $DB;
         $where = ['kanbanid' => $cm->instance, 'groupid' => $group];
@@ -200,6 +234,10 @@ final class board_groups {
 
     /**
      * Move the former single team's records without changing card or attachment IDs.
+     *
+     * @param \stdClass $cm
+     * @param int $id
+     * @param \context $context
      */
     private static function migrate_team($cm, int $id, $context): void {
         global $DB;
@@ -225,6 +263,10 @@ final class board_groups {
 
     /**
      * Exclude learners already assigned elsewhere in the same activity grouping.
+     *
+     * @param \stdClass $cm
+     * @param int $groupid
+     * @param array $users
      */
     public static function candidates($cm, int $groupid, array $users): array {
         global $DB;
@@ -240,6 +282,11 @@ final class board_groups {
 
     /**
      * Update Moodle membership through its API in the same transaction as board roles.
+     *
+     * @param \stdClass $cm
+     * @param int $groupid
+     * @param array $roles
+     * @param array $roster
      */
     public static function sync($cm, int $groupid, array $roles, array $roster): void {
         global $DB, $CFG;

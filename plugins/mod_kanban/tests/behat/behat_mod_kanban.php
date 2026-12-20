@@ -298,6 +298,7 @@ class behat_mod_kanban extends behat_base {
     /**
      * Create a submitted card which should appear in the teacher review queue.
      *
+     * @param string $group
      * @Given /^a submitted card is waiting for review in group "(?P<group>[^"]*)"$/
      */
     public function a_submitted_card_is_waiting_for_review(string $group): void {

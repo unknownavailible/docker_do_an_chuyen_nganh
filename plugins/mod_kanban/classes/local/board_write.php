@@ -24,8 +24,14 @@ namespace mod_kanban\local;
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 final class board_write {
+    /** @var \core\lock\lock Board write lock. */
     private $lock;
 
+    /**
+     * Acquire the lock for writes to this board.
+     *
+     * @param int $boardid
+     */
     public function __construct(int $boardid) {
         $this->lock = \core\lock\lock_config::get_lock_factory('mod_kanban')->get_lock('cards:' . $boardid, 10);
         if (!$this->lock) {
@@ -33,6 +39,9 @@ final class board_write {
         }
     }
 
+    /**
+     * Release the board write lock.
+     */
     public function __destruct() {
         $this->lock->release();
     }

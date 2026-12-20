@@ -1960,7 +1960,14 @@ class kanban_external_test extends advanced_testcase {
         try {
             $_POST['group'] = $ga->id;
             $result = \mod_kanban\external\card_api::create_card(
-                $cm->instance, $column->id, $cm->id, 'Four members', '', time() + DAYSECS, '', $ids
+                $cm->instance,
+                $column->id,
+                $cm->id,
+                'Four members',
+                '',
+                time() + DAYSECS,
+                '',
+                $ids
             );
             $this->assertEquals($ga->id, $DB->get_field('kanban_cards', 'groupid', ['id' => $result['cardid']]));
             $this->assertEqualsCanonicalizing($ids, kanban_get_card_assignee_ids($result['cardid']));
@@ -2081,7 +2088,9 @@ class kanban_external_test extends advanced_testcase {
         $details::load($cm, $ga->id);
     }
 
-    /** Managed transfers preserve evidence and stop stale edits to the source roster. */
+    /**
+     * Managed transfers preserve evidence and stop stale edits to the source roster.
+     */
     public function test_managed_transfer_preserves_evidence_and_revokes_access(): void {
         global $DB;
         [$course, $teacher, $a, $b] = $this->create_kanban_data();
@@ -2124,8 +2133,13 @@ class kanban_external_test extends advanced_testcase {
         $this->setUser($student);
         $this->assertFalse(kanban_user_has_group_access($cm, $from));
         $this->assertTrue(kanban_user_has_group_access($cm, $to));
-        $this->assertFalse(kanban_get_accessible_card_attachment($course, $cm, $context, 'member_work_submission',
-            [$workid, 'report.txt']));
+        $this->assertFalse(kanban_get_accessible_card_attachment(
+            $course,
+            $cm,
+            $context,
+            'member_work_submission',
+            [$workid, 'report.txt']
+        ));
         $this->setUser($teacher);
         $this->expectException(\moodle_exception::class);
         $this->expectExceptionMessage(get_string('g1stale', 'mod_kanban'));
@@ -2301,7 +2315,9 @@ class kanban_external_test extends advanced_testcase {
         $create($todo, $member, $due);
     }
 
-    /** Creation authority is fixed even when the group's leader changes. */
+    /**
+     * Creation authority is fixed even when the group's leader changes.
+     */
     public function test_task_types_preserve_scope_and_legacy_approval(): void {
         global $DB, $SESSION;
         [$course, $teacher, $leader, , $group, , $cm, $todo] = $this->create_kanban_data();
@@ -2312,7 +2328,14 @@ class kanban_external_test extends advanced_testcase {
         $SESSION->activegroup[$course->id]['aag'][0] = $group->id;
         $create = static function () use ($cm, $todo, $leader) {
             return \mod_kanban\external\card_api::create_card(
-                $cm->instance, $todo->id, $cm->id, 'Task', '', time() + DAYSECS, '', [$leader->id]
+                $cm->instance,
+                $todo->id,
+                $cm->id,
+                'Task',
+                '',
+                time() + DAYSECS,
+                '',
+                [$leader->id]
             )['cardid'];
         };
         $required = $create();
@@ -2346,7 +2369,9 @@ class kanban_external_test extends advanced_testcase {
         $this->assertSame([$required => 'legacy'], $types::for_cards([$required]));
     }
 
-    /** One request must create independent copies even when the active group differs. */
+    /**
+     * One request must create independent copies even when the active group differs.
+     */
     public function test_group_assignment_retries_and_independent_copies(): void {
         global $DB;
         [$course, $teacher, $a, $b, $ga, $gb, $cm, $todo] = $this->create_kanban_data();
@@ -2388,17 +2413,27 @@ class kanban_external_test extends advanced_testcase {
         $this->assertEquals($history, $DB->get_records('kanban_card_history', ['cardid' => $two]));
         $this->setUser($b);
         $this->assertNotFalse(kanban_get_accessible_card_attachment(
-            $course, $cm, $context, 'card_attachments', [$two, 'instructions.txt']
+            $course,
+            $cm,
+            $context,
+            'card_attachments',
+            [$two, 'instructions.txt']
         ));
         $this->setUser($a);
         $this->assertFalse(kanban_get_accessible_card_attachment(
-            $course, $cm, $context, 'card_attachments', [$two, 'instructions.txt']
+            $course,
+            $cm,
+            $context,
+            'card_attachments',
+            [$two, 'instructions.txt']
         ));
         $this->expectException(\moodle_exception::class);
         $assignment::create($cm, $request, 'bulk', $versions, bin2hex(random_bytes(12)), []);
     }
 
-    /** Check the same recipient policy in both sharing modes. */
+    /**
+     * Check the same recipient policy in both sharing modes.
+     */
     public function test_whole_team_and_individual_subtask_scope(): void {
         global $DB;
         [$course, $teacher, $a, $b, $ga, , $cm, $todo] = $this->create_kanban_data();
@@ -2624,7 +2659,9 @@ class kanban_external_test extends advanced_testcase {
         $this->assertSame('https://example.test/work', $card->submission_url);
     }
 
-    /** A leader's own work needs independent review, even on a private board. */
+    /**
+     * A leader's own work needs independent review, even on a private board.
+     */
     public function test_leader_work_and_stale_review_in_both_modes(): void {
         global $DB, $SESSION;
         [$course, $teacher, $leader, , $group, , $cm, $todo] = $this->create_kanban_data();
@@ -2635,8 +2672,16 @@ class kanban_external_test extends advanced_testcase {
             $DB->set_field('kanban', 'sharedwork', $shared, ['id' => $cm->instance]);
             $this->setUser($leader);
             $SESSION->activegroup[$course->id][SEPARATEGROUPS][0] = $group->id;
-            $id = $api::create_card($cm->instance, $todo->id, $cm->id, 'Internal', '', time() + DAYSECS,
-                '', [$leader->id])['cardid'];
+            $id = $api::create_card(
+                $cm->instance,
+                $todo->id,
+                $cm->id,
+                'Internal',
+                '',
+                time() + DAYSECS,
+                '',
+                [$leader->id]
+            )['cardid'];
             $api::update_progress($id, $cm->id, 'inprogress');
             $work = $api::save_subtask($id, $cm->id, 0, 'My work', $leader->id)['id'];
             $old = $DB->get_field('kanban_cards', 'timemodified', ['id' => $id]);

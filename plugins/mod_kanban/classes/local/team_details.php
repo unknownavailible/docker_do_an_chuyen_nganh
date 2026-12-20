@@ -26,6 +26,9 @@ namespace mod_kanban\local;
 final class team_details {
     /**
      * Return only the teams this teacher can manage, including a legacy single team.
+     *
+     * @param \stdClass $cm
+     * @param \stdClass $board
      */
     public static function overview($cm, $board): array {
         global $USER, $DB;
@@ -39,7 +42,8 @@ final class team_details {
             "SELECT groupid, COUNT(*) AS total,
                     SUM(CASE WHEN workflow_state = 'review' THEN 1 ELSE 0 END) AS waiting,
                     SUM(CASE WHEN workflow_state = 'completed' THEN 1 ELSE 0 END) AS done,
-                    SUM(CASE WHEN workflow_state NOT IN ('completed', 'review') AND duedate > 0 AND duedate < ? THEN 1 ELSE 0 END) AS late
+                    SUM(CASE WHEN workflow_state NOT IN ('completed', 'review')
+                        AND duedate > 0 AND duedate < ? THEN 1 ELSE 0 END) AS late
                FROM {kanban_cards}
               WHERE kanbanid = ? AND workflow_state <> 'archived'
            GROUP BY groupid",
@@ -94,6 +98,9 @@ final class team_details {
 
     /**
      * Active course participants eligible to receive work.
+     *
+     * @param \context $context
+     * @param int $groupid
      */
     private static function learners($context, int $groupid = 0): array {
         $fields = 'u.id,u.firstname,u.lastname,u.firstnamephonetic,u.lastnamephonetic,u.middlename,u.alternatename';
@@ -103,6 +110,9 @@ final class team_details {
 
     /**
      * Load a single team after checking both activity and group access.
+     *
+     * @param \stdClass $cm
+     * @param int $groupid
      */
     public static function load($cm, int $groupid): array {
         global $DB, $USER;
@@ -185,7 +195,8 @@ final class team_details {
                 'title' => $card->title, 'creator' => $names[$card->creatorid] ?? '',
                 'assignees' => implode(', ', $assignees) ?: get_string('teamnone', 'mod_kanban'),
                 'status' => self::state($state), 'deadline' => $card->duedate ? userdate($card->duedate) : '',
-                'overdue' => !in_array($state, ['completed', 'review', 'archived'], true) && $card->duedate && $card->duedate < time(),
+                'overdue' => !in_array($state, ['completed', 'review', 'archived'], true)
+                    && $card->duedate && $card->duedate < time(),
                 'files' => $files[$card->id] ?? [],
                 'submission' => preg_match('~^https?://~i', (string)$card->submission_url)
                     ? clean_param($card->submission_url, PARAM_URL) : '',
@@ -209,6 +220,8 @@ final class team_details {
 
     /**
      * Localise workflow states without treating free text as a language key.
+     *
+     * @param string $state
      */
     private static function state(string $state): string {
         $keys = ['archived' => 'taskarchived', 'review' => 'kb_review', 'completed' => 'kb_done', 'revision' => 'tdrevision',
@@ -218,6 +231,10 @@ final class team_details {
 
     /**
      * Merge card history with membership events retained by Moodle.
+     *
+     * @param \stdClass $cm
+     * @param \context $context
+     * @param int $groupid
      */
     private static function history($cm, $context, int $groupid): array {
         global $DB;
@@ -293,7 +310,10 @@ final class team_details {
             );
             foreach ($events as $event) {
                 // Moodle already records membership changes for managed groups.
-                if ((int)$event->other['groupid'] !== $groupid || ($managed && $event->other['role'] !== 'leader' && empty($event->other['reason']))) {
+                if (
+                    (int)$event->other['groupid'] !== $groupid
+                    || ($managed && $event->other['role'] !== 'leader' && empty($event->other['reason']))
+                ) {
                     continue;
                 }
                 $entries[] = [

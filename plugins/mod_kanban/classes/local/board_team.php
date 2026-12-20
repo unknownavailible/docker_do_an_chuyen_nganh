@@ -26,6 +26,11 @@ namespace mod_kanban\local;
 final class board_team {
     /**
      * Check whether the deadline blocks changes by the current user.
+     *
+     * @param \stdClass $board
+     * @param \context $context
+     * @param int $groupid
+     * @param bool $registration
      */
     public static function locked($board, $context, int $groupid = 0, bool $registration = false): bool {
         if (has_capability('mod/kanban:managecards', $context)) {
@@ -39,18 +44,35 @@ final class board_team {
             ($registration && $settings['registration'] && time() >= $settings['registration']);
     }
 
+    /**
+     * Reject changes outside the applicable activity window.
+     *
+     * @param \stdClass $board
+     * @param \context $context
+     * @param int $groupid
+     * @param bool $registration
+     */
     public static function require_open($board, $context, int $groupid = 0, bool $registration = false): void {
         if (self::locked($board, $context, $groupid, $registration)) {
             throw new \moodle_exception('boardclosed', 'mod_kanban');
         }
     }
 
+    /**
+     * Update the default deadline for this activity.
+     *
+     * @param \stdClass $cm
+     * @param int $timestamp
+     */
     public static function set_deadline($cm, int $timestamp): void {
         project_schedule::save($cm, ['close' => $timestamp]);
     }
 
     /**
      * Check whether the current user leads this group on this board.
+     *
+     * @param \stdClass $cm
+     * @param int $groupid
      */
     public static function is_leader($cm, int $groupid): bool {
         global $DB, $USER;
@@ -63,6 +85,9 @@ final class board_team {
 
     /**
      * Moodle membership is authoritative for groups created on the board.
+     *
+     * @param \stdClass $cm
+     * @param int $groupid
      */
     public static function roles($cm, int $groupid): array {
         global $DB;
@@ -79,6 +104,9 @@ final class board_team {
 
     /**
      * Only active learners added to this board team may receive work from its leader.
+     *
+     * @param \stdClass $cm
+     * @param int $groupid
      */
     public static function assignment_roster($cm, int $groupid): array {
         global $DB;
@@ -92,6 +120,11 @@ final class board_team {
 
     /**
      * Resolve a single activity group and its appointed leader, never a client-supplied role.
+     *
+     * @param \stdClass $cm
+     * @param int $groupid
+     * @param array $assignees
+     * @param bool $editing
      */
     public static function assignment($cm, int $groupid, array $assignees, bool $editing = false): array {
         global $DB, $USER;
@@ -128,6 +161,9 @@ final class board_team {
 
     /**
      * Collect picker roles for the selected group or all groups visible in this activity.
+     *
+     * @param \stdClass $cm
+     * @param int $groupid
      */
     public static function picker_roles($cm, int $groupid): array {
         global $DB, $USER;
@@ -162,6 +198,9 @@ final class board_team {
 
     /**
      * Resolve a direct team link only when exactly one group is available.
+     *
+     * @param \stdClass $cm
+     * @param int $groupid
      */
     public static function resolve_group($cm, int $groupid): int {
         global $USER;
@@ -177,15 +216,22 @@ final class board_team {
 
     /**
      * Both navigation surfaces use the same label, group scope and URL.
+     *
+     * @param \stdClass $cm
+     * @param int $groupid
      */
     public static function navigation($cm, int $groupid): array {
         $teacher = has_capability('mod/kanban:managecards', \context_module::instance($cm->id));
         $leader = !$teacher && self::is_leader($cm, $groupid);
         return [
-            'taskboardurl' => (new \moodle_url('/mod/kanban/view.php',
-                ['id' => $cm->id, 'group' => $groupid]))->out(false),
-            'dashboard_url' => (new \moodle_url('/mod/kanban/dashboard.php',
-                ['id' => $cm->id, 'group' => $groupid]))->out(false),
+            'taskboardurl' => (new \moodle_url(
+                '/mod/kanban/view.php',
+                ['id' => $cm->id, 'group' => $groupid]
+            ))->out(false),
+            'dashboard_url' => (new \moodle_url(
+                '/mod/kanban/dashboard.php',
+                ['id' => $cm->id, 'group' => $groupid]
+            ))->out(false),
             'teamtitle' => get_string($teacher ? 'boardteam' : ($leader ? 'managemine' : 'myteam'), 'mod_kanban'),
             'teamurl' => (new \moodle_url('/mod/kanban/team.php', ['id' => $cm->id, 'groupid' => $groupid]))->out(false),
             'teamleader' => $leader,
@@ -194,6 +240,9 @@ final class board_team {
 
     /**
      * Never expose the selection directory to an ordinary student.
+     *
+     * @param \stdClass $cm
+     * @param int $groupid
      */
     public static function members($cm, int $groupid): array {
         global $DB, $USER;
@@ -230,6 +279,10 @@ final class board_team {
 
     /**
      * Enforce the same course and grouping boundaries for team reads and writes.
+     *
+     * @param \stdClass $cm
+     * @param int $groupid
+     * @param \context $context
      */
     private static function validate_group($cm, int $groupid, $context): void {
         if ($groupid && !groups_get_activity_groupmode($cm)) {
@@ -247,6 +300,9 @@ final class board_team {
 
     /**
      * Load the group roster and board roles.
+     *
+     * @param \stdClass $cm
+     * @param int $groupid
      */
     public static function roster($cm, int $groupid): array {
         $context = \context_module::instance($cm->id);
@@ -268,9 +324,22 @@ final class board_team {
 
     /**
      * Validate and save team membership and notify a newly appointed leader.
+     *
+     * @param \stdClass $cm
+     * @param int $groupid
+     * @param int $leader
+     * @param array $members
+     * @param int|null $limit
+     * @param array $options
      */
-    public static function save($cm, int $groupid, int $leader, array $members, ?int $limit = null,
-            array $options = []): bool {
+    public static function save(
+        $cm,
+        int $groupid,
+        int $leader,
+        array $members,
+        ?int $limit = null,
+        array $options = []
+    ): bool {
         global $DB, $USER;
         $context = \context_module::instance($cm->id);
         $teacher = has_capability('mod/kanban:managecards', $context);
@@ -314,12 +383,18 @@ final class board_team {
                 }
             }
             if ($teacher) {
-                $profile = array_replace($profile, array_intersect_key($options,
-                    array_flip(['minimum', 'sealed', 'topic', 'summary'])));
+                $profile = array_replace($profile, array_intersect_key(
+                    $options,
+                    array_flip(['minimum', 'sealed', 'topic', 'summary'])
+                ));
             }
-            if (!$leader && $DB->record_exists_select('kanban_cards',
+            if (
+                !$leader && $DB->record_exists_select(
+                    'kanban_cards',
                     "kanbanid = ? AND groupid = ? AND workflow_state NOT IN ('completed', 'archived')",
-                    [$board->id, $groupid])) {
+                    [$board->id, $groupid]
+                )
+            ) {
                 throw new \moodle_exception('g1leader', 'mod_kanban');
             }
             team_profile::validate($profile, count($roles), $limit, $leader);

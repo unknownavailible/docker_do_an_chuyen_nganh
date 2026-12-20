@@ -24,7 +24,14 @@ namespace mod_kanban\local;
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 final class final_work {
-    /** Legacy cards keep their approval requirement. Internal work cannot block delivery. */
+    /**
+     * Legacy cards keep their approval requirement. Internal work cannot block delivery.
+     *
+     * @param \stdClass $board
+     * @param int $group
+     * @param array $settings
+     * @param int $now
+     */
     public static function gate($board, int $group, array $settings, int $now): array {
         global $DB;
         $dates = project_schedule::dates($settings, $group);
@@ -58,7 +65,13 @@ final class final_work {
         ];
     }
 
-    /** Approval can settle a waiting receipt without changing its timestamp. */
+    /**
+     * Approval can settle a waiting receipt without changing its timestamp.
+     *
+     * @param array $gate
+     * @param array $latest
+     * @param bool $hasfiles
+     */
     public static function status(array $gate, array $latest, bool $hasfiles): string {
         if (!$hasfiles) {
             return 'final_group_pending';
@@ -72,7 +85,14 @@ final class final_work {
         return $gate['pending'] ? 'finalpending' : 'finalconfirmed';
     }
 
-    /** No record is created in Assignment. Check the effective group and the actual latest attempt. */
+    /**
+     * No record is created in Assignment. Check the effective group and the actual latest attempt.
+     *
+     * @param \stdClass $board
+     * @param \stdClass $cm
+     * @param int $group
+     * @param array $gate
+     */
     public static function destination($board, $cm, int $group, array $gate): array {
         global $DB, $USER, $CFG;
         $invalid = ['issue' => 'assignmismatch'];
@@ -90,14 +110,18 @@ final class final_work {
             return ['issue' => 'assignunavailable'];
         }
         $teacher = has_capability('mod/kanban:managecards', \context_module::instance($cm->id));
-        if (!$group || !$record->teamsubmission || (int)$record->teamsubmissiongroupingid !== (int)$cm->groupingid ||
-                ($module->groupingid && (int)$module->groupingid !== (int)$cm->groupingid)) {
+        if (
+            !$group || !$record->teamsubmission || (int)$record->teamsubmissiongroupingid !== (int)$cm->groupingid ||
+                ($module->groupingid && (int)$module->groupingid !== (int)$cm->groupingid)
+        ) {
             return $invalid;
         }
         if ($teacher) {
-            if (!has_capability('mod/assign:grade', $context) ||
+            if (
+                !has_capability('mod/assign:grade', $context) ||
                     (!empty($record->blindmarking) && !has_capability('mod/assign:viewblinddetails', $context)) ||
-                    (!has_capability('moodle/site:accessallgroups', $context) && !groups_is_member($group, $USER->id))) {
+                    (!has_capability('moodle/site:accessallgroups', $context) && !groups_is_member($group, $USER->id))
+            ) {
                 return ['issue' => 'assignunavailable'];
             }
         } else {
@@ -136,7 +160,12 @@ final class final_work {
         ];
     }
 
-    /** Validate content in addition to the untrusted browser extension. */
+    /**
+     * Validate content in addition to the untrusted browser extension.
+     *
+     * @param string $name
+     * @param string $path
+     */
     public static function valid_file(string $name, string $path): bool {
         $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
         $head = file_get_contents($path, false, null, 0, 8192);

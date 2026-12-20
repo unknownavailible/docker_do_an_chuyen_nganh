@@ -24,11 +24,18 @@ namespace mod_kanban\local;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 final class task_type {
+    /** Required task assigned by teaching staff. */
     public const REQUIRED = 'required';
+    /** Team-managed task. */
     public const INTERNAL = 'internal';
+    /** Task created before explicit types were available. */
     public const LEGACY = 'legacy';
 
-    /** Called only after checking the creator's permissions in the activity. */
+    /**
+     * Called only after checking the creator's permissions in the activity.
+     *
+     * @param bool $teacher
+     */
     public static function creation_action(bool $teacher): string {
         return $teacher ? 'created_required' : 'created_internal';
     }

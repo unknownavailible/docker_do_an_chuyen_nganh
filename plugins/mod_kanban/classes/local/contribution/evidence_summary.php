@@ -64,7 +64,11 @@ class evidence_summary {
         return ['hasdata' => $hasdata, 'members' => $members];
     }
 
-    /** Each approved child is credited once to its original owner, never to its reviewer. */
+    /**
+     * Each approved child is credited once to its original owner, never to its reviewer.
+     *
+     * @param array $work
+     */
     public static function weights(array $work): array {
         $earned = [];
         $seen = [];
@@ -83,10 +87,22 @@ class evidence_summary {
         return ['earned' => $earned, 'total' => array_sum($earned)];
     }
 
+    /**
+     * Calculate the share of accepted work when a total exists.
+     *
+     * @param int $weight
+     * @param int $total
+     */
     public static function share(int $weight, int $total): ?float {
         return $total > 0 ? round(100 * $weight / $total, 2) : null;
     }
 
+    /**
+     * Validate a proposed weight or retain the previous value.
+     *
+     * @param int $value
+     * @param int $previous
+     */
     public static function weight(int $value, int $previous = 1): int {
         if (!$value) {
             return $previous;

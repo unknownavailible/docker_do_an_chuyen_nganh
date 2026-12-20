@@ -24,7 +24,14 @@ namespace mod_kanban\local;
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 final class task_policy {
-    /** A leader can change their own internal requirements until review. */
+    /**
+     * A leader can change their own internal requirements until review.
+     *
+     * @param \stdClass $card
+     * @param \stdClass $cm
+     * @param \context $context
+     * @param string|null $type
+     */
     public static function editable($card, $cm, $context, ?string $type = null): bool {
         global $USER;
         if ($card->workflow_state === 'archived') {
@@ -38,11 +45,23 @@ final class task_policy {
             ($type ?? task_type::for_cards([$card->id])[$card->id]) === task_type::INTERNAL;
     }
 
+    /**
+     * Check whether work on this card is still editable.
+     *
+     * @param \stdClass $card
+     */
     public static function working($card): bool {
         return in_array($card->workflow_state, ['notstarted', 'inprogress', 'revision'], true);
     }
 
-    /** An internal task submitted by the leader needs independent teacher review. */
+    /**
+     * An internal task submitted by the leader needs independent teacher review.
+     *
+     * @param \stdClass $card
+     * @param \stdClass $cm
+     * @param \context $context
+     * @param string|null $type
+     */
     public static function reviewer($card, $cm, $context, ?string $type = null): bool {
         global $USER;
         if (has_capability('mod/kanban:managecards', $context)) {
@@ -53,7 +72,12 @@ final class task_policy {
             ($type ?? task_type::for_cards([$card->id])[$card->id]) === task_type::INTERNAL;
     }
 
-    /** An old card representative is not necessarily the appointed leader. */
+    /**
+     * An old card representative is not necessarily the appointed leader.
+     *
+     * @param \stdClass $cm
+     * @param \stdClass $card
+     */
     public static function leader($cm, $card): int {
         global $DB;
         $id = (int)$DB->get_field('kanban_members', 'userid', [
@@ -63,13 +87,26 @@ final class task_policy {
             is_enrolled(\context_module::instance($cm->id), $id, 'mod/kanban:updateprogress', true) ? $id : 0;
     }
 
-    /** Private teacher access is limited to the submission they must independently assess. */
+    /**
+     * Private teacher access is limited to the submission they must independently assess.
+     *
+     * @param \stdClass $work
+     * @param int $leader
+     * @param \context $context
+     */
     public static function teacher_work($work, int $leader, $context): bool {
         return has_capability('mod/kanban:reviewmemberwork', $context) &&
             (!$leader || (int)$work->assigneeid === $leader || (int)$work->submittedbyid === $leader) &&
             in_array($work->status, ['submitted', 'accepted'], true);
     }
 
+    /**
+     * Check review permissions for the current user and submission.
+     *
+     * @param \stdClass $work
+     * @param int $leader
+     * @param \context $context
+     */
     public static function can_review($work, int $leader, $context): bool {
         global $USER;
         $uid = (int)$USER->id;
@@ -80,7 +117,15 @@ final class task_policy {
             self::teacher_work($work, $leader, $context);
     }
 
-    /** Guard every write against archived tasks, stale versions and closed boards. */
+    /**
+     * Guard every write against archived tasks, stale versions and closed boards.
+     *
+     * @param \stdClass $card
+     * @param \stdClass $kanban
+     * @param \context $context
+     * @param int $expected
+     * @param bool $working
+     */
     public static function check($card, $kanban, $context, int $expected = 0, bool $working = false): void {
         board_team::require_open($kanban, $context, (int)$card->groupid);
         if ($expected && (int)$card->timemodified !== $expected) {
@@ -91,6 +136,15 @@ final class task_policy {
         }
     }
 
+    /**
+     * Require permission to edit the current version of the task.
+     *
+     * @param \stdClass $card
+     * @param \stdClass $cm
+     * @param \stdClass $kanban
+     * @param \context $context
+     * @param int $expected
+     */
     public static function require_edit($card, $cm, $kanban, $context, int $expected = 0): void {
         self::check($card, $kanban, $context, $expected);
         if (!self::editable($card, $cm, $context)) {
@@ -98,6 +152,11 @@ final class task_policy {
         }
     }
 
+    /**
+     * Advance the card modification timestamp after a change.
+     *
+     * @param \stdClass $card
+     */
     public static function touch($card): int {
         global $DB;
         $card->timemodified = max(time(), (int)$card->timemodified + 1);
@@ -105,15 +164,24 @@ final class task_policy {
         return $card->timemodified;
     }
 
-    /** Only untouched drafts can be physically removed. */
+    /**
+     * Only untouched drafts can be physically removed.
+     *
+     * @param \stdClass $card
+     * @param \context $context
+     */
     public static function has_evidence($card, $context): bool {
         global $DB;
-        if ($card->workflow_state !== 'notstarted' || !empty($card->submission_url) || !empty($card->task_url) ||
-                !empty($card->submittedtime) || !empty($card->reviewedtime) || !empty($card->time_spent)) {
+        if (
+            $card->workflow_state !== 'notstarted' || !empty($card->submission_url) || !empty($card->task_url) ||
+                !empty($card->submittedtime) || !empty($card->reviewedtime) || !empty($card->time_spent)
+        ) {
             return true;
         }
-        foreach (['kanban_card_comments', 'kanban_card_subtasks', 'kanban_time_log',
-                'kanban_contrib_adjust', 'kanban_contrib_adjust_history'] as $table) {
+        foreach (
+            ['kanban_card_comments', 'kanban_card_subtasks', 'kanban_time_log',
+                'kanban_contrib_adjust', 'kanban_contrib_adjust_history'] as $table
+        ) {
             if ($DB->record_exists($table, ['cardid' => $card->id])) {
                 return true;
             }
@@ -124,13 +192,24 @@ final class task_policy {
             }
         }
         foreach ($DB->get_fieldset_select('kanban_card_history', 'action', 'cardid = ?', [$card->id]) as $action) {
-            if (!preg_match('/^(created|created_required|created_internal|notification_sent|(users|whole)_[a-f0-9]{24})$/D', $action)) {
+            if (
+                !preg_match(
+                    '/^(created|created_required|created_internal|notification_sent|(users|whole)_[a-f0-9]{24})$/D',
+                    $action
+                )
+            ) {
                 return true;
             }
         }
         return false;
     }
 
+    /**
+     * Check for evidence that must survive reassignment or removal.
+     *
+     * @param \stdClass $work
+     * @param \context $context
+     */
     public static function has_work_evidence($work, $context): bool {
         global $DB;
         return $work->status !== 'inprogress' || !empty($work->submittedtime) || !empty($work->reviewedtime) ||

@@ -21,6 +21,7 @@
  * @copyright 2026 Huynh Thanh
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+
 use mod_kanban\local\contribution\ledger;
 use mod_kanban\local\contribution\report_table;
 use mod_kanban\local\contribution\exporter;
@@ -50,7 +51,10 @@ $filter = optional_param('filter', 'all', PARAM_ALPHA);
 $format = optional_param('export', '', PARAM_ALPHA);
 $archive = optional_param('archive', 0, PARAM_BOOL);
 $groups = ledger::groups($cm);
-if ((!$personal && $filter === 'reviewer') || !$groups || ($group && !isset($groups[$group])) || ($personal && ($person || $archive || $format))) {
+if (
+    (!$personal && $filter === 'reviewer') || !$groups || ($group && !isset($groups[$group]))
+    || ($personal && ($person || $archive || $format))
+) {
     throw new moodle_exception('teamdenied', 'mod_kanban');
 }
 $data = ledger::load($cm, $board, $group, $personal, $archive);
@@ -99,8 +103,10 @@ $view = compact('id', 'sections', 'scope', 'stamp', 'title', 'personal', 'archiv
 $view['groups'] = $options([0 => report_table::label('all')] + $groups, $group);
 $view['people'] = $options([0 => report_table::label('all')] + $people, $person);
 $view['filters'] = $options($filters, $filter);
-$view['back'] = (new moodle_url($personal ? '/mod/kanban/view.php' : '/mod/kanban/dashboard.php',
-    ['id' => $id, 'group' => $group]))->out(false);
+$view['back'] = (new moodle_url(
+    $personal ? '/mod/kanban/view.php' : '/mod/kanban/dashboard.php',
+    ['id' => $id, 'group' => $group]
+))->out(false);
 if (!$personal) {
     foreach (['xlsx', 'pdf'] as $kind) {
         $view[$kind] = (new moodle_url('/mod/kanban/report.php', $params +

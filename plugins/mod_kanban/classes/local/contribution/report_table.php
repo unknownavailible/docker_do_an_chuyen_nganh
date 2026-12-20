@@ -24,16 +24,35 @@ namespace mod_kanban\local\contribution;
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 final class report_table {
+    /** Available report filters. */
     public const FILTERS = ['all', 'open', 'done', 'soon', 'late', 'waiting', 'revision', 'reviewer'];
 
+    /**
+     * Resolve the translated label for a report column.
+     *
+     * @param string $key
+     */
     public static function label(string $key): string {
         return get_string('g4' . $key, 'mod_kanban');
     }
 
+    /**
+     * Format a percentage or indicate unavailable data.
+     *
+     * @param float|null $number
+     */
     public static function percentage(?float $number): string {
         return $number === null ? self::label('empty') : $number . '%';
     }
 
+    /**
+     * Build the filtered contribution report sections.
+     *
+     * @param array $data
+     * @param int $person
+     * @param string $filter
+     * @param bool $personal
+     */
     public static function build(array $data, int $person, string $filter, bool $personal): array {
         global $USER;
         if (!in_array($filter, self::FILTERS, true)) {
@@ -70,8 +89,10 @@ final class report_table {
             }
         }
         foreach ($data['history'] as $entry) {
-            if ($personal || ($person && $person !== (int)$entry->userid) ||
-                    ($filter !== 'all' && !isset($selected[$entry->cardid]))) {
+            if (
+                $personal || ($person && $person !== (int)$entry->userid) ||
+                    ($filter !== 'all' && !isset($selected[$entry->cardid]))
+            ) {
                 continue;
             }
             $card = $data['cards'][$entry->cardid];

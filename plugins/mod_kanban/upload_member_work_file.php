@@ -45,7 +45,10 @@ try {
         has_capability('mod/kanban:viewcontribution', $context) ||
         has_capability('mod/kanban:viewdashboard', $context) ||
         has_capability('moodle/site:accessallgroups', $context);
-    if ($isteacher || (int)$subtask->assigneeid !== (int)$USER->id || !in_array($subtask->status, ['inprogress', 'revision'], true)) {
+    if (
+        $isteacher || (int)$subtask->assigneeid !== (int)$USER->id
+        || !in_array($subtask->status, ['inprogress', 'revision'], true)
+    ) {
         throw new required_capability_exception($context, 'mod/kanban:updateprogress', 'nopermissions', '');
     }
 } catch (moodle_exception $e) {
@@ -68,4 +71,5 @@ if (!$saved) {
 kanban_log_card_change($card->id, 'memberwork_file_uploaded', (string)$subtaskid);
 $modified = \mod_kanban\local\task_policy::touch($card);
 $transaction->allow_commit();
-echo json_encode(['status' => true, 'modified' => $modified, 'files' => $saved, 'message' => get_string('memberwork_file_uploaded', 'mod_kanban')]);
+echo json_encode(['status' => true, 'modified' => $modified, 'files' => $saved,
+    'message' => get_string('memberwork_file_uploaded', 'mod_kanban')]);

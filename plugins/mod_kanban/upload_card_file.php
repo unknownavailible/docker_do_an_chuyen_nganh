@@ -83,4 +83,5 @@ if (!$saved) {
 kanban_log_card_change($card->id, 'fileadded', get_string('history_file_added', 'mod_kanban'));
 $modified = \mod_kanban\local\task_policy::touch($card);
 $transaction->allow_commit();
-echo json_encode(['status' => true, 'modified' => $modified, 'files' => $saved, 'message' => get_string('msg_file_uploaded', 'mod_kanban')]);
+echo json_encode(['status' => true, 'modified' => $modified, 'files' => $saved,
+    'message' => get_string('msg_file_uploaded', 'mod_kanban')]);

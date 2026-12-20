@@ -91,7 +91,8 @@ final class workspace_test extends \advanced_testcase {
         global $OUTPUT;
         $this->resetAfterTest();
         $data = ['cmid' => 42, 'taskboardurl' => '/view.php?id=42&group=8',
-            'teamurl' => '/team.php?id=42&groupid=8', 'dashboard_url' => '/dashboard.php?id=42', 'teacher_dashboard_url' => '/teacher_dashboard.php'];
+            'teamurl' => '/team.php?id=42&groupid=8', 'dashboard_url' => '/dashboard.php?id=42',
+                'teacher_dashboard_url' => '/teacher_dashboard.php'];
         $html = $OUTPUT->render_from_template('mod_kanban/navigation', $data);
         $this->assertStringContainsString('/my/courses.php', $html);
         $this->assertStringContainsString('/view.php?id=42&amp;group=8', $html);

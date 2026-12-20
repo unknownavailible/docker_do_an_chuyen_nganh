@@ -16,24 +16,40 @@
 
 namespace mod_kanban\local;
 
-defined('MOODLE_INTERNAL') || die();
-
-/** Route notifications using the recipient's activity and group access. */
+/**
+ * Route notifications using the recipient's activity and group access.
+ *
+ * @package mod_kanban
+ * @copyright 2026 Huynh Thanh
+ * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
 final class notices {
+    /**
+     * Check that the recipient can see the activity.
+     *
+     * @param \stdClass $cm
+     * @param int $uid
+     */
     public static function visible($cm, int $uid): bool {
         if (!get_fast_modinfo($cm->course, $uid)->get_cm($cm->id)->uservisible) {
             return false;
         }
         // Match the board's single-group entry rule. Assignment has its own group policy.
-        if (groups_get_activity_groupmode($cm) &&
+        if (
+            groups_get_activity_groupmode($cm) &&
                 !has_capability('moodle/site:accessallgroups', \context_module::instance($cm->id), $uid) &&
-                !has_capability('moodle/course:managegroups', \context_course::instance($cm->course), $uid)) {
+                !has_capability('moodle/course:managegroups', \context_course::instance($cm->course), $uid)
+        ) {
             return count(board_groups::visible($cm, $uid)) <= 1;
         }
         return true;
     }
 
-    /** Compare saved content, not draft IDs or the time of an edit. */
+    /**
+     * Compare saved content, not draft IDs or the time of an edit.
+     *
+     * @param \stdClass $cm
+     */
     public static function brief($cm): array {
         global $DB;
         $board = $DB->get_record('kanban', ['id' => $cm->instance], 'intro, introformat', MUST_EXIST);
@@ -48,7 +64,14 @@ final class notices {
         return [(string)$board->intro, (int)$board->introformat, $files];
     }
 
-    /** One message per learner even if they belong to several visible groups. */
+    /**
+     * One message per learner even if they belong to several visible groups.
+     *
+     * @param \stdClass $cm
+     * @param \stdClass $board
+     * @param string $key
+     * @param int $group
+     */
     public static function board($cm, $board, string $key, int $group = 0): int {
         global $USER;
         $context = \context_module::instance($cm->id);
@@ -68,21 +91,37 @@ final class notices {
                 continue;
             }
             $url = new \moodle_url('/mod/kanban/view.php', ['id' => $cm->id, 'group' => $gid]);
-            $sent += kanban_send_message_to_users([$user], $final ? 'groupsubmitted' : 'cardupdated',
-                get_string('notice_' . $key, 'mod_kanban'), format_string($board->name) . "\n" .
-                get_string('notice_' . $key, 'mod_kanban'), $url, format_string($board->name));
+            $sent += kanban_send_message_to_users(
+                [$user],
+                $final ? 'groupsubmitted' : 'cardupdated',
+                get_string('notice_' . $key, 'mod_kanban'),
+                format_string($board->name) . "\n" .
+                get_string('notice_' . $key, 'mod_kanban'),
+                $url,
+                format_string($board->name)
+            );
         }
         return $sent;
     }
 
-    /** A removal must never link back into the former group. */
+    /**
+     * A removal must never link back into the former group.
+     *
+     * @param \stdClass $cm
+     * @param \stdClass $board
+     * @param int $group
+     * @param array $before
+     * @param array $after
+     */
     public static function membership($cm, $board, int $group, array $before, array $after): bool {
         global $USER;
         $ok = true;
         foreach ($before + $after as $uid => $old) {
             $role = $after[$uid] ?? null;
-            if (($before[$uid] ?? null) === $role || (int)$uid === (int)$USER->id ||
-                    (!$role && !in_array($old, ['member', 'leader'], true))) {
+            if (
+                ($before[$uid] ?? null) === $role || (int)$uid === (int)$USER->id ||
+                    (!$role && !in_array($old, ['member', 'leader'], true))
+            ) {
                 continue;
             }
             $user = \core_user::get_user($uid);
@@ -113,26 +152,50 @@ final class notices {
         return $ok;
     }
 
-    /** Private reviews go to the independent reviewer, never to the submitter. */
+    /**
+     * Private reviews go to the independent reviewer, never to the submitter.
+     *
+     * @param \stdClass $cm
+     * @param \stdClass $card
+     * @param \stdClass $work
+     */
     public static function reviewers($cm, $card, $work): bool {
         $ctx = \context_module::instance($cm->id);
         $sent = false;
         foreach (get_enrolled_users($ctx, 'mod/kanban:reviewmemberwork', 0, 'u.*') as $user) {
-            if (in_array((int)$user->id, [(int)$work->assigneeid, (int)$work->submittedbyid], true) ||
-                    !has_capability('mod/kanban:viewcontribution', $ctx, $user->id)) {
+            if (
+                in_array((int)$user->id, [(int)$work->assigneeid, (int)$work->submittedbyid], true) ||
+                    !has_capability('mod/kanban:viewcontribution', $ctx, $user->id)
+            ) {
                 continue;
             }
             $body = get_string('message_memberwork_submitted', 'mod_kanban', (object)[
                 'subtask' => format_string($work->title), 'card' => format_string($card->title),
             ]);
-            $sent = kanban_notify_event_once($card, $cm, $user, 'memberworksubmitted',
-                get_string('message_memberwork_submitted_subject', 'mod_kanban'), $body,
-                "mw-submit:$work->id:$work->submittedtime:$user->id", format_string($work->title), $work->id) || $sent;
+            $sent = kanban_notify_event_once(
+                $card,
+                $cm,
+                $user,
+                'memberworksubmitted',
+                get_string('message_memberwork_submitted_subject', 'mod_kanban'),
+                $body,
+                "mw-submit:$work->id:$work->submittedtime:$user->id",
+                format_string($work->title),
+                $work->id
+            ) || $sent;
         }
         return $sent;
     }
 
-    /** Route a private conversation only to its participants, without the message text. */
+    /**
+     * Route a private conversation only to its participants, without the message text.
+     *
+     * @param \stdClass $cm
+     * @param \stdClass $board
+     * @param \stdClass $card
+     * @param \stdClass $work
+     * @param int $messageid
+     */
     public static function conversation($cm, $board, $card, $work, int $messageid): void {
         global $DB;
         $leader = task_policy::leader($cm, $card);
@@ -145,12 +208,28 @@ final class notices {
             if (!$recipient || ($card->groupid && !groups_is_member($card->groupid, $uid))) {
                 continue;
             }
-            kanban_notify_event_once($card, $cm, $recipient, 'cardupdated', get_string('notice_feedback', 'mod_kanban'),
-                format_string($card->title), "conversation:$messageid:$uid", format_string($work->title), $work->id);
+            kanban_notify_event_once(
+                $card,
+                $cm,
+                $recipient,
+                'cardupdated',
+                get_string('notice_feedback', 'mod_kanban'),
+                format_string($card->title),
+                "conversation:$messageid:$uid",
+                format_string($work->title),
+                $work->id
+            );
         }
     }
 
-    /** Exclude the comment text from the message. */
+    /**
+     * Exclude the comment text from the message.
+     *
+     * @param \stdClass $cm
+     * @param \stdClass $card
+     * @param int $comment
+     * @param int $revision
+     */
     public static function feedback($cm, $card, int $comment, int $revision = 0): int {
         global $DB;
         $ids = kanban_get_card_assignee_ids($card->id);
@@ -161,15 +240,25 @@ final class notices {
         $sent = 0;
         foreach (array_unique(array_filter($ids)) as $uid) {
             $user = $DB->get_record('user', ['id' => $uid, 'deleted' => 0]);
-            if (!$user || has_capability('mod/kanban:managecards', \context_module::instance($cm->id), $uid) ||
-                    ($card->groupid && !groups_is_member($card->groupid, $uid))) {
+            if (
+                !$user || has_capability('mod/kanban:managecards', \context_module::instance($cm->id), $uid) ||
+                    ($card->groupid && !groups_is_member($card->groupid, $uid))
+            ) {
                 continue;
             }
             $title = format_string($card->title);
-            $sent += (int)kanban_notify_event_once($card, $cm, $user, $revision ? 'groupworkrevision' : 'cardupdated',
+            $sent += (int)kanban_notify_event_once(
+                $card,
+                $cm,
+                $user,
+                $revision ? 'groupworkrevision' : 'cardupdated',
                 get_string($revision ? 'message_groupwork_revision_subject' : 'notice_feedback', 'mod_kanban'),
                 $title . "\n" . get_string('message_groupwork_revision_link', 'mod_kanban'),
-                $revision ? "group-revision:$revision:$uid" : "feedback:$comment:$uid", $title, 0, $comment);
+                $revision ? "group-revision:$revision:$uid" : "feedback:$comment:$uid",
+                $title,
+                0,
+                $comment
+            );
         }
         return $sent;
     }

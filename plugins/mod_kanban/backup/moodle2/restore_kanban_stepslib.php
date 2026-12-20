@@ -56,6 +56,8 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
 
     /**
      * Restore the Kanban activity record.
+     *
+     * @param mixed $data
      */
     protected function process_kanban($data) {
         global $DB;
@@ -79,6 +81,8 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
 
     /**
      * Restore a workflow column.
+     *
+     * @param mixed $data
      */
     protected function process_column($data) {
         global $DB;
@@ -93,6 +97,8 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
 
     /**
      * Restore a Kanban card.
+     *
+     * @param mixed $data
      */
     protected function process_card($data) {
         global $DB;
@@ -115,6 +121,8 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
 
     /**
      * Restore a card assignee.
+     *
+     * @param mixed $data
      */
     protected function process_assignee($data) {
         global $DB;
@@ -129,6 +137,8 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
 
     /**
      * Restore a size limit only when the original Moodle group could be mapped.
+     *
+     * @param mixed $data
      */
     protected function process_teamlimit($data) {
         global $DB;
@@ -144,6 +154,8 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
 
     /**
      * Restore an activity member.
+     *
+     * @param mixed $data
      */
     protected function process_member($data) {
         global $DB;
@@ -163,6 +175,8 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
 
     /**
      * Restore a card comment.
+     *
+     * @param mixed $data
      */
     protected function process_comment($data) {
         global $DB;
@@ -177,6 +191,8 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
 
     /**
      * Restore a card history entry.
+     *
+     * @param mixed $data
      */
     protected function process_history($data) {
         global $DB;
@@ -191,6 +207,8 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
 
     /**
      * Restore a subtask and remap assigned/completing users.
+     *
+     * @param mixed $data
      */
     protected function process_subtask($data) {
         global $DB;
@@ -208,6 +226,8 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
     }
     /**
      * Restore one conversation entry and remap its owner and deliverable.
+     *
+     * @param mixed $data
      */
     protected function process_workmessage($data) {
         global $DB;
@@ -220,6 +240,8 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
     }
     /**
      * Restore a time log and remap its user.
+     *
+     * @param mixed $data
      */
     protected function process_timelog($data) {
         global $DB;
@@ -232,6 +254,8 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
     }
     /**
      * Restore an adjustment and remap target and setter.
+     *
+     * @param mixed $data
      */
     protected function process_adjustment($data) {
         global $DB;
@@ -246,6 +270,8 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
 
     /**
      * Restore an adjustment audit entry and remap its users.
+     *
+     * @param mixed $data
      */
     protected function process_adjustmenthistory($data) {
         global $DB;
@@ -260,6 +286,8 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
 
     /**
      * Map a backed-up user ID to its restored ID.
+     *
+     * @param int $oldid
      */
     protected function map_userid($oldid) {
         if (empty($oldid)) {
@@ -271,6 +299,8 @@ class restore_kanban_activity_structure_step extends restore_activity_structure_
 
     /**
      * Map a backed-up group ID to its restored ID.
+     *
+     * @param int $oldid
      */
     protected function map_groupid($oldid) {
         if (empty($oldid)) {

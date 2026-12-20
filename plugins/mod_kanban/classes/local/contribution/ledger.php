@@ -24,6 +24,12 @@ namespace mod_kanban\local\contribution;
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 final class ledger {
+    /**
+     * Resolve groups accessible to the viewer within the selection.
+     *
+     * @param \stdClass $cm
+     * @param int $selected
+     */
     public static function groups($cm, int $selected = 0): array {
         global $USER;
         $context = \context_module::instance($cm->id);
@@ -46,7 +52,12 @@ final class ledger {
         return $result;
     }
 
-    /** Parent-only assignments count for completion, never as extra child weight. */
+    /**
+     * Parent-only assignments count for completion, never as extra child weight.
+     *
+     * @param array $rows
+     * @param array $roster
+     */
     public static function totals(array $rows, array $roster = []): array {
         $initial = ['count' => 0, 'done' => 0, 'earned' => 0, 'timed' => 0, 'ontime' => 0,
             'returns' => 0, 'submitted' => 0, 'revision' => 0, 'cards' => [], 'last' => 0];
@@ -94,6 +105,13 @@ final class ledger {
         return $result;
     }
 
+    /**
+     * Classify a task relative to its deadline.
+     *
+     * @param string $state
+     * @param int $due
+     * @param int $now
+     */
     public static function due_state(string $state, int $due, int $now): string {
         if (!$due || in_array($state, ['completed', 'accepted', 'review', 'submitted', 'archived'], true)) {
             return '';
@@ -101,6 +119,12 @@ final class ledger {
         return $due < $now ? 'late' : ($due <= $now + 172800 ? 'soon' : '');
     }
 
+    /**
+     * Check whether a report row passes the selected filter.
+     *
+     * @param array $row
+     * @param string $filter
+     */
     public static function matches(array $row, string $filter): bool {
         return $filter === 'all' || ($filter === 'done' && $row['done']) ||
             ($filter === 'open' && !$row['done']) || $filter === $row['urgency'] ||
@@ -109,9 +133,24 @@ final class ledger {
             ($filter === 'reviewer' && $row['queue']);
     }
 
-    /** Include former contributors by original user ID without granting them access to their old group. */
-    public static function load($cm, $board, int $group = 0, bool $personal = false,
-            bool $archived = false, bool $panel = false): array {
+    /**
+     * Include former contributors by original user ID without granting them access to their old group.
+     *
+     * @param \stdClass $cm
+     * @param \stdClass $board
+     * @param int $group
+     * @param bool $personal
+     * @param bool $archived
+     * @param bool $panel
+     */
+    public static function load(
+        $cm,
+        $board,
+        int $group = 0,
+        bool $personal = false,
+        bool $archived = false,
+        bool $panel = false
+    ): array {
         global $DB, $USER;
         $ctx = \context_module::instance($cm->id);
         require_capability('mod/kanban:view', $ctx);
@@ -158,10 +197,13 @@ final class ledger {
         }
         // The home-page widget needs deadlines and status only. Skip messages, files and audit data.
         if ($cards && !$panel) {
-            foreach ($DB->get_records_sql("SELECT id, cardid, action, details, userid, timecreated
+            foreach (
+                $DB->get_records_sql("SELECT id, cardid, action, details, userid, timecreated
                     FROM {kanban_card_history} WHERE cardid $in AND action IN
-                    ('revision','memberwork_revision','memberwork_weight','memberwork_quality','memberwork_adjust','memberwork_submitted')
-                    ORDER BY id", $params) as $event) {
+                    ('revision','memberwork_revision','memberwork_weight','memberwork_quality',
+                        'memberwork_adjust','memberwork_submitted')
+                    ORDER BY id", $params) as $event
+            ) {
                 if ($event->action === 'revision') {
                     $events[$event->cardid . '/0']['feedback'][] = $event->details;
                     continue;
@@ -188,15 +230,19 @@ final class ledger {
                 }
             }
             if ($personal || $board->sharedwork) {
-                foreach ($DB->get_records_sql("SELECT m.id, m.message, w.id AS childid, w.cardid
+                foreach (
+                    $DB->get_records_sql("SELECT m.id, m.message, w.id AS childid, w.cardid
                         FROM {kanban_member_work_messages} m JOIN {kanban_card_subtasks} w ON w.id = m.subtaskid
-                        WHERE w.cardid $in AND m.userid <> w.assigneeid ORDER BY m.id", $params) as $message) {
+                        WHERE w.cardid $in AND m.userid <> w.assigneeid ORDER BY m.id", $params) as $message
+                ) {
                     $events[$message->cardid . '/' . $message->childid]['feedback'][] = $message->message;
                 }
             }
             if (!$personal) {
-                foreach ($DB->get_records_sql("SELECT * FROM {kanban_contrib_adjust_history}
-                        WHERE cardid $in ORDER BY id", $params) as $entry) {
+                foreach (
+                    $DB->get_records_sql("SELECT * FROM {kanban_contrib_adjust_history}
+                        WHERE cardid $in ORDER BY id", $params) as $entry
+                ) {
                     $key = $entry->cardid . '/' . $entry->userid;
                     $entry->before = $audit[$entry->id] ?? $adjust[$key] ?? null;
                     $adjust[$key] = $entry->percent;
@@ -204,9 +250,11 @@ final class ledger {
                     $people[$entry->userid] = $people[$entry->setby] = true;
                 }
             }
-            foreach ($DB->get_records_sql("SELECT id, filearea, itemid, filename FROM {files}
+            foreach (
+                $DB->get_records_sql("SELECT id, filearea, itemid, filename FROM {files}
                     WHERE contextid = ? AND component = 'mod_kanban' AND filename <> '.'
-                    AND filearea IN ('submission_files', 'member_work_submission') ORDER BY id", [$ctx->id]) as $file) {
+                    AND filearea IN ('submission_files', 'member_work_submission') ORDER BY id", [$ctx->id]) as $file
+            ) {
                 $files[$file->filearea][$file->itemid][] = $file->filename;
             }
         }
@@ -217,9 +265,11 @@ final class ledger {
             $leader = $leaders[$gid];
             $ids = $assigned[$card->id] ?? [(int)$card->assigned_to];
             $parts = $children[$card->id] ?? array_map(static fn($id) => (object)['assigneeid' => $id], $ids);
-            if ($personal && isset($children[$card->id]) && $leader === $uid &&
+            if (
+                $personal && isset($children[$card->id]) && $leader === $uid &&
                     $card->workflow_state === 'review' && $types[$card->id] === 'internal' &&
-                    (int)$card->submittedby !== $uid) {
+                    (int)$card->submittedby !== $uid
+            ) {
                 $parts[] = (object)['assigneeid' => 0];
             }
             foreach ($parts as $part) {
@@ -288,8 +338,10 @@ final class ledger {
         $names = [];
         if ($people && !$panel) {
             [$in, $params] = $DB->get_in_or_equal(array_keys($people));
-            foreach ($DB->get_records_sql("SELECT id, firstname, lastname, firstnamephonetic, lastnamephonetic,
-                    middlename, alternatename FROM {user} WHERE id $in AND deleted = 0", $params) as $user) {
+            foreach (
+                $DB->get_records_sql("SELECT id, firstname, lastname, firstnamephonetic, lastnamephonetic,
+                    middlename, alternatename FROM {user} WHERE id $in AND deleted = 0", $params) as $user
+            ) {
                 $names[$user->id] = fullname($user);
             }
         }
@@ -306,6 +358,14 @@ final class ledger {
         return compact('groups', 'stats', 'rows', 'history', 'names', 'cards');
     }
 
+    /**
+     * Link to the card and optionally a specific piece of member work.
+     *
+     * @param int $cmid
+     * @param int $gid
+     * @param int $id
+     * @param int $child
+     */
     public static function link(int $cmid, int $gid, int $id, int $child = 0): string {
         return (new \moodle_url('/mod/kanban/view.php', [
             'id' => $cmid, 'group' => $gid, 'cardid' => $id, 'subtaskid' => $child,

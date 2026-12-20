@@ -206,7 +206,9 @@ final class final_submission_test extends advanced_testcase {
         }
     }
 
-    /** A due-time review must not become an automatic pass, or move the receipt date. */
+    /**
+     * A due-time review must not become an automatic pass, or move the receipt date.
+     */
     public function test_pending_receipt_and_group_extension(): void {
         global $DB;
         $this->resetAfterTest();
@@ -248,14 +250,21 @@ final class final_submission_test extends advanced_testcase {
         $this->assertSame($sent, $latest['time']);
         $this->assertSame('finalconfirmed', $work::status($after, $latest, true));
         $this->assertTrue($after['closed']);
-        $schedule::save($cm, ['due' => $morning + 3600, 'close' => $morning + 7200],
-            $config['version'], $group->id, 'Revision');
+        $schedule::save(
+            $cm,
+            ['due' => $morning + 3600, 'close' => $morning + 7200],
+            $config['version'],
+            $group->id,
+            'Revision'
+        );
         $updated = $schedule::read($board);
         $this->assertTrue($work::gate($board, $group->id, $updated, $morning)['allowed']);
         $this->assertTrue($work::gate($board, $other->id, $updated, $morning)['closed']);
     }
 
-    /** The actual latest team attempt decides the official status. */
+    /**
+     * The actual latest team attempt decides the official status.
+     */
     public function test_official_assignment_requires_confirmed_team_submission(): void {
         global $DB;
         $this->resetAfterTest();

@@ -67,15 +67,22 @@ class deadline_notifications extends \core\task\scheduled_task {
         }
     }
 
-    /** A failed delivery must not consume another assignee's reminder. */
+    /**
+     * A failed delivery must not consume another assignee's reminder.
+     *
+     * @param int $now
+     */
     private function send_existing_deadline_notifications(int $now): void {
         global $DB;
         $limit = $now + 48 * HOURSECS;
-        $cards = $DB->get_records_select('kanban_cards',
+        $cards = $DB->get_records_select(
+            'kanban_cards',
             "workflow_state NOT IN ('completed', 'review', 'archived') AND
              ((duedate > 0 AND duedate <= :limit) OR id IN
                  (SELECT cardid FROM {kanban_card_subtasks} WHERE duedate > 0 AND duedate <= :child
-                    AND status IN ('inprogress', 'revision')))", ['limit' => $limit, 'child' => $limit]);
+                    AND status IN ('inprogress', 'revision')))",
+            ['limit' => $limit, 'child' => $limit]
+        );
         foreach ($cards as $card) {
             $column = $DB->get_record('kanban_columns', ['id' => $card->columnid, 'kanbanid' => $card->kanbanid]);
             if (!$column || $column->statekey === 'review' || kanban_is_done_column($column, $card->kanbanid)) {
@@ -92,9 +99,14 @@ class deadline_notifications extends \core\task\scheduled_task {
                 $sent = false;
                 foreach ($ids as $uid) {
                     $key = ['cardid' => $card->id, 'userid' => $uid];
-                    if ($DB->record_exists('kanban_notified', $key + ['type' => $action]) ||
-                            !self::deliver($key, "$action:$due",
-                                fn() => kanban_notify_card_assignees($card, $cm, $action, [$uid]))) {
+                    if (
+                        $DB->record_exists('kanban_notified', $key + ['type' => $action]) ||
+                            !self::deliver(
+                                $key,
+                                "$action:$due",
+                                fn() => kanban_notify_card_assignees($card, $cm, $action, [$uid])
+                            )
+                    ) {
                         continue;
                     }
                     $sent = true;
@@ -103,14 +115,18 @@ class deadline_notifications extends \core\task\scheduled_task {
                     kanban_log_card_change($card->id, $action, get_string('history_' . $action, 'mod_kanban'));
                 }
             }
-            $work = $DB->get_records_select('kanban_card_subtasks',
+            $work = $DB->get_records_select(
+                'kanban_card_subtasks',
                 "cardid = ? AND duedate > 0 AND duedate <= ? AND status IN ('inprogress', 'revision')",
-                [$card->id, $limit]);
+                [$card->id, $limit]
+            );
             foreach ($work as $item) {
                 $uid = (int)$item->assigneeid;
                 $user = \core_user::get_user($uid);
-                if (!$user || !kanban_user_has_group_access($cm, $card->groupid, null, $uid) ||
-                        ($card->groupid && !groups_is_member($card->groupid, $uid)) || !notices::visible($cm, $uid)) {
+                if (
+                    !$user || !kanban_user_has_group_access($cm, $card->groupid, null, $uid) ||
+                        ($card->groupid && !groups_is_member($card->groupid, $uid)) || !notices::visible($cm, $uid)
+                ) {
                     continue;
                 }
                 $overdue = $item->duedate < $now;
@@ -118,16 +134,34 @@ class deadline_notifications extends \core\task\scheduled_task {
                 $url = new \moodle_url('/mod/kanban/view.php', ['id' => $cm->id, 'group' => $card->groupid,
                     'cardid' => $card->id, 'subtaskid' => $item->id]);
                 $title = format_string($item->title);
-                $text = get_string($overdue ? 'deadline_overdue_message' : 'deadline_warning_message',
-                    'mod_kanban', userdate($item->duedate, '', $user->timezone));
-                self::deliver(['cardid' => $card->id, 'userid' => $uid], $type,
-                    fn() => kanban_send_message_to_users([$user], 'deadline',
-                        get_string('message_deadline_subject', 'mod_kanban'), $title . "\n" . $text, $url, $title));
+                $text = get_string(
+                    $overdue ? 'deadline_overdue_message' : 'deadline_warning_message',
+                    'mod_kanban',
+                    userdate($item->duedate, '', $user->timezone)
+                );
+                self::deliver(
+                    ['cardid' => $card->id, 'userid' => $uid],
+                    $type,
+                    fn() => kanban_send_message_to_users(
+                        [$user],
+                        'deadline',
+                        get_string('message_deadline_subject', 'mod_kanban'),
+                        $title . "\n" . $text,
+                        $url,
+                        $title
+                    )
+                );
             }
         }
     }
 
-    /** The scheduled task lock serializes the check and write. */
+    /**
+     * The scheduled task lock serializes the check and write.
+     *
+     * @param array $key
+     * @param string $type
+     * @param callable $send
+     */
     private static function deliver(array $key, string $type, callable $send): bool {
         global $DB;
         $key['type'] = $type;
@@ -138,7 +172,9 @@ class deadline_notifications extends \core\task\scheduled_task {
         return true;
     }
 
-    /** Only recipients able to open both activities may receive a publication link. */
+    /**
+     * Only recipients able to open both activities may receive a publication link.
+     */
     private function published_grades(): void {
         global $CFG, $DB;
         $boards = $DB->get_records_select('kanban', 'assignmentid > 0');
@@ -174,19 +210,26 @@ class deadline_notifications extends \core\task\scheduled_task {
                     continue;
                 }
                 $grade = \grade_grade::fetch(['itemid' => $item->id, 'userid' => $uid]);
-                if (!$grade || $grade->finalgrade === null || $grade->is_hidden() ||
-                        (!empty($assign->markingworkflow) && $DB->get_field('assign_user_flags', 'workflowstate',
-                            ['assignment' => $assign->id, 'userid' => $uid]) !== 'released')) {
+                if (
+                    !$grade || $grade->finalgrade === null || $grade->is_hidden() ||
+                        (!empty($assign->markingworkflow) && $DB->get_field(
+                            'assign_user_flags',
+                            'workflowstate',
+                            ['assignment' => $assign->id, 'userid' => $uid]
+                        ) !== 'released')
+                ) {
                     continue;
                 }
                 // The same Assignment can be linked from several boards. Never store a score.
                 $key = 'mod_kanban_release_' . $item->id;
                 $version = "$grade->id:$grade->timemodified";
-                if (get_user_preferences($key, '', $uid) === $version ||
+                if (
+                    get_user_preferences($key, '', $uid) === $version ||
                         !has_capability('moodle/grade:view', $actx, $uid) ||
                         !has_capability('mod/assign:view', $actx, $uid) ||
                         !has_capability('mod/assign:submit', $actx, $uid) ||
-                        !notices::visible($cm, $uid) || !get_fast_modinfo($target->course, $uid)->get_cm($target->id)->uservisible) {
+                        !notices::visible($cm, $uid) || !get_fast_modinfo($target->course, $uid)->get_cm($target->id)->uservisible
+                ) {
                     continue;
                 }
                 $gid = groups_get_activity_groupmode($cm) ?
@@ -201,8 +244,17 @@ class deadline_notifications extends \core\task\scheduled_task {
                 }
                 $url = new \moodle_url('/mod/assign/view.php', ['id' => $target->id]);
                 $subject = get_string('notice_grade', 'mod_kanban');
-                if (kanban_send_message_to_users([$user], 'cardupdated', $subject,
-                        $subject . "\n" . format_string($assign->name), $url, format_string($assign->name), $cm->id)) {
+                if (
+                    kanban_send_message_to_users(
+                        [$user],
+                        'cardupdated',
+                        $subject,
+                        $subject . "\n" . format_string($assign->name),
+                        $url,
+                        format_string($assign->name),
+                        $cm->id
+                    )
+                ) {
                     set_user_preference($key, $version, $uid);
                 }
             }
@@ -223,8 +275,12 @@ class deadline_notifications extends \core\task\scheduled_task {
 
         $midpointgroups = [];
         $urgentgroups = [];
-        $cards = $DB->get_records_select('kanban_cards',
-            "duedate > :now AND workflow_state IN ('notstarted', 'inprogress', 'revision')", ['now' => $now], 'duedate ASC');
+        $cards = $DB->get_records_select(
+            'kanban_cards',
+            "duedate > :now AND workflow_state IN ('notstarted', 'inprogress', 'revision')",
+            ['now' => $now],
+            'duedate ASC'
+        );
         $columnidsbykanban = [];
 
         foreach ($cards as $card) {
@@ -369,8 +425,10 @@ class deadline_notifications extends \core\task\scheduled_task {
         $eligible = false;
         foreach (get_enrolled_users($context, 'mod/kanban:updateprogress', $gid, 'u.*') as $user) {
             $uid = (int)$user->id;
-            if (!kanban_user_has_group_access($cm, $gid, $context, $uid) || !notices::visible($cm, $uid) ||
-                    !is_enrolled($context, $user, 'mod/kanban:view', true)) {
+            if (
+                !kanban_user_has_group_access($cm, $gid, $context, $uid) || !notices::visible($cm, $uid) ||
+                    !is_enrolled($context, $user, 'mod/kanban:view', true)
+            ) {
                 continue;
             }
             $eligible = true;

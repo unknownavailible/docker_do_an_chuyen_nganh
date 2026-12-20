@@ -67,6 +67,12 @@ class card_api extends \core_external\external_api {
 
     /**
      * Move a card to another column and position.
+     *
+     * @param int $cardid
+     * @param int $targetcolumnid
+     * @param int $cmid
+     * @param mixed $newposition
+     * @param mixed $expectedmodified
      */
     public static function move_card($cardid, $targetcolumnid, $cmid, $newposition = -1, $expectedmodified = 0) {
         global $DB;
@@ -108,15 +114,28 @@ class card_api extends \core_external\external_api {
             if ((int)$targetcolumn->id === (int)($workflowcolumns['done'] ?? 0)) {
                 throw new \moodle_exception(kanban_ready_for_review($card->id) ? 'invaliddonemove' : 'reviewblocked', 'mod_kanban');
             }
-            if ((int)$targetcolumn->id === (int)($workflowcolumns['inprogress'] ?? 0) &&
-                    in_array($oldworkflowstate, ['notstarted', 'completed'], true)) {
-                $card = workflow_service::apply_transition($card, $kanban, $cm, $context,
-                    'inprogress', (int)$expectedmodified, '', null, $guard);
+            if (
+                (int)$targetcolumn->id === (int)($workflowcolumns['inprogress'] ?? 0) &&
+                    in_array($oldworkflowstate, ['notstarted', 'completed'], true)
+            ) {
+                $card = workflow_service::apply_transition(
+                    $card,
+                    $kanban,
+                    $cm,
+                    $context,
+                    'inprogress',
+                    (int)$expectedmodified,
+                    '',
+                    null,
+                    $guard
+                );
             } else {
                 // Custom columns only subdivide work already in progress.
-                if (!in_array($oldworkflowstate, ['inprogress', 'revision'], true) ||
+                if (
+                    !in_array($oldworkflowstate, ['inprogress', 'revision'], true) ||
                         (int)$targetcolumn->id === (int)($workflowcolumns['todo'] ?? 0) ||
-                        !in_array($targetcolumn->statekey ?? '', ['', 'inprogress'], true)) {
+                        !in_array($targetcolumn->statekey ?? '', ['', 'inprogress'], true)
+                ) {
                     throw new \moodle_exception('workflowcolumn', 'mod_kanban');
                 }
                 if (!kanban_check_wip_limit($targetcolumn, $kanban->id, $card->groupid)) {
@@ -228,6 +247,7 @@ class card_api extends \core_external\external_api {
      *
      * @param int $cardid Card ID.
      * @param int $cmid Course module ID.
+     * @param mixed $expectedmodified
      * @return array Pin status.
      */
     public static function toggle_card_pin($cardid, $cmid, $expectedmodified = 0) {
@@ -301,6 +321,17 @@ class card_api extends \core_external\external_api {
 
     /**
      * Create a card and assign its users and attachments.
+     *
+     * @param int $kanbanid
+     * @param int $columnid
+     * @param int $cmid
+     * @param string $title
+     * @param string $description
+     * @param int $duedate
+     * @param mixed $submissionurl
+     * @param mixed $assignees
+     * @param int $groupleaderid
+     * @param mixed $taskurl
      */
     public static function create_card(
         $kanbanid,
@@ -328,7 +359,12 @@ class card_api extends \core_external\external_api {
         ]);
     }
 
-    /** Shared creation path. Explicit group requests are notified by the batch after commit. */
+    /**
+     * Shared creation path. Explicit group requests are notified by the batch after commit.
+     *
+     * @param array $request
+     * @param int|null $targetgroup
+     */
     public static function create_from_request(array $request, ?int $targetgroup = null): array {
         global $DB, $USER;
         $params = self::validate_parameters(self::create_card_parameters(), $request);
@@ -488,6 +524,18 @@ class card_api extends \core_external\external_api {
 
     /**
      * Update a card and its assignees or attachments.
+     *
+     * @param int $cardid
+     * @param int $cmid
+     * @param string $title
+     * @param string $description
+     * @param int $duedate
+     * @param mixed $submissionurl
+     * @param mixed $assignees
+     * @param int $groupleaderid
+     * @param mixed $taskurl
+     * @param mixed $expectedmodified
+     * @param mixed $priority
      */
     public static function update_card(
         $cardid,
@@ -563,9 +611,14 @@ class card_api extends \core_external\external_api {
             $assigneeids = kanban_validate_assignee_list($cm, $params['assignees'], $card->groupid ?: null);
         }
         $assignedwork = $DB->get_fieldset_select('kanban_card_subtasks', 'assigneeid', 'cardid = ?', [$card->id]);
-        if (array_diff($assignedwork, $assigneeids) ||
-                ($params['duedate'] && $DB->record_exists_select('kanban_card_subtasks',
-                    'cardid = ? AND duedate > ?', [$card->id, $params['duedate']]))) {
+        if (
+            array_diff($assignedwork, $assigneeids) ||
+                ($params['duedate'] && $DB->record_exists_select(
+                    'kanban_card_subtasks',
+                    'cardid = ? AND duedate > ?',
+                    [$card->id, $params['duedate']]
+                ))
+        ) {
             throw new \moodle_exception('taskworkconflict', 'mod_kanban');
         }
         $oldassigneeids = kanban_get_card_assignee_ids($card->id);
@@ -637,6 +690,10 @@ class card_api extends \core_external\external_api {
 
     /**
      * Delete a card and its associated data.
+     *
+     * @param int $cardid
+     * @param int $cmid
+     * @param mixed $expectedmodified
      */
     public static function delete_card($cardid, $cmid, $expectedmodified = 0) {
         global $DB;
@@ -706,6 +763,9 @@ class card_api extends \core_external\external_api {
 
     /**
      * Return files attached to a card.
+     *
+     * @param int $cardid
+     * @param int $cmid
      */
     public static function get_card_files($cardid, $cmid) {
         global $DB;
@@ -782,6 +842,9 @@ class card_api extends \core_external\external_api {
 
     /**
      * Find the default image when no cover preference is stored.
+     *
+     * @param \context $context
+     * @param \stdClass $card
      */
     private static function first_task_image($context, $card): int {
         global $DB;
@@ -798,6 +861,8 @@ class card_api extends \core_external\external_api {
 
     /**
      * Check whether the file has a supported cover image type.
+     *
+     * @param \stored_file $file
      */
     private static function is_cover_image($file): bool {
         return in_array($file->get_mimetype(), ['image/jpeg', 'image/png', 'image/webp'], true);
@@ -805,6 +870,10 @@ class card_api extends \core_external\external_api {
 
     /**
      * Check whether the file is the explicit or default cover.
+     *
+     * @param \stdClass $card
+     * @param \stored_file $file
+     * @param int $firstimage
      */
     private static function is_current_cover($card, $file, int $firstimage): bool {
         return empty($card->coverkey) ? (int)$file->get_id() === $firstimage :
@@ -826,10 +895,19 @@ class card_api extends \core_external\external_api {
 
     /**
      * Select or remove a card cover.
+     *
+     * @param int $cardid
+     * @param int $cmid
+     * @param string $filehash
+     * @param bool $remove
+     * @param mixed $expectedmodified
      */
     public static function set_card_cover($cardid, $cmid, $filehash, $remove, $expectedmodified = 0) {
         global $DB;
-        $params = self::validate_parameters(self::set_card_cover_parameters(), compact('cardid', 'cmid', 'filehash', 'remove', 'expectedmodified'));
+        $params = self::validate_parameters(
+            self::set_card_cover_parameters(),
+            compact('cardid', 'cmid', 'filehash', 'remove', 'expectedmodified')
+        );
         $cm = get_coursemodule_from_id('kanban', $params['cmid'], 0, false, MUST_EXIST);
         require_login(get_course($cm->course), false, $cm);
         $context = \context_module::instance($cm->id);
@@ -881,10 +959,18 @@ class card_api extends \core_external\external_api {
 
     /**
      * Delete a file attached to a card.
+     *
+     * @param int $cardid
+     * @param int $cmid
+     * @param string $filehash
+     * @param mixed $expectedmodified
      */
     public static function delete_card_file($cardid, $cmid, $filehash, $expectedmodified = 0) {
         global $DB;
-        $params = self::validate_parameters(self::delete_card_file_parameters(), compact('cardid', 'cmid', 'filehash', 'expectedmodified'));
+        $params = self::validate_parameters(
+            self::delete_card_file_parameters(),
+            compact('cardid', 'cmid', 'filehash', 'expectedmodified')
+        );
         $cm = get_coursemodule_from_id('kanban', $params['cmid'], 0, false, MUST_EXIST);
         $course = get_course($cm->course);
         require_login($course, false, $cm);
@@ -944,6 +1030,9 @@ class card_api extends \core_external\external_api {
 
     /**
      * Return the activity history for a card.
+     *
+     * @param int $cardid
+     * @param int $cmid
      */
     public static function get_card_activity($cardid, $cmid) {
         global $DB;
@@ -1042,6 +1131,10 @@ class card_api extends \core_external\external_api {
 
     /**
      * Add a teacher comment to a card.
+     *
+     * @param int $cardid
+     * @param int $cmid
+     * @param string $comment
      */
     public static function add_teacher_comment($cardid, $cmid, $comment) {
         global $DB, $USER;
@@ -1110,6 +1203,10 @@ class card_api extends \core_external\external_api {
      */
     /**
      * Add a comment to a card.
+     *
+     * @param int $cardid
+     * @param int $cmid
+     * @param string $comment
      */
     public static function add_comment($cardid, $cmid, $comment) {
         global $DB, $USER;
@@ -1180,6 +1277,12 @@ class card_api extends \core_external\external_api {
 
     /**
      * Update the workflow state and submission URL of a card.
+     *
+     * @param int $cardid
+     * @param int $cmid
+     * @param string $workflowstate
+     * @param mixed $submissionurl
+     * @param mixed $expectedmodified
      */
     public static function update_progress($cardid, $cmid, $workflowstate, $submissionurl = '', $expectedmodified = 0) {
         global $DB;
@@ -1198,8 +1301,16 @@ class card_api extends \core_external\external_api {
         require_capability('mod/kanban:updateprogress', $context);
         $kanban = $DB->get_record('kanban', ['id' => $cm->instance], '*', MUST_EXIST);
         $card = kanban_validate_and_get_card($params['cardid'], $cm, $kanban, 'mod/kanban:updateprogress');
-        workflow_service::apply_transition($card, $kanban, $cm, $context, $params['workflowstate'],
-            (int)$params['expectedmodified'], '', $params['submissionurl'] !== '' ? $params['submissionurl'] : null);
+        workflow_service::apply_transition(
+            $card,
+            $kanban,
+            $cm,
+            $context,
+            $params['workflowstate'],
+            (int)$params['expectedmodified'],
+            '',
+            $params['submissionurl'] !== '' ? $params['submissionurl'] : null
+        );
         return ['status' => true, 'message' => get_string('msg_progress_updated', 'mod_kanban')];
     }
 
@@ -1229,6 +1340,13 @@ class card_api extends \core_external\external_api {
 
     /**
      * Transition a card via the central workflow_service.
+     *
+     * @param int $cardid
+     * @param int $cmid
+     * @param string $to
+     * @param mixed $expectedmodified
+     * @param string $comment
+     * @param mixed $submissionurl
      */
     public static function transition_card($cardid, $cmid, $to, $expectedmodified = 0, $comment = '', $submissionurl = '') {
         global $DB;
@@ -1295,6 +1413,11 @@ class card_api extends \core_external\external_api {
 
     /**
      * Request revision on a submitted card atomically with a mandatory comment.
+     *
+     * @param int $cardid
+     * @param int $cmid
+     * @param string $comment
+     * @param mixed $expectedmodified
      */
     public static function request_revision($cardid, $cmid, $comment, $expectedmodified = 0) {
         global $DB;
@@ -1361,6 +1484,7 @@ class card_api extends \core_external\external_api {
     /**
      * Check whether the current user is the group leader without teacher access.
      *
+     * @param \stdClass $cm
      * @param stdClass $card The Kanban card.
      * @param \context_module $context The activity context.
      * @return bool Whether the user is the group leader.
@@ -1608,7 +1732,8 @@ class card_api extends \core_external\external_api {
             );
             foreach ($workfiles as $file) {
                 $files[] = ['name' => $file->get_filename(), 'hash' => $file->get_pathnamehash(),
-                    'canremove' => !$subtask->submittedtime && $writable && $assignedtoyou && in_array($subtask->status, ['inprogress', 'revision'], true),
+                    'canremove' => !$subtask->submittedtime && $writable && $assignedtoyou
+                        && in_array($subtask->status, ['inprogress', 'revision'], true),
                     'url' => \moodle_url::make_pluginfile_url(
                         $context->id,
                         'mod_kanban',
@@ -1706,7 +1831,8 @@ class card_api extends \core_external\external_api {
         ]);
         $subtask = new external_single_structure([
             'id' => new external_value(PARAM_INT), 'title' => new external_value(PARAM_TEXT),
-            'weight' => new external_value(PARAM_INT), 'description' => new external_value(PARAM_RAW), 'duedate' => new external_value(PARAM_INT),
+            'weight' => new external_value(PARAM_INT), 'description' => new external_value(PARAM_RAW),
+                'duedate' => new external_value(PARAM_INT),
             'status' => new external_value(PARAM_ALPHANUMEXT), 'statuslabel' => new external_value(PARAM_TEXT),
             'assigneeid' => new external_value(PARAM_INT), 'assigneename' => new external_value(PARAM_TEXT),
             'submissioncontent' => new external_value(PARAM_RAW), 'submissionurl' => new external_value(PARAM_URL),
@@ -1773,9 +1899,21 @@ class card_api extends \core_external\external_api {
      * @param int $assigneeid Assigned member ID.
      * @param string $description Deliverable description.
      * @param int $duedate Due date timestamp.
+     * @param mixed $expectedmodified
+     * @param mixed $weight
      * @return array Save result and deliverable ID.
      */
-    public static function save_subtask($cardid, $cmid, $subtaskid, $title, $assigneeid, $description = '', $duedate = 0, $expectedmodified = 0, $weight = 0) {
+    public static function save_subtask(
+        $cardid,
+        $cmid,
+        $subtaskid,
+        $title,
+        $assigneeid,
+        $description = '',
+        $duedate = 0,
+        $expectedmodified = 0,
+        $weight = 0
+    ) {
         global $DB, $USER;
         $module = get_coursemodule_from_id('kanban', $cmid, 0, false, MUST_EXIST);
         $guard = new board_write($module->instance);
@@ -1801,8 +1939,10 @@ class card_api extends \core_external\external_api {
             throw new \invalid_parameter_exception('A title and a parent-card assignee are required.');
         }
         $limit = \mod_kanban\local\project_schedule::limit($kanban, (int)$card->groupid);
-        if ($duedate < 0 || ($duedate && (($card->duedate && $duedate > $card->duedate) ||
-                ($limit && $duedate > $limit)))) {
+        if (
+            $duedate < 0 || ($duedate && (($card->duedate && $duedate > $card->duedate) ||
+                ($limit && $duedate > $limit)))
+        ) {
             throw new \moodle_exception('taskworkconflict', 'mod_kanban');
         }
         $record = (object)[
@@ -1888,6 +2028,7 @@ class card_api extends \core_external\external_api {
      * @param int $cmid The course module ID.
      * @param string $content Submission text.
      * @param string $url Optional result URL.
+     * @param mixed $expectedmodified
      * @return array Submission status and time.
      */
     public static function submit_member_work($subtaskid, $cmid, $content = '', $url = '', $expectedmodified = 0) {
@@ -1979,6 +2120,8 @@ class card_api extends \core_external\external_api {
      * @param int $cmid The course module ID.
      * @param string $decision Review decision.
      * @param string $comment Review feedback or revision request.
+     * @param mixed $expectedmodified
+     * @param mixed $quality
      * @return array Review status and time.
      */
     public static function review_member_work($subtaskid, $cmid, $decision, $comment = '', $expectedmodified = 0, $quality = '') {
@@ -2138,6 +2281,7 @@ class card_api extends \core_external\external_api {
      * @param int $subtaskid The deliverable ID.
      * @param int $cmid The course module ID.
      * @param string $filehash The stored file hash.
+     * @param mixed $expectedmodified
      * @return array Deletion status.
      */
     public static function delete_member_work_file($subtaskid, $cmid, $filehash, $expectedmodified = 0) {
@@ -2231,6 +2375,7 @@ class card_api extends \core_external\external_api {
      *
      * @param int $subtaskid The deliverable ID.
      * @param int $cmid The course module ID.
+     * @param mixed $expectedmodified
      * @return array Deletion status.
      */
     public static function delete_subtask($subtaskid, $cmid, $expectedmodified = 0) {
@@ -2298,7 +2443,11 @@ class card_api extends \core_external\external_api {
         foreach ($adjustments as $adjustment) {
             $uid = (int)$adjustment['userid'];
             $percent = (float)$adjustment['percent'];
-            if (!is_finite($percent) || round($percent, 2) !== $percent || !in_array($uid, array_map('intval', $assignees), true) || $percent < 0 || $percent > 100 || isset($values[$uid])) {
+            if (
+                !is_finite($percent) || round($percent, 2) !== $percent
+                || !in_array($uid, array_map('intval', $assignees), true)
+                || $percent < 0 || $percent > 100 || isset($values[$uid])
+            ) {
                 throw new \invalid_parameter_exception('Invalid contribution adjustment member or percentage.');
             }
             $values[$uid] = $percent;

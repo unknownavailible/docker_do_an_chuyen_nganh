@@ -24,7 +24,12 @@ namespace mod_kanban\local;
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 final class task_assignment {
-    /** Active learners, excluding staff. Groups and users are loaded in batches. */
+    /**
+     * Active learners, excluding staff. Groups and users are loaded in batches.
+     *
+     * @param \stdClass $cm
+     * @param array $only
+     */
     public static function groups($cm, array $only = []): array {
         global $DB, $USER;
         $context = \context_module::instance($cm->id);
@@ -56,7 +61,8 @@ final class task_assignment {
             "SELECT gm.groupid, gm.userid, km.student_role
                FROM {groups_members} gm
           LEFT JOIN {kanban_members} km ON km.groupid = gm.groupid AND km.userid = gm.userid AND km.kanbanid = ?
-              WHERE gm.groupid $sql", array_merge([$cm->instance], $params)
+              WHERE gm.groupid $sql",
+            array_merge([$cm->instance], $params)
         );
         $members = $leaders = [];
         foreach ($rows as $row) {
@@ -87,7 +93,12 @@ final class task_assignment {
         return $result;
     }
 
-    /** Render a separate creation picker without changing the edit form's filters. */
+    /**
+     * Render a separate creation picker without changing the edit form's filters.
+     *
+     * @param \stdClass $cm
+     * @param int $current
+     */
     public static function picker($cm, int $current): array {
         $teacher = has_capability('mod/kanban:managecards', \context_module::instance($cm->id));
         $groups = self::groups($cm);
@@ -110,25 +121,49 @@ final class task_assignment {
         ];
     }
 
-    /** Narrow, never expand, the existing sharing policy for explicitly assigned cards. */
+    /**
+     * Narrow, never expand, the existing sharing policy for explicitly assigned cards.
+     *
+     * @param \stdClass $cm
+     * @param \stdClass $card
+     * @param array $ids
+     */
     public static function subtask_recipients($cm, $card, array $ids): array {
         global $DB;
-        if (!$ids || !$card->groupid || !$DB->record_exists_select('kanban_card_history',
-                'cardid = ? AND (action LIKE ? OR action LIKE ?)', [$card->id, 'whole_%', 'users_%'])) {
+        if (
+            !$ids || !$card->groupid || !$DB->record_exists_select(
+                'kanban_card_history',
+                'cardid = ? AND (action LIKE ? OR action LIKE ?)',
+                [$card->id, 'whole_%', 'users_%']
+            )
+        ) {
             return $ids;
         }
         $context = \context_module::instance($cm->id);
         $active = get_enrolled_users($context, 'mod/kanban:updateprogress', $card->groupid, 'u.id', '', 0, 0, true);
         $staff = get_enrolled_users($context, 'mod/kanban:managecards', $card->groupid, 'u.id');
-        return array_values(array_intersect($ids, kanban_get_card_assignee_ids($card->id),
-            array_keys(array_diff_key($active, $staff))));
+        return array_values(array_intersect(
+            $ids,
+            kanban_get_card_assignee_ids($card->id),
+            array_keys(array_diff_key($active, $staff))
+        ));
     }
 
-    /** Validate the entire preview before creating any cards. */
+    /**
+     * Validate the entire preview before creating any cards.
+     *
+     * @param array $groups
+     * @param array $versions
+     * @param string $mode
+     * @param array $ids
+     * @param bool $teacher
+     */
     public static function recipients(array $groups, array $versions, string $mode, array $ids, bool $teacher): array {
-        if (!$versions || !in_array($mode, ['people', 'whole', 'bulk'], true) ||
+        if (
+            !$versions || !in_array($mode, ['people', 'whole', 'bulk'], true) ||
                 ($mode === 'bulk' && !$teacher) || ($mode !== 'bulk' && count($versions) !== 1) ||
-                ($mode === 'people' && !$ids) || ($mode !== 'people' && $ids)) {
+                ($mode === 'people' && !$ids) || ($mode !== 'people' && $ids)
+        ) {
             throw new \moodle_exception('assignmentgrouprequired', 'mod_kanban');
         }
         $targets = [];
@@ -152,13 +187,24 @@ final class task_assignment {
         return $targets;
     }
 
-    /** One form submission, one transaction, one independent card and file area per target. */
+    /**
+     * One form submission, one transaction, one independent card and file area per target.
+     *
+     * @param \stdClass $cm
+     * @param array $request
+     * @param string $mode
+     * @param array $versions
+     * @param string $token
+     * @param array $files
+     */
     public static function create($cm, array $request, string $mode, array $versions, string $token, array $files): array {
         global $DB, $USER;
         $context = \context_module::instance($cm->id);
         require_capability('mod/kanban:view', $context);
-        if ((int)$request['cmid'] !== (int)$cm->id || (int)$request['kanbanid'] !== (int)$cm->instance ||
-                !preg_match('/^[a-f0-9]{24}$/D', $token)) {
+        if (
+            (int)$request['cmid'] !== (int)$cm->id || (int)$request['kanbanid'] !== (int)$cm->instance ||
+                !preg_match('/^[a-f0-9]{24}$/D', $token)
+        ) {
             throw new \moodle_exception('teamdenied', 'mod_kanban');
         }
         if (!$versions || !groups_get_activity_groupmode($cm)) {
@@ -186,8 +232,10 @@ final class task_assignment {
             );
             if ($existing) {
                 $previous = array_column($existing, 'groupid');
-                if (array_diff(array_column($existing, 'action'), [$action]) ||
-                        count($previous) !== count($targets) || array_diff(array_keys($targets), $previous)) {
+                if (
+                    array_diff(array_column($existing, 'action'), [$action]) ||
+                        count($previous) !== count($targets) || array_diff(array_keys($targets), $previous)
+                ) {
                     throw new \moodle_exception('error_conflict', 'mod_kanban');
                 }
                 return ['status' => true, 'cardids' => array_keys($existing), 'cardid' => array_key_first($existing)];

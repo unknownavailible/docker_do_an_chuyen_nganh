@@ -370,8 +370,11 @@ if (($currentgroup || !groups_get_activity_groupmode($cm)) && kanban_final_group
         }
     } else {
         $latest = $finalsubmissionfiles[0]['latest'] ?? [];
-        $delivery['receipt'] = get_string(\mod_kanban\local\final_work::status($gate, $latest,
-            !empty($finalsubmissionfiles[0]['submitted'])), 'mod_kanban');
+        $delivery['receipt'] = get_string(\mod_kanban\local\final_work::status(
+            $gate,
+            $latest,
+            !empty($finalsubmissionfiles[0]['submitted'])
+        ), 'mod_kanban');
         $mayupload = kanban_can_submit_final_work($kanban, $cm, (int)$currentgroup, $context);
         $delivery['leaderonly'] = !$mayupload && !$isteacher;
         if ($mayupload && $gate['allowed']) {
@@ -385,9 +388,11 @@ if (($currentgroup || !groups_get_activity_groupmode($cm)) && kanban_final_group
 }
 $linkedassignment = $settings['assignment'] ? null : kanban_get_linked_assignment_info($kanban);
 $assignmentcontext = null;
-if ($linkedassignment && $linkedassignment['cmid'] &&
+if (
+    $linkedassignment && $linkedassignment['cmid'] &&
         get_fast_modinfo($cm->course)->get_cm($linkedassignment['cmid'])->uservisible &&
-        has_capability('mod/assign:view', context_module::instance($linkedassignment['cmid']))) {
+        has_capability('mod/assign:view', context_module::instance($linkedassignment['cmid']))
+) {
     $assignmentcontext = [
         'name' => $linkedassignment['name'],
         'url' => $linkedassignment['url'],
@@ -459,7 +464,8 @@ $templatecontext = \mod_kanban\local\board_team::navigation($cm, $teamgroup) +
     'can_manage' => has_capability('mod/kanban:managecards', $context),
     'boardlocked' => $boardlocked,
     'boarddeadline' => $delivery['close'] ?? ($kanban->boarddeadline ? userdate($kanban->boarddeadline) : ''),
-    'deadlineurl' => (new moodle_url('/mod/kanban/team.php', ['id' => $cm->id, 'groupid' => $teamgroup, 'mode' => 'deadline']))->out(false),
+    'deadlineurl' => (new moodle_url('/mod/kanban/team.php', ['id' => $cm->id, 'groupid' => $teamgroup,
+        'mode' => 'deadline']))->out(false),
     'boardactive' => true,
     'can_confirm_any' => !$boardlocked && ($isteacher || $teamleader),
     'can_update_progress' => !$boardlocked && has_capability('mod/kanban:updateprogress', $context),
@@ -503,7 +509,13 @@ $templatecontext = \mod_kanban\local\board_team::navigation($cm, $teamgroup) +
 ];
 
 $templatecontext['setupguide'] = \mod_kanban\local\setup_guide::build(
-    $cm, $course, $teamgroup, $templatecontext, $batch, $createpicker, $settings
+    $cm,
+    $course,
+    $teamgroup,
+    $templatecontext,
+    $batch,
+    $createpicker,
+    $settings
 );
 
 // Preload every string used by amd/src/board.js so M.util.get_string() stays synchronous.

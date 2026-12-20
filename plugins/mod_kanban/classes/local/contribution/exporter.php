@@ -24,11 +24,26 @@ namespace mod_kanban\local\contribution;
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 final class exporter {
+    /**
+     * Escape a value for use in the report.
+     *
+     * @param mixed $value
+     */
     private static function escape($value): string {
-        return htmlspecialchars(preg_replace('/[\x00-\x08\x0b\x0c\x0e-\x1f]/', '', (string)$value),
-            ENT_QUOTES | ENT_SUBSTITUTE | ENT_XML1, 'UTF-8');
+        return htmlspecialchars(
+            preg_replace('/[\x00-\x08\x0b\x0c\x0e-\x1f]/', '', (string)$value),
+            ENT_QUOTES | ENT_SUBSTITUTE | ENT_XML1,
+            'UTF-8'
+        );
     }
 
+    /**
+     * Write the report sections to an Excel workbook.
+     *
+     * @param string $path
+     * @param array $meta
+     * @param array $sections
+     */
     public static function xlsx(string $path, array $meta, array $sections): void {
         $zip = new \ZipArchive();
         if ($zip->open($path, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
@@ -80,6 +95,12 @@ final class exporter {
         }
     }
 
+    /**
+     * Render one report section as HTML.
+     *
+     * @param array $meta
+     * @param array $section
+     */
     public static function html(array $meta, array $section): string {
         $html = '<h2>' . self::escape($section['title']) . '</h2>';
         foreach ($meta as $line) {
@@ -104,6 +125,14 @@ final class exporter {
         return $html . '</table>';
     }
 
+    /**
+     * Send the requested report to the browser.
+     *
+     * @param string $format
+     * @param int $id
+     * @param array $meta
+     * @param array $sections
+     */
     public static function send(string $format, int $id, array $meta, array $sections): void {
         global $CFG;
         $name = 'kanban-' . $id . '-' . date('Ymd-His');
