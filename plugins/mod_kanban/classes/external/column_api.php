@@ -61,6 +61,13 @@ class column_api extends external_api {
 
     /**
      * Create a Kanban column.
+     *
+     * @param int $kanbanid
+     * @param int $cmid
+     * @param string $title
+     * @param string $description
+     * @param string $color
+     * @param int $wiplimit
      */
     public static function create_column($kanbanid, $cmid, $title, $description = '', $color = '#f4f5f7', $wiplimit = 0) {
         global $DB;
@@ -114,6 +121,13 @@ class column_api extends external_api {
 
     /**
      * Update a Kanban column.
+     *
+     * @param int $columnid
+     * @param int $cmid
+     * @param string $title
+     * @param string $description
+     * @param string $color
+     * @param int $wiplimit
      */
     public static function update_column($columnid, $cmid, $title, $description = '', $color = '#f4f5f7', $wiplimit = 0) {
         global $DB;
@@ -157,6 +171,9 @@ class column_api extends external_api {
 
     /**
      * Delete a Kanban column.
+     *
+     * @param int $columnid
+     * @param int $cmid
      */
     public static function delete_column($columnid, $cmid) {
         global $DB;
@@ -196,6 +213,10 @@ class column_api extends external_api {
 
     /**
      * Reorder the columns in a Kanban activity.
+     *
+     * @param int $kanbanid
+     * @param int $cmid
+     * @param array $columnids
      */
     public static function reorder_columns($kanbanid, $cmid, $columnids) {
         global $DB;
@@ -224,6 +245,9 @@ class column_api extends external_api {
 
     /**
      * Validate the context and return the Kanban instance.
+     *
+     * @param int $cmid
+     * @param int $kanbanid
      */
     private static function validate_context_and_kanban($cmid, $kanbanid = 0) {
         global $DB;
@@ -249,6 +273,10 @@ class column_api extends external_api {
 
     /**
      * Validate the values submitted for a Kanban column.
+     *
+     * @param string $title
+     * @param string $color
+     * @param int $wiplimit
      */
     private static function validate_column_values($title, $color, $wiplimit) {
         if (trim($title) === '' || strlen($title) > 100) {
@@ -264,6 +292,8 @@ class column_api extends external_api {
 
     /**
      * Normalize column sort orders after a change.
+     *
+     * @param int $kanbanid
      */
     private static function normalize_sortorder($kanbanid) {
         global $DB;

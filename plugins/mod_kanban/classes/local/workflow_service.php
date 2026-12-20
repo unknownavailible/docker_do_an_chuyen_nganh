@@ -136,6 +136,15 @@ class workflow_service {
 
     /**
      * Validate and commit a transition while holding the card lock.
+     *
+     * @param \stdClass $card
+     * @param \stdClass $kanban
+     * @param \stdClass $cm
+     * @param \context_module $context
+     * @param string $tostate
+     * @param int $expectedmodified
+     * @param string $comment
+     * @param string|null $submissionurl
      */
     private static function apply_locked_transition(
         \stdClass $card,

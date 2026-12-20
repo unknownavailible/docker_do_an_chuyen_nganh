@@ -360,8 +360,15 @@ $activityfiles = [];
 foreach (get_file_storage()->get_area_files($context->id, 'mod_kanban', 'activityfiles', 0, 'filename', false) as $file) {
     $activityfiles[] = [
         'name' => $file->get_filename(),
-        'url' => moodle_url::make_pluginfile_url($context->id, 'mod_kanban', 'activityfiles', 0, '/',
-            $file->get_filename(), true)->out(false),
+        'url' => moodle_url::make_pluginfile_url(
+            $context->id,
+            'mod_kanban',
+            'activityfiles',
+            0,
+            '/',
+            $file->get_filename(),
+            true
+        )->out(false),
     ];
 }
 $PAGE->activityheader->set_description('');

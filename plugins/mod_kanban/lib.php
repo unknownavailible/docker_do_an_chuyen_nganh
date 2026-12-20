@@ -24,6 +24,8 @@
 
 /**
  * Create the standard workflow columns when a Kanban has none.
+ *
+ * @param int $kanbanid
  */
 function kanban_ensure_default_columns($kanbanid) {
     global $DB;
@@ -106,7 +108,11 @@ function kanban_update_instance($kanban, $mform = null) {
     return $updated;
 }
 
-/** Save only when the file manager was actually submitted. */
+/**
+ * Save only when the file manager was actually submitted.
+ *
+ * @param mixed $data
+ */
 function kanban_save_activity_files($data) {
     if (!empty($data->activityfiles)) {
         $context = context_module::instance($data->coursemodule);
@@ -117,6 +123,9 @@ function kanban_save_activity_files($data) {
 
 /**
  * Notify users after Moodle completes course module creation or editing.
+ *
+ * @param \stdClass $moduleinfo
+ * @param \stdClass $course
  */
 function mod_kanban_coursemodule_edit_post_actions($moduleinfo, $course) {
     global $DB;
@@ -141,6 +150,9 @@ function mod_kanban_coursemodule_edit_post_actions($moduleinfo, $course) {
 
 /**
  * Notify eligible enrolled users after a Kanban activity becomes visible.
+ *
+ * @param \stdClass $kanban
+ * @param \stdClass $cm
  */
 function kanban_notify_new_activity($kanban, $cm) {
     if (!get_config('mod_kanban', 'enablenotifications') || empty($cm->visible)) {
@@ -200,6 +212,11 @@ function kanban_send_message_to_users($recipients, $provider, $subject, $body, m
 
 /**
  * Notify the correct recipient after a member work item is assigned.
+ *
+ * @param \stdClass $card
+ * @param \stdClass $cm
+ * @param \stdClass $subtask
+ * @param int $recipientid
  */
 function kanban_notify_member_work_assignee($card, $cm, $subtask, $recipientid) {
     global $DB, $USER;
@@ -235,6 +252,18 @@ function kanban_notify_member_work_assignee($card, $cm, $subtask, $recipientid) 
 
 /**
  * Send an event notification once and record its idempotency marker.
+ *
+ * @param \stdClass $card
+ * @param \stdClass $cm
+ * @param \stdClass $recipient
+ * @param string $provider
+ * @param string $subject
+ * @param string $body
+ * @param string $eventkey
+ * @param string $urlname
+ * @param int $subtaskid
+ * @param int $commentid
+ * @param string $tab
  */
 function kanban_notify_event_once(
     $card,
@@ -323,6 +352,9 @@ function kanban_notify_event_once(
 
 /**
  * Notify active enrolled teachers who can manage cards and access this group.
+ *
+ * @param \stdClass $card
+ * @param \stdClass $cm
  */
 function kanban_notify_task_started($card, $cm): int {
     global $DB, $USER;
@@ -361,6 +393,11 @@ function kanban_notify_task_started($card, $cm): int {
 
 /**
  * Send a member work status update only to its current assignee.
+ *
+ * @param \stdClass $card
+ * @param \stdClass $cm
+ * @param \stdClass $subtask
+ * @param string $event
  */
 function kanban_notify_member_work_status($card, $cm, $subtask, string $event): bool {
     global $DB;
@@ -407,6 +444,12 @@ function kanban_notify_member_work_status($card, $cm, $subtask, string $event): 
 
 /**
  * Notify Moodle users after a successful common-work workflow transition.
+ *
+ * @param \stdClass $card
+ * @param \stdClass $cm
+ * @param string $state
+ * @param int $eventid
+ * @param int $commentid
  */
 function kanban_notify_group_work_transition($card, $cm, string $state, int $eventid, int $commentid = 0): int {
     global $DB, $USER;
@@ -510,6 +553,11 @@ function kanban_notify_group_work_transition($card, $cm, string $state, int $eve
 
 /**
  * Notify one eligible member after a saved contribution adjustment.
+ *
+ * @param \stdClass $card
+ * @param \stdClass $cm
+ * @param int $userid
+ * @param int $historyid
  */
 function kanban_notify_contribution_adjustment($card, $cm, int $userid, int $historyid): bool {
     global $DB, $USER;
@@ -896,6 +944,11 @@ function kanban_get_term_manageable_courses(?int $userid = null): array {
 
 /**
  * Check whether the user can access this group.
+ *
+ * @param \stdClass $cm
+ * @param int $groupid
+ * @param \context|null $context
+ * @param int|null $userid
  */
 function kanban_user_has_group_access($cm, $groupid, $context = null, $userid = null) {
     global $DB, $USER;
@@ -1153,6 +1206,11 @@ function kanban_require_single_group_membership($cm) {
 
 /**
  * Validate access to a Kanban card and return its record.
+ *
+ * @param int $cardid
+ * @param \stdClass $cm
+ * @param \stdClass $kanban
+ * @param mixed $requiredcapability
  */
 function kanban_validate_and_get_card($cardid, $cm, $kanban, $requiredcapability = 'mod/kanban:managecards') {
     global $DB, $USER;
@@ -1190,6 +1248,10 @@ function kanban_validate_and_get_card($cardid, $cm, $kanban, $requiredcapability
 
 /**
  * Check whether the current user may update a card's progress or submission.
+ *
+ * @param \stdClass $card
+ * @param \stdClass $cm
+ * @param \context|null $context
  */
 function kanban_can_update_card_progress($card, $cm, $context = null) {
     global $USER;
@@ -1212,6 +1274,10 @@ function kanban_can_update_card_progress($card, $cm, $context = null) {
 
 /**
  * Check whether the current learner may submit shared group work for a card.
+ *
+ * @param \stdClass $card
+ * @param \stdClass $cm
+ * @param \context|null $context
  */
 function kanban_can_submit_group_work($card, $cm, $context = null) {
     global $USER;
@@ -1231,6 +1297,10 @@ function kanban_can_submit_group_work($card, $cm, $context = null) {
 
 /**
  * Serialize filename allocation and storage for an already validated batch.
+ *
+ * @param \context $context
+ * @param int $groupid
+ * @param array $files
  */
 function kanban_store_final_files($context, int $groupid, array $files): int {
     global $DB, $USER;
@@ -1275,6 +1345,10 @@ function kanban_store_final_files($context, int $groupid, array $files): int {
 
 /**
  * Apply the same activity scope to final uploads, listings and downloads.
+ *
+ * @param \stdClass $cm
+ * @param int $groupid
+ * @param \context $context
  */
 function kanban_final_group_access($cm, int $groupid, $context): bool {
     global $DB;
@@ -1342,6 +1416,9 @@ function kanban_group_work_is_complete(int $kanbanid, int $groupid): bool {
 
 /**
  * Return nonempty groups with no unfinished cards in a single query.
+ *
+ * @param int $kanbanid
+ * @param int|null $groupid
  */
 function kanban_completed_groups(int $kanbanid, ?int $groupid = null): array {
     global $DB;
@@ -1363,6 +1440,11 @@ function kanban_completed_groups(int $kanbanid, ?int $groupid = null): array {
 
 /**
  * Check whether the current user may remove a stored card file.
+ *
+ * @param \stdClass $card
+ * @param \stored_file $file
+ * @param \stdClass $cm
+ * @param \context|null $context
  */
 function kanban_can_delete_card_file($card, $file, $cm, $context = null) {
     global $USER;
@@ -1377,6 +1459,11 @@ function kanban_can_delete_card_file($card, $file, $cm, $context = null) {
 
 /**
  * Validate access to a Kanban column and return its record.
+ *
+ * @param int $columnid
+ * @param int $kanbanid
+ * @param \stdClass $cm
+ * @param mixed $requiredcapability
  */
 function kanban_validate_and_get_column($columnid, $kanbanid, $cm, $requiredcapability = 'mod/kanban:managecards') {
     global $DB;
@@ -1394,6 +1481,10 @@ function kanban_validate_and_get_column($columnid, $kanbanid, $cm, $requiredcapa
 
 /**
  * Check whether a Kanban column can accept another card.
+ *
+ * @param \stdClass $column
+ * @param int $kanbanid
+ * @param int $groupid
  */
 function kanban_check_wip_limit($column, $kanbanid, $groupid = 0) {
     global $DB;
@@ -1415,6 +1506,7 @@ function kanban_check_wip_limit($column, $kanbanid, $groupid = 0) {
  * @param int $cardid Card ID used as the file area item ID.
  * @param stdClass $cm Course module.
  * @param array $uploadedfiles PHP uploaded files structure.
+ * @param string $filearea
  * @return int Number of saved files.
  */
 function kanban_save_card_attachments($cardid, $cm, array $uploadedfiles, $filearea = 'card_attachments') {
@@ -1470,6 +1562,12 @@ function kanban_save_card_attachments($cardid, $cm, array $uploadedfiles, $filea
 
 /**
  * Find a card attachment after checking the current user's access.
+ *
+ * @param \stdClass $course
+ * @param \stdClass $cm
+ * @param \context $context
+ * @param string $filearea
+ * @param array $args
  */
 function kanban_get_accessible_card_attachment($course, $cm, $context, $filearea, $args) {
     global $DB, $USER;
@@ -1556,13 +1654,23 @@ function kanban_get_accessible_card_attachment($course, $cm, $context, $filearea
 
 /**
  * Serve a Kanban activity file after checking access.
+ *
+ * @param \stdClass $course
+ * @param \stdClass $cm
+ * @param \context $context
+ * @param string $filearea
+ * @param array $args
+ * @param bool $forcedownload
+ * @param array $options
  */
 function kanban_pluginfile($course, $cm, $context, $filearea, $args, $forcedownload, array $options = []) {
     if ($filearea === 'activityfiles') {
         require_login($course, true, $cm);
         require_capability('mod/kanban:view', $context);
-        if ($context->contextlevel != CONTEXT_MODULE || $context->instanceid != $cm->id ||
-                count($args) != 2 || array_shift($args) !== '0') {
+        if (
+            $context->contextlevel != CONTEXT_MODULE || $context->instanceid != $cm->id ||
+                count($args) != 2 || array_shift($args) !== '0'
+        ) {
             send_file_not_found();
         }
         $file = get_file_storage()->get_file($context->id, 'mod_kanban', $filearea, 0, '/', array_pop($args));
@@ -1581,6 +1689,8 @@ function kanban_pluginfile($course, $cm, $context, $filearea, $args, $forcedownl
 
 /**
  * Return the user IDs assigned to a Kanban card.
+ *
+ * @param int $cardid
  */
 function kanban_get_card_assignee_ids($cardid) {
     global $DB;
@@ -1622,6 +1732,8 @@ function kanban_get_card_member_ids($card) {
 
 /**
  * Return the display names of a card's assignees.
+ *
+ * @param int $cardid
  */
 function kanban_get_card_assignee_names($cardid) {
     global $DB;
@@ -1648,6 +1760,9 @@ function kanban_get_card_assignee_names($cardid) {
 
 /**
  * Validate that selected card assignees are allowed in this activity.
+ *
+ * @param \stdClass $cm
+ * @param array $assigneeids
  */
 function kanban_validate_assignee_list($cm, $assigneeids = []) {
     global $DB, $USER;
@@ -1696,6 +1811,9 @@ function kanban_validate_assignee_list($cm, $assigneeids = []) {
  * Đồng bộ danh sách assignee của card. Chỉ chạm assignees/assigned_to,
  * KHÔNG đổi groupid (group được chốt lúc tạo card) để tránh card nhảy nhóm
  * ngầm khi user có accessallgroups sửa card.
+ *
+ * @param int $cardid
+ * @param array $assigneeids
  */
 function kanban_set_card_assignees($cardid, $assigneeids) {
     global $DB;
@@ -1722,6 +1840,8 @@ function kanban_set_card_assignees($cardid, $assigneeids) {
 
 /**
  * Return the group members available for card assignment.
+ *
+ * @param \stdClass $cm
  */
 function kanban_get_group_members_for_assignee_selection($cm) {
     $context = context_module::instance($cm->id);
@@ -1765,6 +1885,9 @@ function kanban_get_group_members_for_assignee_selection($cm) {
 
 /**
  * Check whether a column is the final workflow column.
+ *
+ * @param \stdClass $column
+ * @param int $kanbanid
  */
 function kanban_is_done_column($column, $kanbanid) {
     global $DB;
@@ -1821,6 +1944,11 @@ function kanban_get_workflow_column_ids($kanbanid) {
 /** Dispatch one Moodle message to a prevalidated recipient list. */
 /**
  * Notify assigned users about a card event.
+ *
+ * @param \stdClass $card
+ * @param \stdClass $cm
+ * @param string $event
+ * @param array|null $onlyids
  */
 function kanban_notify_card_assignees($card, $cm, $event, $onlyids = null) {
     global $DB, $USER;
@@ -1890,6 +2018,10 @@ function kanban_notify_card_assignees($card, $cm, $event, $onlyids = null) {
 
 /**
  * Record a change to a Kanban card in its history table.
+ *
+ * @param int $cardid
+ * @param string $action
+ * @param mixed $details
  */
 function kanban_log_card_change($cardid, $action, $details = '') {
     global $DB, $USER;
@@ -1904,6 +2036,8 @@ function kanban_log_card_change($cardid, $action, $details = '') {
 
 /**
  * All child work must be approved, including work hidden from the current viewer.
+ *
+ * @param int $cardid
  */
 function kanban_ready_for_review(int $cardid): bool {
     global $DB;
@@ -1916,6 +2050,10 @@ function kanban_ready_for_review(int $cardid): bool {
 
 /**
  * Stable across course restores where file and context IDs change.
+ *
+ * @param string $area
+ * @param string $path
+ * @param string $name
  */
 function kanban_cover_key(string $area, string $path, string $name): string {
     return sha1($area . $path . $name);
@@ -1923,6 +2061,11 @@ function kanban_cover_key(string $area, string $path, string $name): string {
 
 /**
  * An unset cover defaults to the first task image. An explicit removal hides all images.
+ *
+ * @param \stdClass $card
+ * @param string $area
+ * @param string $path
+ * @param string $name
  */
 function kanban_cover_matches($card, string $area, string $path, string $name): bool {
     return empty($card->coverkey) ? $area === 'card_attachments'
@@ -1931,6 +2074,12 @@ function kanban_cover_matches($card, string $area, string $path, string $name): 
 
 /**
  * Only a manager or the designated group representative can curate a cover.
+ *
+ * @param \stdClass $card
+ * @param \stdClass $cm
+ * @param \context $context
+ * @param string $area
+ * @param bool $remove
  */
 function kanban_can_choose_cover($card, $cm, $context, string $area, bool $remove): bool {
     global $USER;
@@ -1941,6 +2090,9 @@ function kanban_can_choose_cover($card, $cm, $context, string $area, bool $remov
 
 /**
  * Group final files by their actual item id, including empty groups in the teacher overview.
+ *
+ * @param \stdClass $cm
+ * @param int $groupid
  */
 function kanban_final_file_rows($cm, int $groupid): array {
     global $USER;

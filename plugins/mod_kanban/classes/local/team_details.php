@@ -26,6 +26,9 @@ namespace mod_kanban\local;
 final class team_details {
     /**
      * Return only the teams this teacher can manage, including a legacy single team.
+     *
+     * @param \stdClass $cm
+     * @param \stdClass $board
      */
     public static function overview($cm, $board): array {
         global $USER, $DB;
@@ -93,6 +96,9 @@ final class team_details {
 
     /**
      * Active course participants eligible to receive work.
+     *
+     * @param \context $context
+     * @param int $groupid
      */
     private static function learners($context, int $groupid = 0): array {
         $fields = 'u.id,u.firstname,u.lastname,u.firstnamephonetic,u.lastnamephonetic,u.middlename,u.alternatename';
@@ -102,6 +108,9 @@ final class team_details {
 
     /**
      * Load a single team after checking both activity and group access.
+     *
+     * @param \stdClass $cm
+     * @param int $groupid
      */
     public static function load($cm, int $groupid): array {
         global $DB, $USER;
@@ -208,6 +217,8 @@ final class team_details {
 
     /**
      * Localise workflow states without treating free text as a language key.
+     *
+     * @param string $state
      */
     private static function state(string $state): string {
         $keys = ['review' => 'kb_review', 'completed' => 'kb_done', 'revision' => 'tdrevision',
@@ -217,6 +228,10 @@ final class team_details {
 
     /**
      * Merge card history with membership events retained by Moodle.
+     *
+     * @param \stdClass $cm
+     * @param \context $context
+     * @param int $groupid
      */
     private static function history($cm, $context, int $groupid): array {
         global $DB;

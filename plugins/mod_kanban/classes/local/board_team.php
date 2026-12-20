@@ -26,6 +26,9 @@ namespace mod_kanban\local;
 final class board_team {
     /**
      * Check whether the deadline blocks changes by the current user.
+     *
+     * @param \stdClass $board
+     * @param \context $context
      */
     public static function locked($board, $context): bool {
         return !empty($board->boarddeadline) && time() >= $board->boarddeadline &&
@@ -34,6 +37,9 @@ final class board_team {
 
     /**
      * Reject changes after the board closes for this user.
+     *
+     * @param \stdClass $board
+     * @param \context $context
      */
     public static function require_open($board, $context): void {
         if (self::locked($board, $context)) {
@@ -43,6 +49,9 @@ final class board_team {
 
     /**
      * Update the board deadline.
+     *
+     * @param \stdClass $cm
+     * @param int $timestamp
      */
     public static function set_deadline($cm, int $timestamp): void {
         global $DB;
@@ -55,6 +64,9 @@ final class board_team {
 
     /**
      * Check whether the current user leads this group on this board.
+     *
+     * @param \stdClass $cm
+     * @param int $groupid
      */
     public static function is_leader($cm, int $groupid): bool {
         global $DB, $USER;
@@ -67,6 +79,9 @@ final class board_team {
 
     /**
      * Moodle membership is authoritative for groups created on the board.
+     *
+     * @param \stdClass $cm
+     * @param int $groupid
      */
     public static function roles($cm, int $groupid): array {
         global $DB;
@@ -83,6 +98,9 @@ final class board_team {
 
     /**
      * Only active learners added to this board team may receive work from its leader.
+     *
+     * @param \stdClass $cm
+     * @param int $groupid
      */
     public static function assignment_roster($cm, int $groupid): array {
         global $DB;
@@ -96,6 +114,11 @@ final class board_team {
 
     /**
      * Resolve a single activity group and its appointed leader, never a client-supplied role.
+     *
+     * @param \stdClass $cm
+     * @param int $groupid
+     * @param array $assignees
+     * @param bool $editing
      */
     public static function assignment($cm, int $groupid, array $assignees, bool $editing = false): array {
         global $DB, $USER;
@@ -132,6 +155,9 @@ final class board_team {
 
     /**
      * Collect picker roles for the selected group or all groups visible in this activity.
+     *
+     * @param \stdClass $cm
+     * @param int $groupid
      */
     public static function picker_roles($cm, int $groupid): array {
         global $DB, $USER;
@@ -166,6 +192,9 @@ final class board_team {
 
     /**
      * Resolve a direct team link without overriding an explicit group or a teacher's group picker.
+     *
+     * @param \stdClass $cm
+     * @param int $groupid
      */
     public static function resolve_group($cm, int $groupid): int {
         global $USER;
@@ -179,6 +208,9 @@ final class board_team {
 
     /**
      * Both navigation surfaces use the same label, group scope and URL.
+     *
+     * @param \stdClass $cm
+     * @param int $groupid
      */
     public static function navigation($cm, int $groupid): array {
         $teacher = has_capability('mod/kanban:managecards', \context_module::instance($cm->id));
@@ -192,6 +224,9 @@ final class board_team {
 
     /**
      * Never expose the selection directory to an ordinary student.
+     *
+     * @param \stdClass $cm
+     * @param int $groupid
      */
     public static function members($cm, int $groupid): array {
         global $DB, $USER;
@@ -228,6 +263,10 @@ final class board_team {
 
     /**
      * Enforce the same course and grouping boundaries for team reads and writes.
+     *
+     * @param \stdClass $cm
+     * @param int $groupid
+     * @param \context $context
      */
     private static function validate_group($cm, int $groupid, $context): void {
         if ($groupid && !groups_get_activity_groupmode($cm)) {
@@ -245,6 +284,9 @@ final class board_team {
 
     /**
      * Load the group roster and board roles.
+     *
+     * @param \stdClass $cm
+     * @param int $groupid
      */
     public static function roster($cm, int $groupid): array {
         $context = \context_module::instance($cm->id);
@@ -266,6 +308,12 @@ final class board_team {
 
     /**
      * Validate and save team membership and notify a newly appointed leader.
+     *
+     * @param \stdClass $cm
+     * @param int $groupid
+     * @param int $leader
+     * @param array $members
+     * @param int|null $limit
      */
     public static function save($cm, int $groupid, int $leader, array $members, ?int $limit = null): bool {
         global $DB, $USER;
@@ -361,6 +409,11 @@ final class board_team {
 
     /**
      * Send the new leader a link to team management.
+     *
+     * @param \stdClass $cm
+     * @param \stdClass $board
+     * @param int $groupid
+     * @param int $leader
      */
     private static function notify_leader($cm, $board, int $groupid, int $leader): bool {
         $recipient = \core_user::get_user($leader, '*', MUST_EXIST);

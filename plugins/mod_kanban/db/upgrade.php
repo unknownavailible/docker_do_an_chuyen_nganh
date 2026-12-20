@@ -28,6 +28,8 @@ require_once(__DIR__ . '/../lib.php');
 
 /**
  * Upgrade the Kanban database schema.
+ *
+ * @param int $oldversion
  */
 function xmldb_kanban_upgrade($oldversion) {
     global $DB;

@@ -62,6 +62,11 @@ class card_api extends \core_external\external_api {
 
     /**
      * Move a card to another column and position.
+     *
+     * @param int $cardid
+     * @param int $targetcolumnid
+     * @param int $cmid
+     * @param mixed $newposition
      */
     public static function move_card($cardid, $targetcolumnid, $cmid, $newposition = -1) {
         global $DB;
@@ -308,6 +313,17 @@ class card_api extends \core_external\external_api {
 
     /**
      * Create a card and assign its users and attachments.
+     *
+     * @param int $kanbanid
+     * @param int $columnid
+     * @param int $cmid
+     * @param string $title
+     * @param string $description
+     * @param int $duedate
+     * @param mixed $submissionurl
+     * @param mixed $assignees
+     * @param int $groupleaderid
+     * @param mixed $taskurl
      */
     public static function create_card(
         $kanbanid,
@@ -471,6 +487,16 @@ class card_api extends \core_external\external_api {
 
     /**
      * Update a card and its assignees or attachments.
+     *
+     * @param int $cardid
+     * @param int $cmid
+     * @param string $title
+     * @param string $description
+     * @param int $duedate
+     * @param mixed $submissionurl
+     * @param mixed $assignees
+     * @param int $groupleaderid
+     * @param mixed $taskurl
      */
     public static function update_card(
         $cardid,
@@ -574,6 +600,9 @@ class card_api extends \core_external\external_api {
 
     /**
      * Delete a card and its associated data.
+     *
+     * @param int $cardid
+     * @param int $cmid
      */
     public static function delete_card($cardid, $cmid) {
         global $DB;
@@ -645,6 +674,9 @@ class card_api extends \core_external\external_api {
 
     /**
      * Return files attached to a card.
+     *
+     * @param int $cardid
+     * @param int $cmid
      */
     public static function get_card_files($cardid, $cmid) {
         global $DB;
@@ -721,6 +753,9 @@ class card_api extends \core_external\external_api {
 
     /**
      * Find the default image when no cover preference is stored.
+     *
+     * @param \context $context
+     * @param \stdClass $card
      */
     private static function first_task_image($context, $card): int {
         global $DB;
@@ -737,6 +772,8 @@ class card_api extends \core_external\external_api {
 
     /**
      * Check whether the file has a supported cover image type.
+     *
+     * @param \stored_file $file
      */
     private static function is_cover_image($file): bool {
         return in_array($file->get_mimetype(), ['image/jpeg', 'image/png', 'image/webp'], true);
@@ -744,6 +781,10 @@ class card_api extends \core_external\external_api {
 
     /**
      * Check whether the file is the explicit or default cover.
+     *
+     * @param \stdClass $card
+     * @param \stored_file $file
+     * @param int $firstimage
      */
     private static function is_current_cover($card, $file, int $firstimage): bool {
         return empty($card->coverkey) ? (int)$file->get_id() === $firstimage :
@@ -764,6 +805,11 @@ class card_api extends \core_external\external_api {
 
     /**
      * Select or remove a card cover.
+     *
+     * @param int $cardid
+     * @param int $cmid
+     * @param string $filehash
+     * @param bool $remove
      */
     public static function set_card_cover($cardid, $cmid, $filehash, $remove) {
         global $DB;
@@ -816,6 +862,10 @@ class card_api extends \core_external\external_api {
 
     /**
      * Delete a file attached to a card.
+     *
+     * @param int $cardid
+     * @param int $cmid
+     * @param string $filehash
      */
     public static function delete_card_file($cardid, $cmid, $filehash) {
         global $DB;
@@ -876,6 +926,9 @@ class card_api extends \core_external\external_api {
 
     /**
      * Return the activity history for a card.
+     *
+     * @param int $cardid
+     * @param int $cmid
      */
     public static function get_card_activity($cardid, $cmid) {
         global $DB;
@@ -974,6 +1027,10 @@ class card_api extends \core_external\external_api {
 
     /**
      * Add a teacher comment to a card.
+     *
+     * @param int $cardid
+     * @param int $cmid
+     * @param string $comment
      */
     public static function add_teacher_comment($cardid, $cmid, $comment) {
         global $DB, $USER;
@@ -1038,6 +1095,10 @@ class card_api extends \core_external\external_api {
      */
     /**
      * Add a comment to a card.
+     *
+     * @param int $cardid
+     * @param int $cmid
+     * @param string $comment
      */
     public static function add_comment($cardid, $cmid, $comment) {
         global $DB, $USER;
@@ -1104,6 +1165,11 @@ class card_api extends \core_external\external_api {
 
     /**
      * Update the workflow state and submission URL of a card.
+     *
+     * @param int $cardid
+     * @param int $cmid
+     * @param string $workflowstate
+     * @param mixed $submissionurl
      */
     public static function update_progress($cardid, $cmid, $workflowstate, $submissionurl = '') {
         global $DB;
@@ -1221,6 +1287,13 @@ class card_api extends \core_external\external_api {
 
     /**
      * Transition a card via the central workflow_service.
+     *
+     * @param int $cardid
+     * @param int $cmid
+     * @param string $to
+     * @param mixed $expectedmodified
+     * @param string $comment
+     * @param mixed $submissionurl
      */
     public static function transition_card($cardid, $cmid, $to, $expectedmodified = 0, $comment = '', $submissionurl = '') {
         global $DB;
@@ -1288,6 +1361,11 @@ class card_api extends \core_external\external_api {
 
     /**
      * Request revision on a submitted card atomically with a mandatory comment.
+     *
+     * @param int $cardid
+     * @param int $cmid
+     * @param string $comment
+     * @param mixed $expectedmodified
      */
     public static function request_revision($cardid, $cmid, $comment, $expectedmodified = 0) {
         global $DB;
